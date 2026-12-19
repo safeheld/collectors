@@ -1,0 +1,16 @@
+name: French company officers
+# Public-source collector. Runs free on GitHub-hosted runners (public repository). Resumes from saved state every 6 hours until complete, then weekly.
+on:
+  schedule: [{ cron: "7 */6 * * *" }]
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["fr_officers/**", ".github/workflows/fr-officers.yml"] }
+permissions: { contents: read, id-token: write }
+concurrency: { group: fr-officers, cancel-in-progress: false }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 fr_officers/collect.py ${{ matrix.shard }} 8
