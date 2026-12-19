@@ -1,0 +1,12 @@
+name: Trade sources probe
+on:
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["trade/probe_sources.py", ".github/workflows/trade-probe.yml"] }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 trade/probe_sources.py
