@@ -15,12 +15,16 @@ try:
     if raw[:2] != b"PK":
         m = re.search(rb'href="([^"]+\.zip[^"]*)"', raw)
         print("  not zip; inner link:", m.group(1)[:200] if m else None)
-    z = zipfile.ZipFile(io.BytesIO(raw))
-    for n in z.namelist()[:5]:
-        with z.open(n) as f:
-            head = f.read(4000).decode("latin-1", "ignore").splitlines()
-        print("  file", n, "size", z.getinfo(n).file_size)
-        for line in head[:3]: print("   |", line[:1500])
+    import py7zr, tempfile, os
+    d = tempfile.mkdtemp(); open(d + "/a.7z", "wb").write(raw)
+    with py7zr.SevenZipFile(d + "/a.7z") as z: z.extractall(d + "/x")
+    for root, _, files in os.walk(d + "/x"):
+        for n in files[:5]:
+            fp = os.path.join(root, n); sz = os.path.getsize(fp)
+            with open(fp, "rb") as f: head = f.read(6000).decode("latin-1", "ignore").splitlines()
+            with open(fp, "rb") as f: rows = sum(1 for _ in f)
+            print("  file", n, "bytes", sz, "lines", rows)
+            for line in head[:2]: print("   HEADER |", line[:3000])
 except Exception as e: print("DIAN error", repr(e))
 # Paraguay DNA open data: CKAN package listing
 try:
