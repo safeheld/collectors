@@ -9,4 +9,4 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q py7zr && python3 trade/probe_sources.py
+      - run: pip install -q py7zr openpyxl && python3 trade/probe_sources.py

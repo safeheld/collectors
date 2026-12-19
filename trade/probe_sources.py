@@ -21,10 +21,20 @@ try:
     for root, _, files in os.walk(d + "/x"):
         for n in files[:5]:
             fp = os.path.join(root, n); sz = os.path.getsize(fp)
-            with open(fp, "rb") as f: head = f.read(6000).decode("latin-1", "ignore").splitlines()
-            with open(fp, "rb") as f: rows = sum(1 for _ in f)
-            print("  file", n, "bytes", sz, "lines", rows)
-            for line in head[:2]: print("   HEADER |", line[:3000])
+            print("  file", n, "bytes", sz)
+            if n.lower().endswith(".xlsx"):
+                import openpyxl
+                wb = openpyxl.load_workbook(fp, read_only=True)
+                for ws in wb.worksheets[:3]:
+                    it = ws.iter_rows(values_only=True); hdr = next(it)
+                    print("   SHEET", ws.title, "rows~", ws.max_row)
+                    print("   HEADER |", [h for h in hdr])
+                    # report fill rate of name-like columns over first 2000 rows, no values printed
+                    rows = [r for _, r in zip(range(2000), it)]
+                    for i, h in enumerate(hdr):
+                        if h and re.search(r"(?i)raz|nombre|nit|import|export|destin|pais|compr", str(h)):
+                            filled = sum(1 for r in rows if i < len(r) and r[i] not in (None, ""))
+                            print("     ", h, "filled", filled, "of", len(rows))
 except Exception as e: print("DIAN error", repr(e))
 # Paraguay DNA open data: CKAN package listing
 try:
