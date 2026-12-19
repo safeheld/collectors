@@ -30,7 +30,7 @@ BAND = re.compile(r"ownership-of-shares-(\d+)-to-(\d+)-percent|ownership-of-shar
 psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0
 for k, r in records(psc_keys):
     num = (r.get("num") or "").strip().upper(); cb = company_bid("GB-CH", num)
-    kind = r.get("kind") or ""; ctrl = r.get("control") or []
+    kind = r.get("kind") or ""; ctrl = [c for c in (r.get("control") or []) if isinstance(c, str)]
     band = next((c.replace("ownership-of-shares-", "").replace("-percent", "") for c in ctrl if c.startswith("ownership-of-shares")), None)
     ev = {"src": "uk-psc", "file": k, "as_of": psc_stamp, "company": num}
     rec = {"to": cb, "type": "controls", "share_band": band, "control": ctrl, "from_date": r.get("from"), "to_date": r.get("to"),
