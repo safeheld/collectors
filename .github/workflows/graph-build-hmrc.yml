@@ -1,0 +1,12 @@
+name: Graph build HMRC
+on:
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["graph/build_hmrc.py", ".github/workflows/graph-build-hmrc.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  hmrc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_hmrc.py
