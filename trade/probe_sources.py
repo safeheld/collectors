@@ -10,7 +10,12 @@ try:
     print("DIAN zip links:", len(links), "export:", len(exp))
     u = exp[0] if exp[0].startswith("http") else "https://www.dian.gov.co" + exp[0]
     print("DIAN sample:", u.split("/")[-1])
-    z = zipfile.ZipFile(io.BytesIO(get(u.replace(" ", "%20"))))
+    raw = get(u.replace(" ", "%20"))
+    print("  bytes", len(raw), "start", raw[:120])
+    if raw[:2] != b"PK":
+        m = re.search(rb'href="([^"]+\.zip[^"]*)"', raw)
+        print("  not zip; inner link:", m.group(1)[:200] if m else None)
+    z = zipfile.ZipFile(io.BytesIO(raw))
     for n in z.namelist()[:5]:
         with z.open(n) as f:
             head = f.read(4000).decode("latin-1", "ignore").splitlines()
@@ -20,7 +25,10 @@ except Exception as e: print("DIAN error", repr(e))
 # Paraguay DNA open data: CKAN package listing
 try:
     import json
-    p = json.loads(get("https://www.datos.gov.py/api/3/action/package_show?id=portal-de-datos-abiertos-dna-py"))
+    for api in ["https://www.datos.gov.py/api/3/action/package_search?q=aduanas&rows=5", "https://datos.gov.py/api/3/action/package_search?q=DNA&rows=5"]:
+        b = get(api); print("  PY api", api, "bytes", len(b), b[:150])
+        try: p = {"result": json.loads(b)["result"]["results"][0]}; break
+        except Exception: continue
     res = p["result"]["resources"]
     print("Paraguay resources:", len(res))
     for r in res[:15]: print("  ", r.get("format"), r.get("name"), r.get("url"))
