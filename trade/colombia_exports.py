@@ -18,6 +18,12 @@ KEEP = {"C11RAZONSOCIALEXPORTAD": "exp", "C18NUMIDENTIFEXPORT": "exp_nit", "C38R
         "C83 FECHA ACEPTACIN": "date", "C177 NO. DEX": "dex", "C4NUMFORMULARIO": "form", "C98 NO. SERIE": "serie",
         "C67 CD. MODO TRANSPORTE": "mode", "C54 CD. TIPO EMBARQUE": "ship"}
 PERSON_EXP = ["C7PRIMERAPELLIDO", "C9PRIMERNOMBRE"]; PERSON_BUY = ["C34PRIMERAPELLIDO", "C36PRIMERNOMBRE"]
+# Column headers vary between months; match on the DIAN box number (e.g. C38) instead of the exact text.
+CODE = {11: "exp", 18: "exp_nit", 38: "buyer", 39: "buyer_addr", 40: "buyer_city", 70: "dest", 99: "hs", 112: "desc",
+        110: "fob", 109: "kg", 83: "date", 177: "dex", 4: "form", 98: "serie", 67: "mode", 54: "ship"}
+PCODE_EXP, PCODE_BUY = {7, 9}, {34, 36}
+def boxno(h):
+    m = re.search(r"\bC\s?(\d{1,3})", h.upper()); return int(m.group(1)) if m else None
 total = 0
 for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20")
@@ -37,12 +43,16 @@ for i, l in enumerate(links):
                     wb = openpyxl.load_workbook(fp, read_only=True)
                     for ws in wb.worksheets:
                         it = ws.iter_rows(values_only=True); hdr = [str(h).strip() if h else "" for h in next(it)]
-                        ix = {h: k for k, h in enumerate(hdr)}
+                        bx = {}
+                        for k, h in enumerate(hdr):
+                            n = boxno(h)
+                            if n is not None and n not in bx: bx[n] = k
+                        if not any(n in bx for n in (11, 38)): print("  unmatched header", [h[:30] for h in hdr[:12]], flush=True)
                         for r in it:
-                            g = lambda c: (r[ix[c]] if c in ix and ix[c] < len(r) else None)
-                            rec = {v: g(k) for k, v in KEEP.items() if g(k) not in (None, "")}
-                            if any(g(c) for c in PERSON_EXP): rec.pop("exp", None); rec.pop("exp_nit", None)
-                            if any(g(c) for c in PERSON_BUY): rec.pop("buyer", None); rec.pop("buyer_addr", None)
+                            g = lambda n: (r[bx[n]] if n in bx and bx[n] < len(r) else None)
+                            rec = {v: g(n) for n, v in CODE.items() if g(n) not in (None, "")}
+                            if any(g(n) for n in PCODE_EXP): rec.pop("exp", None); rec.pop("exp_nit", None)
+                            if any(g(n) for n in PCODE_BUY): rec.pop("buyer", None); rec.pop("buyer_addr", None)
                             for k in ("date",):
                                 if k in rec: rec[k] = str(rec[k])[:10]
                             if rec.get("exp") or rec.get("buyer"): out.append(rec)
