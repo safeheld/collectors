@@ -21,7 +21,7 @@ PERSON_EXP = ["C7PRIMERAPELLIDO", "C9PRIMERNOMBRE"]; PERSON_BUY = ["C34PRIMERAPE
 total = 0
 for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20")
-    name = u.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", urllib.request.unquote(u.rsplit("/", 1)[-1].rsplit(".", 1)[0]))[:80]
     try:
         raw = get(u); d = tempfile.mkdtemp(); p = d + "/a"
         open(p, "wb").write(raw)
@@ -47,7 +47,9 @@ for i, l in enumerate(links):
                                 if k in rec: rec[k] = str(rec[k])[:10]
                             if rec.get("exp") or rec.get("buyer"): out.append(rec)
         body = gzip.compress(("\n".join(json.dumps(x, ensure_ascii=False, default=str) for x in out) + "\n").encode())
-        store.put(f"oe/co-exp-{name}.jl.gz", body); total += len(out)
+        try: store.put(f"oe/co-exp-{name}.jl.gz", body)
+        except SystemExit: print("upload failed", name, len(body), flush=True); continue
+        total += len(out)
         print(i + 1, name, len(out), flush=True)
     except Exception as e:
         print(i + 1, name, "error", repr(e)[:200], flush=True)
