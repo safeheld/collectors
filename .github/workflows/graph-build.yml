@@ -1,7 +1,7 @@
 name: Graph build
 on:
   workflow_dispatch: {}
-  push: { branches: [main], paths: ["graph/**", ".github/workflows/graph-build.yml"] }
+  push: { branches: [main], paths: ["graph/build_fr.py", ".github/workflows/graph-build.yml"] }
 permissions: { contents: read, id-token: write }
 jobs:
   fr:

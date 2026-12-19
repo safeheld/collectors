@@ -1,0 +1,12 @@
+name: Graph build UK
+on:
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["graph/build_uk.py", ".github/workflows/graph-build-uk.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  uk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_uk.py

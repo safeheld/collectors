@@ -1,0 +1,84 @@
+"""Load UK companies (Companies House), their controllers (PSC, ownership bands as reported) and GLEIF entities
+and parent links into the graph. Official numbers are the keys; GLEIF adds LEIs and parents, never replaces the UK number."""
+import gzip, json, sys, os, re
+sys.path.insert(0, os.path.dirname(__file__)); from core import *
+def latest(prefix):
+    keys = [k for k, _ in store.ls(prefix)]
+    stamps = sorted(set(k.split("/")[2] for k in keys if k.count("/") >= 3))
+    return stamps[-1], [k for k in keys if k.split("/")[2] == stamps[-1]]
+def records(keys):
+    for k in sorted(keys):
+        if not k.endswith(".jl.gz"): continue
+        for line in gzip.decompress(store.get(k)).decode().splitlines():
+            if line: yield k, json.loads(line)
+W = Writer("uk-v1", ["entities", "ids", "links"])
+# 1. Companies House
+ch_stamp, ch_keys = latest("src/uk-ch/")
+nums = set(); n = 0
+for k, r in records(ch_keys):
+    num = (r.get("num") or "").strip().upper()
+    if not num: continue
+    nums.add(num); b = company_bid("GB-CH", num)
+    W.put("entities", b, {"bid": b, "kind": "company", "name": r.get("name"), "ids": [f"GB-CH:{num}"], "country": "GB",
+                          "status": r.get("status"), "legal_form": r.get("cat"), "activity": r.get("sic"), "founded": r.get("inc"),
+                          "dissolved": r.get("diss"), "postcode": r.get("pc"), "address": r.get("a1"), "city": r.get("town"),
+                          "former_names": r.get("prev"), "ev": {"src": "uk-companies-house", "file": k, "as_of": ch_stamp}})
+    W.put("ids", b, {"id": f"GB-CH:{num}", "bid": b, "method": "official_id"}); n += 1
+print("UK companies", n, flush=True)
+# 2. PSC controllers
+BAND = re.compile(r"ownership-of-shares-(\d+)-to-(\d+)-percent|ownership-of-shares-(more-than-25|75-to-100)")
+psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0
+for k, r in records(psc_keys):
+    num = (r.get("num") or "").strip().upper(); cb = company_bid("GB-CH", num)
+    kind = r.get("kind") or ""; ctrl = r.get("control") or []
+    band = next((c.replace("ownership-of-shares-", "").replace("-percent", "") for c in ctrl if c.startswith("ownership-of-shares")), None)
+    ev = {"src": "uk-psc", "file": k, "as_of": psc_stamp, "company": num}
+    rec = {"to": cb, "type": "controls", "share_band": band, "control": ctrl, "from_date": r.get("from"), "to_date": r.get("to"),
+           "status": "ended" if r.get("to") else "active", "basis": "source_states", "ev": ev}
+    if "corporate" in kind or "legal-person" in kind:
+        reg = re.sub(r"\s+", "", (r.get("reg_no") or "")).upper()
+        uk = (r.get("reg_country") or "").lower() in ("england and wales", "england & wales", "united kingdom", "england", "wales", "scotland", "northern ireland", "uk", "")
+        if reg and uk and (reg in nums or reg.zfill(8) in nums):
+            reg = reg if reg in nums else reg.zfill(8)
+            rec.update({"from": company_bid("GB-CH", reg), "conf": 1.0, "method": "official_id"})
+        else:
+            rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "reg_no": r.get("reg_no"), "reg_country": r.get("reg_country")})
+    elif "individual" in kind:
+        nm = " ".join(norm(re.sub(r"^(MR|MRS|MS|MISS|DR|SIR|LORD|LADY|DAME)\.?\s+", "", (r.get("name") or "").upper())))
+        dob = r.get("dob") or ""
+        if re.match(r"^\d{4}-\d{1,2}$", dob):
+            pb = person_bid(f"GB-PERSON:{nm}|{dob}"); rec.update({"from": pb, "conf": 0.8, "method": "name+dob"})
+            W.put("entities", pb, {"bid": pb, "kind": "person", "name": r.get("name"), "birth": dob, "nationality": r.get("nat"), "residence": r.get("res"), "method": "name+dob"})
+        else:
+            rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name")})
+    else:
+        rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "kind": kind})
+    W.put("links", cb, rec)
+    if rec.get("from"): W.put("links", rec["from"], rec)
+    pl += 1
+print("PSC links", pl, flush=True)
+# 3. GLEIF entities and parents
+g_stamp = latest("src/gleif/")[0]
+lei_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/lei/")]; rr_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/rr/")]
+lei_bid = {}; gl = 0
+for k, r in records(lei_keys):
+    lei = r.get("lei"); ra_id = re.sub(r"\s+", "", (r.get("ra_id") or "")).upper()
+    if r.get("country") == "GB" and (ra_id in nums or ra_id.zfill(8) in nums):
+        b = company_bid("GB-CH", ra_id if ra_id in nums else ra_id.zfill(8)); method = "official_id_crossref"
+    else:
+        b = company_bid("LEI", lei); method = "official_id"
+        W.put("entities", b, {"bid": b, "kind": "company", "name": r.get("name"), "ids": [f"LEI:{lei}"] + ([f"{r.get('ra')}:{r.get('ra_id')}"] if r.get("ra_id") else []),
+                              "country": r.get("juris") or r.get("country"), "status": r.get("status"), "city": r.get("city"), "postcode": r.get("pc"),
+                              "ev": {"src": "gleif", "file": k, "as_of": g_stamp}})
+    W.put("ids", b, {"id": f"LEI:{lei}", "bid": b, "method": method})
+    lei_bid[lei] = b; gl += 1
+rl = 0
+for k, r in records(rr_keys):
+    a, p = lei_bid.get(r.get("from")), lei_bid.get(r.get("to"))
+    if not a or not p: continue
+    t = {"IS_DIRECTLY_CONSOLIDATED_BY": "parent_of", "IS_ULTIMATELY_CONSOLIDATED_BY": "ultimate_parent_of",
+         "IS_INTERNATIONAL_BRANCH_OF": "branch_of", "IS_FUND-MANAGED_BY": "manages_fund"}.get(r.get("type"), (r.get("type") or "").lower())
+    rec = {"from": p, "to": a, "type": t, "status": (r.get("status") or "").lower(), "from_date": r.get("start"), "pct": r.get("pct"),
+           "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "gleif-rr", "file": k, "as_of": g_stamp}}
+    W.put("links", p, rec); W.put("links", a, rec); rl += 1
+W.close({"uk_companies": n, "psc_links": pl, "lei_entities": gl, "gleif_links": rl})
