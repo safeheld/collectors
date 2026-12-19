@@ -1,0 +1,15 @@
+name: Obliged entities - UK and EU registers
+# Public-source registers of businesses supervised under anti-money laundering law. Monthly, and on change.
+on:
+  schedule: [{ cron: "23 4 3 * *" }]
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["obliged_entities/**", ".github/workflows/obliged-entities.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  hmrc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pandas odfpy openpyxl
+      - run: python3 obliged_entities/hmrc_register.py
