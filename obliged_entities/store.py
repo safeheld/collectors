@@ -16,3 +16,20 @@ def put(o, data):
             urllib.request.urlopen(r, timeout=300).read(); return
         except Exception: time.sleep(3 * (t + 1))
     raise SystemExit("storage unavailable")
+def get(o):
+    for t in range(5):
+        try:
+            r = urllib.request.Request(f"{STORE}/gh/get?o={urllib.parse.quote(o)}", headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0"})
+            with urllib.request.urlopen(r, timeout=300) as x: return x.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return None
+            time.sleep(3 * (t + 1))
+        except Exception: time.sleep(3 * (t + 1))
+    raise SystemExit("storage unavailable")
+def ls(prefix):
+    out, c = [], None
+    while True:
+        q = f"{STORE}/gh/list?p={urllib.parse.quote(prefix)}" + (f"&c={urllib.parse.quote(c)}" if c else "")
+        r = urllib.request.Request(q, headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0"})
+        j = json.load(urllib.request.urlopen(r, timeout=120)); out += j["keys"]; c = j["c"]
+        if not c: return out
