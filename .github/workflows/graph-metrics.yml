@@ -2,7 +2,6 @@ name: Graph metrics
 on:
   workflow_dispatch: {}
   push: { branches: [main], paths: ["graph/metrics.py", ".github/workflows/graph-metrics.yml"] }
-  workflow_run: { workflows: ["Graph build", "Graph build UK", "Graph build HMRC"], types: [completed] }
 permissions: { contents: read, id-token: write }
 concurrency: { group: graph-metrics, cancel-in-progress: true }
 jobs:
