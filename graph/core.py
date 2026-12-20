@@ -32,7 +32,7 @@ class Writer:
                     out = diff_shard(k, i, old, new.decode(), day, sig)
                     if out: store.put(f"src/signals/{self.root}/{day}/{k}-{i:03d}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
             if len(new): store.put(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", gzip.compress(new))
-        meta["signals"] = sig
+        sig.pop("_new_entities", None); meta["signals"] = sig
         store.put(f"src/signals/{self.root}/{day}/meta.json", json.dumps(sig).encode())
         meta.update({"counts": self.counts, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         store.put(f"src/graph/{self.root}/meta.json", json.dumps(meta).encode()); print("graph", self.root, self.counts, flush=True)
@@ -51,9 +51,12 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
                 if a and shard(a) == i: m[_lkey(l)] = l      # each link counted once, in its first end's shard
             return m
         o, n = load(old_t), load(new_t)
+        newe = sig.setdefault("_new_entities", set())
         for key in n.keys() - o.keys():
             l = n[key]; sig["added"] += 1
-            out.append(json.dumps({"signal": "link_added", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
+            cov = l.get("from") in newe or l.get("to") in newe   # an end first seen in this build: new coverage, not a change in the world
+            sig["added_coverage" if cov else "added_change"] = sig.get("added_coverage" if cov else "added_change", 0) + 1
+            out.append(json.dumps({"signal": "coverage_added" if cov else "link_added", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
         for key in o.keys() - n.keys():
             l = o[key]; sig["removed"] += 1
             out.append(json.dumps({"signal": "link_removed", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
@@ -69,5 +72,6 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
                 sig["changed_entities"] += 1
                 out.append(json.dumps({"signal": "entity_changed", "date": day, "bid": b, "before": {"name": o[b][0], "status": o[b][1]}, "after": {"name": n[b][0], "status": n[b][1]}}, ensure_ascii=False))
         for b in n.keys() - o.keys():
+            sig.setdefault("_new_entities", set()).add(b); sig["new_entities"] = sig.get("new_entities", 0) + 1
             out.append(json.dumps({"signal": "entity_new", "date": day, "bid": b, "name": n[b][0]}, ensure_ascii=False))
     return out
