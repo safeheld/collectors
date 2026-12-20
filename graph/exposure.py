@@ -6,7 +6,7 @@ import gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
-@lru_cache(maxsize=4096)
+@lru_cache(maxsize=64)
 def shard_text(pre):
     try: return gzip.decompress(store.get(f"src/serve/links/{pre}.jl.gz")).decode()
     except BaseException: return ""
@@ -31,9 +31,7 @@ for i in range(NS):
         if l.get("type") == "sanctioned_as" and l.get("from"): seeds[l["from"]] = {"list": l.get("list"), "listing": l.get("to")}
 print("sanctioned registered companies", len(seeds), flush=True)
 W = Writer("exposure-v1", ["links"]); st = collections.Counter(); seen = set(seeds)
-with ThreadPoolExecutor(16) as ex: list(ex.map(shard_text, sorted({b[3:6] for b in seeds})))   # warm the cache in parallel
-print("ownership files loaded", shard_text.cache_info().currsize, flush=True)
-frontier = [(b, [b], 0) for b in seeds]
+frontier = sorted([(b, [b], 0) for b in seeds], key=lambda x: x[0][3:6], reverse=True)   # pop() walks seeds grouped by file
 while frontier:
     b, path, depth = frontier.pop()
     if depth >= 3: continue
