@@ -44,3 +44,32 @@ for bid, c, n, src in todo:
          "method": "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
     W.put("links", bid, l); W.put("links", tgt, l)
 W.close(dict(st))
+
+# Pass 2: the same person across countries. A UK owner (PSC) and a French officer are linked when they share every name word
+# and the same birth month, and that combination is unique on both sides. Probable only: shown as a Buckingham match.
+TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "M", "MME", "MLLE"}
+def pkey(name, birth):
+    w = sorted(set(x for x in norm(name) if x not in TITLES and len(x) > 1))
+    return f"{' '.join(w)}|{birth}" if len(w) >= 2 and birth and len(birth) == 7 else None
+side = {"uk-v1": {}, "fr-v1": {}}
+for b in side:
+    for i in range(NS):
+        try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
+        except BaseException: continue
+        for line in t.strip("\n").split("\n"):
+            try: e = json.loads(line)
+            except ValueError: continue
+            if e.get("kind") != "person": continue
+            k = pkey(e.get("name"), e.get("birth"))
+            if k: side[b][k] = None if (k in side[b] and side[b][k] != e["bid"]) else e["bid"]
+    print("people keys", b, len(side[b]), flush=True)
+P = Writer("resolve-people-v1", ["links"]); ps = collections.Counter()
+for k, ub in side["uk-v1"].items():
+    fb = side["fr-v1"].get(k, "missing")
+    if fb == "missing": continue
+    if ub is None or fb is None: ps["ambiguous"] += 1; continue
+    ps["matched"] += 1
+    l = {"from": ub, "to": fb, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.75,
+         "method": "all_name_words+birth_month_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d")}}
+    P.put("links", ub, l); P.put("links", fb, l)
+P.close(dict(ps))
