@@ -45,14 +45,15 @@ for bid, c, n, src in todo:
     W.put("links", bid, l); W.put("links", tgt, l)
 W.close(dict(st))
 
-# Pass 2: the same person across countries. A UK owner (PSC) and a French officer are linked when they share every name word
-# and the same birth month, and that combination is unique on both sides. Probable only: shown as a Buckingham match.
+# Pass 2: the same person across countries (UK, France, Norway, Latvia). Linked when every name word and the birth month
+# agree and that combination is unique in each register. Probable only: shown as a Buckingham match.
 TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "M", "MME", "MLLE"}
 def pkey(name, birth):
     w = sorted(set(x for x in norm(name) if x not in TITLES and len(x) > 1))
     return f"{' '.join(w)}|{birth}" if len(w) >= 2 and birth and len(birth) == 7 else None
-side = {"uk-v1": {}, "fr-v1": {}}
-for b in side:
+PB = ["uk-v1", "fr-v1", "no-v1", "lv-v1"]
+side = {b: {} for b in PB}
+for b in PB:
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
         except BaseException: continue
@@ -64,12 +65,50 @@ for b in side:
             if k: side[b][k] = None if (k in side[b] and side[b][k] != e["bid"]) else e["bid"]
     print("people keys", b, len(side[b]), flush=True)
 P = Writer("resolve-people-v1", ["links"]); ps = collections.Counter()
-for k, ub in side["uk-v1"].items():
-    fb = side["fr-v1"].get(k, "missing")
-    if fb == "missing": continue
-    if ub is None or fb is None: ps["ambiguous"] += 1; continue
-    ps["matched"] += 1
-    l = {"from": ub, "to": fb, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.75,
-         "method": "all_name_words+birth_month_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d")}}
-    P.put("links", ub, l); P.put("links", fb, l)
+for ai, a in enumerate(PB):
+    for bb in PB[ai + 1:]:
+        for k, x in side[a].items():
+            y = side[bb].get(k, "missing")
+            if y == "missing": continue
+            if x is None or y is None: ps[f"ambiguous_{a}_{bb}"] += 1; continue
+            ps[f"matched_{a}_{bb}"] += 1
+            l = {"from": x, "to": y, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.75,
+                 "method": "all_name_words+birth_month_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d")}}
+            P.put("links", x, l); P.put("links", y, l)
 P.close(dict(ps))
+
+# Pass 3: foreign owners named with a registration number (in the UK and Estonian ownership registers) joined to the
+# company's own record in its home register: Estonia, Norway, Finland, Latvia, UK, France.
+foreign = set()
+for b in ("uk-v1", "ee-v1"):
+    for i in range(NS):
+        try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
+        except BaseException: continue
+        for line in t.strip("\n").split("\n"):
+            if '"FOREIGN' not in line and "country+reg_no" not in line: continue
+            try: e = json.loads(line)
+            except ValueError: continue
+            if e.get("identity") == "unresolved" and e.get("method") == "country+reg_no": foreign.add(e["bid"])
+print("foreign owners with registration numbers", len(foreign), flush=True)
+SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR"}
+F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
+for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1"):
+    for i in range(NS):
+        try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
+        except BaseException: continue
+        for line in t.strip("\n").split("\n"):
+            try: r = json.loads(line)
+            except ValueError: continue
+            sch, _, v = (r.get("id") or "").partition(":"); c = SCHEME_C.get(sch)
+            if not c: continue
+            vs = {v.upper(), v.replace("-", "").upper(), v.lstrip("0").upper()}
+            if c == "GB": vs |= {v.lstrip("0")}
+            if c == "NO": vs |= {f"{v[:3]} {v[3:6]} {v[6:]}".replace(" ", "")}
+            for x in vs:
+                fb = company_bid("FOREIGN-REG", f"{c}|{x}")
+                if fb in foreign:
+                    fs[f"joined_{c}"] += 1
+                    l = {"from": fb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95,
+                         "method": "country+registration_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": r.get("id")}}
+                    F.put("links", fb, l); F.put("links", r["bid"], l); break
+F.close(dict(fs))
