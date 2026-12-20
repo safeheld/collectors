@@ -21,6 +21,12 @@ class Writer:
     def close(self, meta):
         for fh in self.f.values(): fh.close()
         day = time.strftime("%Y-%m-%d", time.gmtime()); sig = {"added": 0, "removed": 0, "changed_entities": 0, "first_build_shards": 0}
+        # if the loader code changed since the last build, differences are our own restatement, not changes in the world
+        code = hashlib.sha1(b"".join(open(f, "rb").read() for f in sorted({os.path.abspath(sys.argv[0]), os.path.abspath(__file__)}))).hexdigest()[:12]
+        try: prev = json.loads(store.get(f"src/graph/{self.root}/meta.json")).get("code")
+        except BaseException: prev = None
+        sig["restatement"] = bool(prev and prev != code) or prev is None
+        meta["code"] = code
         for (k, i) in self.f:
             p = f"{self.tmp}/{k}-{i:03d}.jl"
             new = open(p, "rb").read()
@@ -30,6 +36,8 @@ class Writer:
                 if old is None: sig["first_build_shards"] += 1
                 else:
                     out = diff_shard(k, i, old, new.decode(), day, sig)
+                    if out and sig["restatement"]:
+                        out = [x.replace('"signal": "', '"signal": "restated_', 1) for x in out]
                     if out: store.put(f"src/signals/{self.root}/{day}/{k}-{i:03d}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
             if len(new): store.put(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", gzip.compress(new))
         sig.pop("_new_entities", None); meta["signals"] = sig
