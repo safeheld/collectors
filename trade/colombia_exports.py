@@ -70,6 +70,10 @@ for i, l in enumerate(links):
             for k, h in enumerate(hdr):
                 n = boxno(h)
                 if n is not None and n not in bx: bx[n] = k
+            # destination: prefer the international (ISO) country code column over DIAN's own numeric code
+            for k, h in enumerate(hdr):
+                H = h.upper()
+                if "COD INT" in H and "DESTINO" in H: bx[70] = k
             if not any(n in bx for n in (11, 38)): print("  unmatched header", [h[:30] for h in hdr[:12]], flush=True); return
             for r in it:
                 g = lambda n: (r[bx[n]] if n in bx and bx[n] < len(r) else None)
