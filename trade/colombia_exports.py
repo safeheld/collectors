@@ -36,26 +36,44 @@ for i, l in enumerate(links):
         else:
             with py7zr.SevenZipFile(p) as z: z.extractall(d + "/x")
         out = []
+        def take(hdr, it):
+            hdr = [str(h).strip() if h else "" for h in hdr]; bx = {}
+            for k, h in enumerate(hdr):
+                n = boxno(h)
+                if n is not None and n not in bx: bx[n] = k
+            if not any(n in bx for n in (11, 38)): print("  unmatched header", [h[:30] for h in hdr[:12]], flush=True); return
+            for r in it:
+                g = lambda n: (r[bx[n]] if n in bx and bx[n] < len(r) else None)
+                rec = {v: g(n) for n, v in CODE.items() if g(n) not in (None, "")}
+                if any(g(n) for n in PCODE_EXP): rec.pop("exp", None); rec.pop("exp_nit", None)
+                if any(g(n) for n in PCODE_BUY): rec.pop("buyer", None); rec.pop("buyer_addr", None)
+                if "date" in rec: rec["date"] = str(rec["date"])[:10]
+                if rec.get("exp") or rec.get("buyer"): out.append(rec)
+        kinds = []
         for root, _, files in os.walk(d + "/x"):
             for f in files:
-                fp = os.path.join(root, f)
-                if f.lower().endswith(".xlsx"):
+                fp = os.path.join(root, f); ext = f.lower().rsplit(".", 1)[-1]; kinds.append(ext)
+                if ext in ("xlsx", "xlsm"):
                     wb = openpyxl.load_workbook(fp, read_only=True)
                     for ws in wb.worksheets:
-                        it = ws.iter_rows(values_only=True); hdr = [str(h).strip() if h else "" for h in next(it)]
-                        bx = {}
-                        for k, h in enumerate(hdr):
-                            n = boxno(h)
-                            if n is not None and n not in bx: bx[n] = k
-                        if not any(n in bx for n in (11, 38)): print("  unmatched header", [h[:30] for h in hdr[:12]], flush=True)
-                        for r in it:
-                            g = lambda n: (r[bx[n]] if n in bx and bx[n] < len(r) else None)
-                            rec = {v: g(n) for n, v in CODE.items() if g(n) not in (None, "")}
-                            if any(g(n) for n in PCODE_EXP): rec.pop("exp", None); rec.pop("exp_nit", None)
-                            if any(g(n) for n in PCODE_BUY): rec.pop("buyer", None); rec.pop("buyer_addr", None)
-                            for k in ("date",):
-                                if k in rec: rec[k] = str(rec[k])[:10]
-                            if rec.get("exp") or rec.get("buyer"): out.append(rec)
+                        it = ws.iter_rows(values_only=True)
+                        # header may sit below title rows: take the first row that carries DIAN box numbers
+                        for hdr in it:
+                            if sum(1 for h in hdr if h and boxno(str(h)) is not None) >= 5: take(hdr, it); break
+                elif ext in ("csv", "txt", "dat"):
+                    import csv as _csv
+                    raw_t = open(fp, "rb").read().decode("latin-1")
+                    delim = max([";", "|", "\t", ","], key=lambda c: raw_t[:5000].count(c))
+                    rows_it = _csv.reader(io.StringIO(raw_t), delimiter=delim)
+                    for hdr in rows_it:
+                        if sum(1 for h in hdr if h and boxno(h) is not None) >= 5: take(hdr, rows_it); break
+                elif ext == "xls":
+                    import xlrd
+                    for sh in xlrd.open_workbook(fp).sheets():
+                        it = (sh.row_values(i) for i in range(sh.nrows))
+                        for hdr in it:
+                            if sum(1 for h in hdr if h and boxno(str(h)) is not None) >= 5: take([str(h) for h in hdr], it); break
+        if not out: print("  file types", sorted(set(kinds)), flush=True)
         body = gzip.compress(("\n".join(json.dumps(x, ensure_ascii=False, default=str) for x in out) + "\n").encode())
         try: store.put(f"oe/co-exp-{name}.jl.gz", body)
         except SystemExit: print("upload failed", name, len(body), flush=True); continue

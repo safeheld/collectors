@@ -11,5 +11,5 @@ jobs:
     strategy: { fail-fast: false, max-parallel: 4, matrix: { year: ["2019","2020","2021","2022","2023","2024","2025","2026"] } }
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q py7zr openpyxl
+      - run: pip install -q py7zr openpyxl xlrd
       - run: python3 trade/colombia_exports.py ${{ matrix.year }}
