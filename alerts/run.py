@@ -41,7 +41,8 @@ for src, wk in [("store", k) for k in lists] + local:
                 if o not in watched: via.setdefault(o, (b, t))
     alerts = []
     for build, s in signals:
-        if s.get("signal") == "coverage_added" and not w.get("include_coverage"): continue
+        if s.get("signal") in ("coverage_added", "entity_new") and not w.get("include_coverage"): continue
+        if build in ("resolve-v1",) and not w.get("include_matching"): continue   # Buckingham's own matching work, not a change in the world
         ends = [x for x in (s.get("from"), s.get("to"), s.get("bid")) if x]
         hit = next((x for x in ends if x in watched), None)
         if hit:
