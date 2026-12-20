@@ -1,0 +1,13 @@
+name: Graph build licences
+on:
+  workflow_dispatch: {}
+  schedule: [{ cron: "37 9 * * 1" }]
+  push: { branches: [main], paths: ["graph/build_licences.py", ".github/workflows/graph-build-licences.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  licences:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_licences.py
