@@ -23,6 +23,28 @@ PERSON_EXP = ["C7PRIMERAPELLIDO", "C9PRIMERNOMBRE"]; PERSON_BUY = ["C34PRIMERAPE
 CODE = {11: "exp", 18: "exp_nit", 38: "buyer", 39: "buyer_addr", 40: "buyer_city", 70: "dest", 99: "hs", 112: "desc",
         110: "fob", 109: "kg", 83: "date", 177: "dex", 4: "form", 98: "serie", 67: "mode", 54: "ship"}
 PCODE_EXP, PCODE_BUY = {7, 9}, {34, 36}
+import unicodedata
+def _n(h): return unicodedata.normalize("NFKD", str(h or "")).encode("ascii", "ignore").decode().upper()
+KW = [("exp_nit", lambda h: "NIT" in h and "EXPORT" in h or ("IDENTIFICACION" in h and "EXPORT" in h)),
+      ("exp", lambda h: ("RAZON SOCIAL" in h or "NOMBRE" in h) and "EXPORT" in h),
+      ("buyer", lambda h: ("RAZON SOCIAL" in h or "NOMBRE" in h) and ("DESTINATARIO" in h or "IMPORTADOR" in h or "COMPRADOR" in h)),
+      ("buyer_city", lambda h: "CIUDAD" in h and ("DESTINATARIO" in h or "IMPORTADOR" in h)),
+      ("dest", lambda h: "PAIS" in h and "DESTINO" in h and ("CODIGO" in h or "COD" in h)),
+      ("dest_name", lambda h: "PAIS" in h and "DESTINO" in h and "NOMBRE" in h),
+      ("hs", lambda h: "SUBPARTIDA" in h and "CODIGO" in h),
+      ("desc", lambda h: "DESCRIPCION" in h and "MERCANCIA" in h),
+      ("fob", lambda h: "FOB" in h and ("USD" in h or "DOLAR" in h or "US" in h)),
+      ("kg", lambda h: "PESO" in h and "NETO" in h),
+      ("date", lambda h: h.startswith("FECHA") and ("PRESENTACION" in h or "ACEPTACION" in h)),
+      ("dex", lambda h: "IDENTIFICADOR DOCUMENTO" in h)]
+BIZ = re.compile(r"\b(LTD|LIMITED|LLC|INC|CORP|CORPORATION|CO|COMPANY|SA|S A|SAS|SRL|SL|SPA|GMBH|AG|BV|NV|AB|AS|OY|KG|SARL|SAC|CIA|LTDA|EIRL|PTY|PLC|LLP|GROUP|TRADING|IMPORT|IMPORTS|EXPORT|FOODS|INTERNATIONAL|INDUSTRIES|DISTRIBUTORS?)\b")
+def kwmap(hdr):
+    m = {}
+    for k, h in enumerate(hdr):
+        H = _n(h)
+        for name, test in KW:
+            if name not in m and test(H): m[name] = k; break
+    return m if ("exp" in m or "exp_nit" in m) and len(m) >= 4 else None
 def boxno(h):
     m = re.search(r"\bC\s?(\d{1,3})", h.upper()); return int(m.group(1)) if m else None
 total = 0
@@ -68,6 +90,20 @@ for i, l in enumerate(links):
                         # header may sit below title rows: take the first row that carries DIAN box numbers
                         for ri, hdr in enumerate(it):
                             if sum(1 for h in hdr if h and boxno(str(h)) is not None) >= 5: take(hdr, it); break
+                            km = kwmap([str(h) if h is not None else "" for h in hdr])
+                            if km:
+                                if not DIAG: print("  keyword header", sorted(km), [str(h)[:28] for h in hdr if h is not None], flush=True)
+                                for r in it:
+                                    rec = {nm: r[k] for nm, k in km.items() if k < len(r) and r[k] not in (None, "")}
+                                    if "dest" in rec and len(str(rec["dest"])) != 2: rec["dest_code"] = rec.pop("dest")
+                                    if "date" in rec: rec["date"] = str(rec["date"])[:10].replace("-", "")
+                                    # no person-name columns in this layout: keep an exporter only with a company NIT (9 digits, starts 8 or 9)
+                                    nit = re.sub(r"\D", "", str(rec.get("exp_nit") or "").split(".")[0])
+                                    if not (len(nit) == 9 and nit[0] in "89"): rec.pop("exp", None); rec.pop("exp_nit", None)
+                                    else: rec["exp_nit"] = nit
+                                    if rec.get("buyer") and not BIZ.search(_n(rec["buyer"])): rec.pop("buyer", None)
+                                    if rec.get("exp") or rec.get("buyer") or rec.get("exp_nit"): out.append(rec)
+                                break
                             if ri < 2 and not DIAG: print("  row", ri, "cells", len(hdr), [str(h)[:24] for h in hdr[:10] if h is not None and not any(ch.isdigit() for ch in str(h))], flush=True)
                             if ri > 30: break
                         DIAG.append(1) if not out else None
