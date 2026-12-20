@@ -45,7 +45,7 @@ for k, r in records(ch_keys):
 print("UK companies", n, flush=True)
 # 2. PSC controllers
 BAND = re.compile(r"ownership-of-shares-(\d+)-to-(\d+)-percent|ownership-of-shares-(more-than-25|75-to-100)")
-psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0
+psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0; foreign = set()
 for k, r in records(psc_keys):
     num = (r.get("num") or "").strip().upper(); cb = company_bid("GB-CH", num)
     kind = r.get("kind") or ""; ctrl = [c for c in (r.get("control") or []) if isinstance(c, str)]
@@ -71,6 +71,7 @@ for k, r in records(psc_keys):
                 fb = company_bid("FOREIGN-REG", f"{c}|{reg}") if reg else company_bid("FOREIGN-NAME", f"{c}|{' '.join(norm(r.get('name')))}")
                 W.put("entities", fb, {"bid": fb, "kind": "company", "name": r.get("name"), "country": c, "reg_no": r.get("reg_no") or None,
                                        "identity": "unresolved", "method": "country+reg_no" if reg else "country+name", "ev": ev})
+                foreign.add(fb)
                 rec.update({"from": fb, "conf": 0.9 if reg else 0.6, "method": "country+reg_no" if reg else "country+name"})
             else:
                 rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "reg_no": r.get("reg_no"), "reg_country": r.get("reg_country")})
@@ -91,7 +92,7 @@ print("PSC links", pl, flush=True)
 # 3. GLEIF entities and parents
 g_stamp = latest("src/gleif/")[0]
 lei_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/lei/")]; rr_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/rr/")]
-lei_bid = {}; gl = 0; fr_joined = 0
+lei_bid = {}; gl = 0; fr_joined = 0; same = 0
 for k, r in records(lei_keys):
     lei = r.get("lei"); ra_id = re.sub(r"\s+", "", (r.get("ra_id") or "")).upper()
     if r.get("country") == "GB" and (ra_id in nums or ra_id.zfill(8) in nums):
@@ -107,6 +108,14 @@ for k, r in records(lei_keys):
                               "country": r.get("juris") or r.get("country"), "status": r.get("status"), "city": r.get("city"), "postcode": r.get("pc"),
                               "ev": {"src": "gleif", "file": k, "as_of": g_stamp}})
     W.put("ids", b, {"id": f"LEI:{lei}", "bid": b, "method": method})
+    # join a foreign owner named in the UK ownership register to its LEI record when country and registry number agree
+    c2 = (r.get("country") or "").upper()
+    if ra_id and c2 and c2 not in ("GB", "FR"):
+        fb = company_bid("FOREIGN-REG", f"{c2}|{ra_id}")
+        if fb in foreign:
+            m = {"from": fb, "to": b, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95,
+                 "method": "country+registry_number", "ev": {"src": "gleif", "file": k, "as_of": g_stamp, "lei": lei}}
+            W.put("links", fb, m); W.put("links", b, m); same += 1
     lei_bid[lei] = b; gl += 1
 rl = 0
 for k, r in records(rr_keys):
@@ -117,4 +126,4 @@ for k, r in records(rr_keys):
     rec = {"from": p, "to": a, "type": t, "status": (r.get("status") or "").lower(), "from_date": r.get("start"), "pct": r.get("pct"),
            "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "gleif-rr", "file": k, "as_of": g_stamp}}
     W.put("links", p, rec); W.put("links", a, rec); rl += 1
-W.close({"uk_companies": n, "psc_links": pl, "lei_entities": gl, "gleif_links": rl, "lei_joined_fr": fr_joined})
+W.close({"uk_companies": n, "psc_links": pl, "lei_entities": gl, "gleif_links": rl, "lei_joined_fr": fr_joined, "foreign_owner_lei_matches": same})
