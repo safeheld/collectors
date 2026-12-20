@@ -60,11 +60,16 @@ print("PSC links", pl, flush=True)
 # 3. GLEIF entities and parents
 g_stamp = latest("src/gleif/")[0]
 lei_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/lei/")]; rr_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/rr/")]
-lei_bid = {}; gl = 0
+lei_bid = {}; gl = 0; fr_joined = 0
 for k, r in records(lei_keys):
     lei = r.get("lei"); ra_id = re.sub(r"\s+", "", (r.get("ra_id") or "")).upper()
     if r.get("country") == "GB" and (ra_id in nums or ra_id.zfill(8) in nums):
         b = company_bid("GB-CH", ra_id if ra_id in nums else ra_id.zfill(8)); method = "official_id_crossref"
+    elif r.get("country") == "FR" and ra_id.isdigit() and len(ra_id) in (9, 14):
+        # French LEIs carry the SIREN (or SIRET) as their registry number: join to the French company ID.
+        b = company_bid("FR-SIREN", ra_id[:9]); method = "official_id_crossref"; fr_joined += 1
+        W.put("entities", b, {"bid": b, "kind": "company", "name": r.get("name"), "ids": [f"LEI:{lei}", f"FR-SIREN:{ra_id[:9]}"], "country": "FR",
+                              "status": r.get("status"), "ev": {"src": "gleif", "file": k, "as_of": g_stamp}})
     else:
         b = company_bid("LEI", lei); method = "official_id"
         W.put("entities", b, {"bid": b, "kind": "company", "name": r.get("name"), "ids": [f"LEI:{lei}"] + ([f"{r.get('ra')}:{r.get('ra_id')}"] if r.get("ra_id") else []),
@@ -81,4 +86,4 @@ for k, r in records(rr_keys):
     rec = {"from": p, "to": a, "type": t, "status": (r.get("status") or "").lower(), "from_date": r.get("start"), "pct": r.get("pct"),
            "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "gleif-rr", "file": k, "as_of": g_stamp}}
     W.put("links", p, rec); W.put("links", a, rec); rl += 1
-W.close({"uk_companies": n, "psc_links": pl, "lei_entities": gl, "gleif_links": rl})
+W.close({"uk_companies": n, "psc_links": pl, "lei_entities": gl, "gleif_links": rl, "lei_joined_fr": fr_joined})
