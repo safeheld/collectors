@@ -4,9 +4,15 @@ consolidating parent (GLEIF). Up to 3 levels. Each flag carries the full evidenc
 (Like the OFAC 50 percent rule and UK ownership tests; aggregation across several sanctioned owners is not yet applied.)"""
 import gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
+from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
+@lru_cache(maxsize=4096)
+def shard_text(pre):
+    try: return gzip.decompress(store.get(f"src/serve/links/{pre}.jl.gz")).decode()
+    except BaseException: return ""
 def links_of(b):
-    try: t = gzip.decompress(store.get(f"src/serve/links/{b[3:6]}.jl.gz")).decode()
-    except BaseException: return []
+    t = shard_text(b[3:6])
+    if not t: return []
     out = []
     for line in t.strip("\n").split("\n"):
         if b not in line: continue
@@ -25,6 +31,8 @@ for i in range(NS):
         if l.get("type") == "sanctioned_as" and l.get("from"): seeds[l["from"]] = {"list": l.get("list"), "listing": l.get("to")}
 print("sanctioned registered companies", len(seeds), flush=True)
 W = Writer("exposure-v1", ["links"]); st = collections.Counter(); seen = set(seeds)
+with ThreadPoolExecutor(16) as ex: list(ex.map(shard_text, sorted({b[3:6] for b in seeds})))   # warm the cache in parallel
+print("ownership files loaded", shard_text.cache_info().currsize, flush=True)
 frontier = [(b, [b], 0) for b in seeds]
 while frontier:
     b, path, depth = frontier.pop()
