@@ -1,0 +1,13 @@
+name: Graph build Finland and Latvia
+on:
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["graph/build_fi_lv.py", ".github/workflows/graph-build-fi-lv.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy: { fail-fast: false, matrix: { which: ["fi", "lv"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q ijson pycountry && python3 graph/build_fi_lv.py ${{ matrix.which }}
