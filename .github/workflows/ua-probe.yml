@@ -1,0 +1,10 @@
+name: Ukraine probe
+on: { workflow_dispatch: {}, push: { branches: [main], paths: ["registers/ua_probe.py"] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/ua_probe.py
