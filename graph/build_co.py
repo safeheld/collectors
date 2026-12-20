@@ -16,7 +16,7 @@ rows = 0
 for k in keys:
     try: t = gzip.decompress(store.get(k)).decode()
     except BaseException: continue
-    for line in t.split("\n"):
+    for line in t.strip("\n").split("\n"):
         if not line: continue
         try: r = json.loads(line)
         except ValueError: continue

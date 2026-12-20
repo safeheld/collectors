@@ -7,7 +7,7 @@ def company_bid(scheme, value): return "co_" + h16(f"{scheme}:{value.strip().upp
 def person_bid(key): return "pe_" + h16(key)
 def shard(bid): return int(bid[3:5], 16)
 def norm(s):
-    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().upper()
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().upper()
     return re.sub(r"[^A-Z0-9 ]+", " ", s).split()
 class Writer:
     """Appends records to per-shard temp files, then gzips and uploads them."""
@@ -45,7 +45,7 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
     if kind == "links":
         def load(t):
             m = {}
-            for line in t.split("\n"):
+            for line in t.strip("\n").split("\n"):
                 if not line: continue
                 l = json.loads(line); a = l.get("from") or l.get("to")
                 if a and shard(a) == i: m[_lkey(l)] = l      # each link counted once, in its first end's shard
@@ -60,7 +60,7 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
     else:
         def load(t):
             m = {}
-            for line in t.split("\n"):
+            for line in t.strip("\n").split("\n"):
                 if line: e = json.loads(line); m[e["bid"]] = (e.get("name"), e.get("status"))
             return m
         o, n = load(old_t), load(new_t)

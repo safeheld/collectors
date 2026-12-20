@@ -13,7 +13,7 @@ for b in builds:
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
         except BaseException: continue
-        for line in t.split("\n"):
+        for line in t.strip("\n").split("\n"):
             e = json.loads(line); bid = e["bid"]
             if bid not in country: kinds[e.get("kind")] += 1
             c = cc(e)
@@ -24,7 +24,7 @@ for b in builds:
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/links/{i:03d}.jl.gz")).decode()
         except BaseException: continue
-        for line in t.split("\n"):
+        for line in t.strip("\n").split("\n"):
             l = json.loads(line); f, to = l.get("from"), l.get("to")
             if not f or shard(f) != i: continue          # count each link once (stored under its 'from' shard)
             m["links"] += 1; types[l.get("type")] += 1
