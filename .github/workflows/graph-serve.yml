@@ -1,0 +1,11 @@
+name: Graph serve
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+concurrency: { group: graph-serve, cancel-in-progress: true }
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/serve.py
