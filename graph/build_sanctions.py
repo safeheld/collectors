@@ -83,9 +83,14 @@ for r in rows:
     W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"],
                           "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
     for c, num in set(r["regs"]):
-        if c in SCHEME and num:
-            v = num.zfill(8) if c == "GB" and num.isdigit() else (num[:9] if c == "FR" else num.split("-")[0])
-            cb = company_bid(SCHEME[c], v)
+        if c and num:
+            if c in SCHEME:
+                v = num.zfill(8) if c == "GB" and num.isdigit() else (num[:9] if c == "FR" else num.split("-")[0])
+                cb = company_bid(SCHEME[c], v)
+            else:
+                # any other country: the same ID the UK ownership register uses for a foreign owner (country + registration number),
+                # so a sanctioned Russian or other foreign company that owns a UK company is joined directly
+                cb = company_bid("FOREIGN-REG", f"{c}|{num.upper()}")
             rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "basis": "source_states", "conf": 1.0, "method": "official_id",
                    "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, rec); W.put("links", b, rec); linked += 1
