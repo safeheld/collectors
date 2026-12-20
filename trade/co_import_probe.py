@@ -11,6 +11,9 @@ for l in sorted(links, key=lambda x: (os.environ.get("PROBE_YEAR", "2025") not i
     (zipfile.ZipFile(p).extractall(d + "/x") if open(p, "rb").read(2) == b"PK" else py7zr.SevenZipFile(p).extractall(d + "/x"))
     for root, _, fs in os.walk(d + "/x"):
         for f in fs:
+            print("member", f, flush=True)
+            if f.lower().rsplit(".", 1)[-1] in ("csv", "txt", "dat"):
+                print("row 0", open(os.path.join(root, f), "rb").readline()[:6000].decode("latin-1"), flush=True)
             if f.lower().endswith(".xlsx"):
                 ws = openpyxl.load_workbook(os.path.join(root, f), read_only=True).worksheets[0]; ws.reset_dimensions()
                 for i, r in enumerate(ws.iter_rows(values_only=True)):
