@@ -20,9 +20,10 @@ for k in keys:
         if not line: continue
         try: r = json.loads(line)
         except ValueError: continue
-        nit = str(r.get("exp_nit") or "").strip().split(".")[0]; dest = str(r.get("dest") or "").strip().upper()[:2]
+        nit = str(r.get("exp_nit") or "").strip().split(".")[0]; dest = str(r.get("dest") or "").strip().upper()
+        dest = dest if (len(dest) == 2 and dest.isalpha()) else "ZZ"   # ZZ = destination country not stated as an ISO code
         bn = bkey(r.get("buyer"))
-        if not (nit.isdigit() and bn and len(dest) == 2 and r.get("buyer")): continue
+        if not (nit.isdigit() and bn and r.get("buyer")): continue
         rows += 1
         if r.get("exp"): exp_name[nit] = r["exp"]
         bb = company_bid("TRADE-BUYER", f"{dest}|{bn}")
@@ -43,7 +44,7 @@ for nit in {n for n, _ in pairs}:
     W.put("entities", b, {"bid": b, "kind": "company", "name": exp_name.get(nit), "ids": [f"CO-NIT:{nit}"], "country": "CO", "ev": {"src": "dian-export-declarations"}})
     W.put("ids", b, {"id": f"CO-NIT:{nit}", "bid": b, "method": "official_id"})
 for bb, e in buyers.items():
-    W.put("entities", bb, {"bid": bb, "kind": "company", "name": e["name"], "country": e["country"], "city": e["city"], "identity": "unresolved",
+    W.put("entities", bb, {"bid": bb, "kind": "company", "name": e["name"], "country": None if e["country"] == "ZZ" else e["country"], "city": e["city"], "identity": "unresolved",
                            "method": "name+country", "conf": 0.6, "ev": {"src": "dian-export-declarations"}})
 inferred = 0
 fmt = lambda d: f"{d[:4]}-{d[4:6]}-{d[6:8]}" if len(d) == 8 else None
