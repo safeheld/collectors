@@ -73,6 +73,6 @@ for item in pending:
     nm, reg, cn, cb, l = item; c = cmap.get(cn or "")
     if reg and c: ob, meth = company_bid("FOREIGN-REG", f"{c}|{reg.upper()}"), "country+reg_no"
     else: ob, meth = company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(nm))}"), "name_only"
-    W.put("entities", ob, {"bid": ob, "kind": "company", "name": nm, "country": c, "reg_no": reg, "method": meth})
+    W.put("entities", ob, {"bid": ob, "kind": "company", "name": nm, "country": c, "reg_no": reg, "method": meth, "identity": "unresolved"})
     W.put("links", ob, dict(l, **{"from": ob, "to": cb})); st["foreign_owner_links"] += 1; st["foreign_with_reg"] += meth == "country+reg_no"
 W.close(dict(st))
