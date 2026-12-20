@@ -62,6 +62,7 @@ for i, l in enumerate(links):
                 if ext in ("xlsx", "xlsm"):
                     wb = openpyxl.load_workbook(fp, read_only=True)
                     for ws in wb.worksheets:
+                        ws.reset_dimensions()   # some files store a wrong sheet size, which hides most columns
                         it = ws.iter_rows(values_only=True)
                         # header may sit below title rows: take the first row that carries DIAN box numbers
                         for hdr in it:
