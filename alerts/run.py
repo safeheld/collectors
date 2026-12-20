@@ -1,0 +1,52 @@
+"""Client watchlists and alerts on top of the change engine.
+A watchlist is src/watchlists/<client>.json: {"client": ..., "ids": ["GB-CH:02294747", "FR-SIREN:552032534", "co_..."], "depth": 1}.
+Each day every signal written by the change engine (src/signals/<build>/<date>/) is matched against the watched companies
+and, with depth 1, every company or person directly linked to them (owners, subsidiaries, officers, buyers, suppliers).
+Alerts go to src/alerts/<client>/<date>.jl.gz with the reason: direct, or through which linked party."""
+import gzip, json, os, sys, time, datetime
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from core import *
+day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d", time.gmtime())
+def bid_of(x):
+    if x.startswith(("co_", "pe_")): return x
+    sch, _, v = x.partition(":")
+    return (person_bid(x) if "PERSON" in sch else company_bid(sch, v))
+def lines(path):
+    try: t = gzip.decompress(store.get(path)).decode()
+    except BaseException: return []
+    out = []
+    for l in t.strip("\n").split("\n"):
+        try: out.append(json.loads(l))
+        except ValueError: pass
+    return out
+def neighbours(b):
+    out = {}
+    for l in lines(f"src/serve/links/{b[3:6]}.jl.gz"):
+        for o in ([l.get("to")] if l.get("from") == b else [l.get("from")] if l.get("to") == b else []):
+            if o: out[o] = l.get("type")
+    return out
+lists = [k for k, _ in store.ls("src/watchlists/") if k.endswith(".json")]
+sig_files = [k for k, _ in store.ls("src/signals/") if f"/{day}/" in k and k.endswith(".jl.gz")]
+print("watchlists", len(lists), "signal files today", len(sig_files), flush=True)
+signals = []
+for k in sig_files: signals += [(k.split("/")[2], s) for s in lines(k)]
+print("signals today", len(signals), flush=True)
+for wk in lists:
+    w = json.loads(store.get(wk)); client = w.get("client") or wk.split("/")[-1][:-5]
+    watched = {bid_of(x): x for x in w.get("ids", [])}; via = {}
+    if int(w.get("depth", 1)) >= 1:
+        for b in watched:
+            for o, t in neighbours(b).items():
+                if o not in watched: via.setdefault(o, (b, t))
+    alerts = []
+    for build, s in signals:
+        if s.get("signal") == "coverage_added" and not w.get("include_coverage"): continue
+        ends = [x for x in (s.get("from"), s.get("to"), s.get("bid")) if x]
+        hit = next((x for x in ends if x in watched), None)
+        if hit:
+            alerts.append({"client": client, "date": day, "reason": "direct", "watched": watched[hit], "build": build, "signal": s}); continue
+        hit = next((x for x in ends if x in via), None)
+        if hit:
+            root, rel = via[hit]
+            alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
+    store.put(f"src/alerts/{client}/{day}.jl.gz", gzip.compress(("\n".join(json.dumps(a, ensure_ascii=False, default=str) for a in alerts) + "\n").encode()))
+    print("client", client, "watched", len(watched), "linked parties", len(via), "alerts", len(alerts), flush=True)
