@@ -17,10 +17,12 @@ with ThreadPoolExecutor(8) as ex:
                 for line in t.strip("\n").split("\n"):
                     if not line: continue
                     # a link is stored in the shard of each end; place it under every end that falls in this shard
+                    try: obj = json.loads(line)
+                    except ValueError: continue
                     if kind == "entities":
-                        bid = json.loads(line)["bid"]; keys = {bid[3:6]}
+                        bid = obj["bid"]; keys = {bid[3:6]}
                     else:
-                        l = json.loads(line); keys = {x[3:6] for x in (l.get("from"), l.get("to"), *(l.get("candidates") or [])) if x and shard(x) == i}
+                        l = obj; keys = {x[3:6] for x in (l.get("from"), l.get("to"), *(l.get("candidates") or [])) if x and shard(x) == i}
                     for k in keys: buckets.setdefault(k, []).append(line)
             for k, lines in buckets.items():
                 ex.submit(up, (f"src/serve/{kind}/{k}.jl.gz", gzip.compress(("\n".join(lines) + "\n").encode())))
