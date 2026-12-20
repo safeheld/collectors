@@ -8,28 +8,34 @@ KW = re.compile(r"due diligence|beneficial owner|ownership data|corporate (data|
                 r"financial crime|money laundering|\baml\b|fraud (data|intelligence|analytics)|risk intelligence|investigat\w+ (data|tool|platform)|open source intelligence|osint|"
                 r"export control|trade (data|intelligence|analytics)|customs data|economic crime|counter[- ]fraud|entity resolution|network analytics|graph analytics", re.I)
 now = datetime.datetime.utcnow(); hits = []
+NOT = re.compile(r"health|clinical|patient|cancer|newborn|pharmac|nhs|hearing|vision|dental|screening programme|drug|alcohol|asbestos|cervical|bowel|breast|antenatal|eye|tb |tuberculosis", re.I)
 def get(u, data=None, headers=UA):
     return json.loads(urllib.request.urlopen(urllib.request.Request(u, data=data, headers=headers), timeout=120).read())
-# UK Find a Tender: release packages updated in the last 90 days, tender stage
-cursor = f"https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=tender&limit=100&updatedFrom={(now - datetime.timedelta(days=90)).strftime('%Y-%m-%dT%H:%M:%S')}"
+# UK Find a Tender: walk the last 120 days one day at a time (the API pages within a window)
 pages = 0
-while cursor and pages < 400:
-    try: d = get(cursor)
-    except Exception as e: print("FTS error", type(e).__name__, str(e)[:80], flush=True); break
-    pages += 1
-    for r in d.get("releases", []):
-        t = r.get("tender") or {}; txt = f"{t.get('title','')} {t.get('description','')}"
-        if not KW.search(txt): continue
-        dl = (t.get("tenderPeriod") or {}).get("endDate") or ""
-        if dl and dl[:10] < now.strftime("%Y-%m-%d"): continue
-        v = (t.get("value") or {}).get("amountGross") or (t.get("value") or {}).get("amount")
-        hits.append({"src": "UK Find a Tender", "title": t.get("title"), "buyer": (r.get("buyer") or {}).get("name"), "value": v, "deadline": dl[:10],
-                     "url": f"https://www.find-tender.service.gov.uk/procurement/{r.get('ocid')}", "match": KW.search(txt).group(0)})
-    cursor = (d.get("links") or {}).get("next")
+for back in range(120):
+    a = now - datetime.timedelta(days=back + 1); b = now - datetime.timedelta(days=back)
+    cursor = (f"https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=tender&limit=100"
+              f"&updatedFrom={a.strftime('%Y-%m-%dT%H:%M:%S')}&updatedTo={b.strftime('%Y-%m-%dT%H:%M:%S')}")
+    while cursor:
+        try: d = get(cursor)
+        except Exception as e: print("FTS error", type(e).__name__, str(e)[:80], flush=True); time.sleep(5); break
+        pages += 1
+        for r in d.get("releases", []):
+            t = r.get("tender") or {}; txt = f"{t.get('title','')} {t.get('description','')}"
+            m = KW.search(txt)
+            if not m or NOT.search(txt): continue
+            dl = (t.get("tenderPeriod") or {}).get("endDate") or ""
+            if dl and dl[:10] < now.strftime("%Y-%m-%d"): continue
+            v = (t.get("value") or {}).get("amountGross") or (t.get("value") or {}).get("amount")
+            hits.append({"src": "UK Find a Tender", "title": t.get("title"), "buyer": (r.get("buyer") or {}).get("name"), "value": v, "deadline": dl[:10],
+                         "url": f"https://www.find-tender.service.gov.uk/procurement/{r.get('ocid')}", "match": m.group(0)})
+        cursor = (d.get("links") or {}).get("next")
+        time.sleep(0.3)
 print("FTS pages", pages, flush=True)
 # EU TED search API (open notices)
 try:
-    q = {"query": "(FT~(\"due diligence\" OR \"beneficial ownership\" OR sanctions OR \"know your customer\" OR \"financial crime\" OR \"money laundering\" OR \"supply chain risk\" OR \"business intelligence data\" OR \"company data\" OR \"risk intelligence\")) AND deadline-receipt-tender-date-lot>=today()",
+    q = {"query": 'FT IN ("due diligence" "beneficial ownership" "sanctions screening" "know your customer" "financial crime" "money laundering" "supply chain risk" "company data" "risk intelligence" "corporate intelligence") AND deadline-receipt-tender-date-lot>=today()',
          "fields": ["publication-number", "notice-title", "buyer-name", "deadline-receipt-tender-date-lot", "estimated-value-lot", "buyer-country"], "limit": 250, "page": 1}
     d = get("https://api.ted.europa.eu/v3/notices/search", json.dumps(q).encode(), {**UA, "Content-Type": "application/json"})
     for n in d.get("notices", []):
