@@ -29,23 +29,26 @@ try:
         rows.append({"list": "OFAC-SDN", "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": prog, "regs": regs})
     print("OFAC", sum(1 for x in rows if x["list"] == "OFAC-SDN"), flush=True)
 except Exception as e: print("OFAC error", type(e).__name__, flush=True)
-# UK OFSI consolidated list
+# UK Sanctions List (FCDO), the single UK list since 28 Jan 2026. Header row found by its "Unique ID" column.
 try:
-    t = get("https://ofsistorage.blob.core.windows.net/publishlive/2022format/ConList.csv").decode("latin-1").splitlines()
-    rd = csv.reader(t[1:]); hdr = next(rd); ix = {h.strip(): i for i, h in enumerate(hdr)}
-    g = lambda r, k: (r[ix[k]].strip() if k in ix and ix[k] < len(r) else "")
-    seen = {}
-    for r in rd:
-        gid = g(r, "Group ID");
-        if not gid: continue
-        nm = " ".join(x for x in [g(r, f"Name {i}") for i in (1, 2, 3, 4, 5)] + [g(r, "Name 6")] if x)
-        rec = seen.setdefault(gid, {"list": "UK-OFSI", "uid": gid, "name": nm, "type": "individual" if g(r, "Group Type").lower() == "individual" else "entity", "programs": g(r, "Regime"), "regs": []})
-        other = " ".join(g(r, k) for k in ("Other Information", "Business Registration Number", "Company Number") if k in ix)
-        for _, n, c in REG.findall(other): rec["regs"].append((iso(c), re.sub(r"[^A-Za-z0-9]", "", n)))
-        if "Business Registration Number" in ix and g(r, "Business Registration Number") and g(r, "Country"):
-            rec["regs"].append((iso(g(r, "Country")), re.sub(r"[^A-Za-z0-9]", "", g(r, "Business Registration Number"))))
-    rows += list(seen.values()); print("UK", len(seen), flush=True)
-except Exception as e: print("UK error", type(e).__name__, flush=True)
+    t = list(csv.reader(io.StringIO(get("https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv").decode("utf-8-sig", "ignore"))))
+    hi = next(i for i, r in enumerate(t[:10]) if any("unique id" in (c or "").lower() for c in r)); hdr = [h.strip() for h in t[hi]]
+    col = lambda *ws: [i for i, h in enumerate(hdr) if all(w in h.lower() for w in ws)]
+    uidc = col("unique id")[0]; namec = [i for i, h in enumerate(hdr) if h.lower().startswith("name ")]
+    typec = (col("designation type") or col("entity type") or col("group type") or col("type"))[:1]
+    regc = col("registration") + col("company number"); ctryc = (col("country of registration") or col("address country") or col("country"))[:1]
+    progc = (col("regime") or [None])[:1]; seen = {}
+    for r in t[hi + 1:]:
+        if len(r) <= uidc or not r[uidc].strip(): continue
+        uid = r[uidc].strip(); typ = (r[typec[0]] if typec else "").lower()
+        rec = seen.setdefault(uid, {"list": "UK-FCDO", "uid": uid, "name": " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip()),
+                                    "type": "individual" if "individual" in typ else "entity", "programs": r[progc[0]] if progc and progc[0] is not None else "", "regs": []})
+        txt = " ".join(r[i] for i in range(len(r)) if i < len(hdr))
+        for _, n, c in REG.findall(txt): rec["regs"].append((iso(c), re.sub(r"[^A-Za-z0-9]", "", n)))
+        for i in regc:
+            if i < len(r) and r[i].strip() and ctryc and ctryc[0] < len(r): rec["regs"].append((iso(r[ctryc[0]]), re.sub(r"[^A-Za-z0-9]", "", r[i])))
+    rows += list(seen.values()); print("UK", len(seen), "columns", len(hdr), "reg columns", len(regc), flush=True)
+except Exception as e: print("UK error", type(e).__name__, str(e)[:80], flush=True)
 # UN consolidated list
 try:
     x = ET.fromstring(get("https://scsanctions.un.org/resources/xml/en/consolidated.xml")); n = 0
