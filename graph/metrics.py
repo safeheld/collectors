@@ -36,7 +36,7 @@ for b in builds:
             if ev.get("src"): m["with_source"] += 1
             if ev.get("src") and (ev.get("seen") or ev.get("file") or l.get("valid_from") or l.get("first_seen")): m["with_source_and_date"] += 1
             m["basis_" + str(l.get("basis"))] += 1
-            if to and to in country and f in country and country[to] != country[f]:
+            if to and to in country and f in country and country[to] != country[f] and l.get("type") != "holds_licence":
                 m["cross_border_links"] += 1; xb_types[l.get("type")] += 1; xb_ent.add(f); xb_ent.add(to)
     print("links read", b, m["links"], flush=True)
 out = {"builds": builds, "entities": sum(kinds.values()), "entity_kinds": dict(kinds), "entities_with_country": len(country),

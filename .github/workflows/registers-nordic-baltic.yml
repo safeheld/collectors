@@ -1,0 +1,14 @@
+name: Registers Norway and Estonia
+on:
+  workflow_dispatch: {}
+  schedule: [{ cron: "11 3 * * 2" }]
+  push: { branches: [main], paths: ["registers/nordic_baltic.py", ".github/workflows/registers-nordic-baltic.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy: { fail-fast: false, matrix: { only: ["no", "ee"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/nordic_baltic.py ${{ matrix.only }}
