@@ -1,11 +1,12 @@
 name: Graph serve
 on: { workflow_dispatch: {} }
 permissions: { contents: read, id-token: write }
-concurrency: { group: graph-serve, cancel-in-progress: true }
+concurrency: { group: graph-serve, cancel-in-progress: false }
 jobs:
   serve:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3] } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/serve.py
+      - run: python3 graph/serve.py ${{ matrix.job }} 4

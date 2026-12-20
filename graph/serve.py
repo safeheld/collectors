@@ -6,6 +6,8 @@ sys.path.insert(0, os.path.dirname(__file__)); from core import *
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
 print("builds", builds, flush=True)
 def up(a): store.put(*a)
+# optional split across parallel jobs: serve.py <job> <jobs>
+JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 n = 0
 NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nfh = {}
 def name_out(e):
@@ -16,7 +18,7 @@ def name_out(e):
     if k not in nfh: nfh[k] = open(f"{NAMEDIR}/{k}.jl", "a")
     nfh[k].write(json.dumps({"b": e["bid"], "n": e.get("name"), "c": e.get("country"), "k": e.get("kind")}, ensure_ascii=False) + "\n")
 with ThreadPoolExecutor(8) as ex:
-    for i in range(NS):
+    for i in range(JOB, NS, JOBS):
         for kind in ("entities", "links"):
             buckets = {}
             for b in builds:
@@ -39,7 +41,7 @@ with ThreadPoolExecutor(8) as ex:
 for f in nfh.values(): f.close()
 names = sorted(os.listdir(NAMEDIR))
 with ThreadPoolExecutor(8) as ex2:
-    for fn in names: ex2.submit(up, (f"src/serve/names/{fn[:-3]}.jl.gz", gzip.compress(open(f"{NAMEDIR}/{fn}", "rb").read())))
+    for fn in names: ex2.submit(up, ((f"src/serve/names/{fn[:-3]}.jl.gz" if JOBS == 1 else f"src/serve/names/{fn[:-3]}.{JOB}.jl.gz"), gzip.compress(open(f"{NAMEDIR}/{fn}", "rb").read())))
 print("name files", len(names), flush=True)
-store.put("src/serve/meta.json", json.dumps({"builds": builds, "files": n, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+store.put(f"src/serve/meta{'' if JOBS == 1 else '.' + str(JOB)}.json", json.dumps({"builds": builds, "files": n, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
 print("serve files", n, flush=True)
