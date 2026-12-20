@@ -30,8 +30,10 @@ print("watchlists", len(lists), "signal files today", len(sig_files), flush=True
 signals = []
 for k in sig_files: signals += [(k.split("/")[2], s) for s in lines(k)]
 print("signals today", len(signals), flush=True)
-for wk in lists:
-    w = json.loads(store.get(wk)); client = w.get("client") or wk.split("/")[-1][:-5]
+import glob
+local = [("local", f) for f in glob.glob(os.path.join(os.path.dirname(__file__), "watchlists", "*.json"))]
+for src, wk in [("store", k) for k in lists] + local:
+    w = json.loads(store.get(wk) if src == "store" else open(wk).read()); client = w.get("client") or wk.split("/")[-1][:-5]
     watched = {bid_of(x): x for x in w.get("ids", [])}; via = {}
     if int(w.get("depth", 1)) >= 1:
         for b in watched:
