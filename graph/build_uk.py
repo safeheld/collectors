@@ -30,11 +30,13 @@ def records(keys):
 W = Writer("uk-v1", ["entities", "ids", "links"])
 # 1. Companies House
 ch_stamp, ch_keys = latest("src/uk-ch/")
-nums = set(); n = 0
+nums = set(); n = 0; byname = {}
 for k, r in records(ch_keys):
     num = (r.get("num") or "").strip().upper()
     if not num: continue
     nums.add(num); b = company_bid("GB-CH", num)
+    _k = " ".join(norm(r.get("name")))
+    if _k: byname[_k] = None if _k in byname else num   # None marks a name shared by several companies
     W.put("entities", b, {"bid": b, "kind": "company", "name": r.get("name"), "ids": [f"GB-CH:{num}"], "country": "GB",
                           "status": r.get("status"), "legal_form": r.get("cat"), "activity": r.get("sic"), "founded": r.get("inc"),
                           "dissolved": r.get("diss"), "postcode": r.get("pc"), "address": r.get("a1"), "city": r.get("town"),
@@ -57,6 +59,9 @@ for k, r in records(psc_keys):
         if reg and uk and (reg in nums or reg.zfill(8) in nums):
             reg = reg if reg in nums else reg.zfill(8)
             rec.update({"from": company_bid("GB-CH", reg), "conf": 1.0, "method": "official_id"})
+        elif uk and byname.get(" ".join(norm(r.get("name")))):
+            # UK owner given without a usable number: matched only when exactly one UK company has that exact name
+            rec.update({"from": company_bid("GB-CH", byname[" ".join(norm(r.get("name")))]), "conf": 0.9, "method": "name_exact_unique", "identity_basis": "buckingham_infers"})
         else:
             c = None if uk else iso(r.get("reg_country"))
             if c == "FR" and reg.isdigit() and len(reg) in (9, 14):
