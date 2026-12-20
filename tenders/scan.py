@@ -18,8 +18,13 @@ for back in range(120):
     cursor = (f"https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=tender&limit=100"
               f"&updatedFrom={a.strftime('%Y-%m-%dT%H:%M:%S')}&updatedTo={b.strftime('%Y-%m-%dT%H:%M:%S')}")
     while cursor:
-        try: d = get(cursor)
-        except Exception as e: print("FTS error", type(e).__name__, str(e)[:80], flush=True); time.sleep(5); break
+        d = None
+        for attempt in range(6):
+            try: d = get(cursor); break
+            except Exception as e:
+                if "429" in str(e): time.sleep(20 * (attempt + 1)); continue
+                print("FTS error", type(e).__name__, str(e)[:80], flush=True); break
+        if d is None: break
         pages += 1
         for r in d.get("releases", []):
             t = r.get("tender") or {}; txt = f"{t.get('title','')} {t.get('description','')}"
@@ -31,7 +36,7 @@ for back in range(120):
             hits.append({"src": "UK Find a Tender", "title": t.get("title"), "buyer": (r.get("buyer") or {}).get("name"), "value": v, "deadline": dl[:10],
                          "url": f"https://www.find-tender.service.gov.uk/procurement/{r.get('ocid')}", "match": m.group(0)})
         cursor = (d.get("links") or {}).get("next")
-        time.sleep(0.3)
+        time.sleep(2)
 print("FTS pages", pages, flush=True)
 # EU TED search API (open notices)
 try:
@@ -41,6 +46,7 @@ try:
     for n in d.get("notices", []):
         tt = n.get("notice-title") or {}; title = tt.get("eng") or next(iter(tt.values()), "") if isinstance(tt, dict) else str(tt)
         bn = n.get("buyer-name") or {}; buyer = (bn.get("eng") or next(iter(bn.values()), [""])) if isinstance(bn, dict) else bn
+        if not KW.search(str(title)) or NOT.search(str(title)): continue
         hits.append({"src": "EU TED", "title": title, "buyer": buyer[0] if isinstance(buyer, list) else buyer, "value": n.get("estimated-value-lot"),
                      "deadline": str((n.get("deadline-receipt-tender-date-lot") or [""])[0])[:10], "country": n.get("buyer-country"),
                      "url": f"https://ted.europa.eu/en/notice/-/detail/{n.get('publication-number')}"})
