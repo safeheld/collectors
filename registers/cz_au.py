@@ -19,7 +19,7 @@ if which == "cz":
     yr = time.strftime("%Y")
     names = json.loads(get("https://dataor.justice.cz/api/3/action/package_list", 120))["result"]
     # current ("actual") extracts for trading companies: s.r.o., a.s., v.o.s., k.s., SE, branches of foreign firms
-    want = [n for n in names if n.endswith(f"-actual-{n.rsplit('-', 1)[-1]}") and n.endswith(yr) and n.split("-")[0] in ("sro", "as", "vos", "ks", "evrspol", "zahrfos", "zahrpo", "odstep")]
+    want = [n for n in names if "-actual-" in n and n.endswith(yr) and n.split("-")[0] in ("sro", "as", "vos", "ks", "evrspol", "zahrfos", "zahrpo", "odstep")]
     print("cz files", len(want), flush=True)
     for n in want:
         try: save(f"cz/{n}.xml.gz", get(f"https://dataor.justice.cz/api/file/{n}.xml.gz"))
