@@ -10,7 +10,8 @@ YEAR = sys.argv[1]
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
 def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=600).read()
 html = get("https://www.dian.gov.co/dian/cifras/Paginas/Registro-de-las-Declaraciones-de-Impo-Expo.aspx").decode("utf-8", "ignore")
-links = sorted(set(l for l in re.findall(r'href="([^"]+\.zip)"', html, re.I) if "xport" in l and YEAR in l))
+import csv as _csvmod; _csvmod.field_size_limit(sys.maxsize)
+links = sorted(set(l for l in re.findall(r'href="([^"]+\.zip)"', html, re.I) if "exportaciones" in urllib.request.unquote(l.rsplit("/", 1)[-1]).lower() and YEAR in l))
 print("files for", YEAR, len(links))
 KEEP = {"C11RAZONSOCIALEXPORTAD": "exp", "C18NUMIDENTIFEXPORT": "exp_nit", "C38RAZONSOCIAL": "buyer",
         "C39DOMICILIODESTINATARIO": "buyer_addr", "C40CIUDAD": "buyer_city", "COD INT PAIS DESTINO FINAL C70": "dest",
@@ -29,13 +30,18 @@ for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20")
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", urllib.request.unquote(u.rsplit("/", 1)[-1].rsplit(".", 1)[0]))[:80]
     try:
-        raw = get(u); d = tempfile.mkdtemp(); p = d + "/a"
+        d = tempfile.mkdtemp(); raw = get(u); p = d + "/a"
         open(p, "wb").write(raw)
         if raw[:2] == b"PK":
             import zipfile; zipfile.ZipFile(p).extractall(d + "/x")
         else:
             with py7zr.SevenZipFile(p) as z: z.extractall(d + "/x")
-        out = []
+        gzp = d + "/out.jl.gz"; gz = gzip.open(gzp, "wt", encoding="utf-8"); cnt = [0]
+        class _Out:
+            def append(self, x): gz.write(json.dumps(x, ensure_ascii=False, default=str) + "\n"); cnt[0] += 1
+            def __bool__(self): return cnt[0] > 0
+            def __len__(self): return cnt[0]
+        out = _Out()
         def take(hdr, it):
             hdr = [str(h).strip() if h else "" for h in hdr]; bx = {}
             for k, h in enumerate(hdr):
@@ -74,11 +80,13 @@ for i, l in enumerate(links):
                         for hdr in it:
                             if sum(1 for h in hdr if h and boxno(str(h)) is not None) >= 5: take([str(h) for h in hdr], it); break
         if not out: print("  file types", sorted(set(kinds)), flush=True)
-        body = gzip.compress(("\n".join(json.dumps(x, ensure_ascii=False, default=str) for x in out) + "\n").encode())
+        gz.close(); body = open(gzp, "rb").read()
         try: store.put(f"oe/co-exp-{name}.jl.gz", body)
         except SystemExit: print("upload failed", name, len(body), flush=True); continue
         total += len(out)
         print(i + 1, name, len(out), flush=True)
     except Exception as e:
         print(i + 1, name, "error", repr(e)[:200], flush=True)
+    finally:
+        import shutil; shutil.rmtree(d, ignore_errors=True) if "d" in dir() else None
 print("year", YEAR, "rows", total)
