@@ -1,0 +1,9 @@
+name: Inspect registers
+on: { workflow_dispatch: {}, push: { branches: [main], paths: ["registers/inspect_reg.py"] } }
+permissions: { contents: read, id-token: write }
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/inspect_reg.py
