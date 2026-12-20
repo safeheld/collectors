@@ -20,8 +20,54 @@ class Writer:
         self.f[(kind, shard(bid))].write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"); self.counts[kind] += 1
     def close(self, meta):
         for fh in self.f.values(): fh.close()
+        day = time.strftime("%Y-%m-%d", time.gmtime()); sig = {"added": 0, "removed": 0, "changed_entities": 0, "first_build_shards": 0}
         for (k, i) in self.f:
             p = f"{self.tmp}/{k}-{i:03d}.jl"
-            if os.path.getsize(p): store.put(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", gzip.compress(open(p, "rb").read()))
+            new = open(p, "rb").read()
+            if k in ("links", "entities"):
+                try: old = gzip.decompress(store.get(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz")).decode()
+                except BaseException: old = None
+                if old is None: sig["first_build_shards"] += 1
+                else:
+                    out = diff_shard(k, i, old, new.decode(), day, sig)
+                    if out: store.put(f"src/signals/{self.root}/{day}/{k}-{i:03d}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
+            if len(new): store.put(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", gzip.compress(new))
+        meta["signals"] = sig
+        store.put(f"src/signals/{self.root}/{day}/meta.json", json.dumps(sig).encode())
         meta.update({"counts": self.counts, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         store.put(f"src/graph/{self.root}/meta.json", json.dumps(meta).encode()); print("graph", self.root, self.counts, flush=True)
+
+# Change engine: compare a shard with the previous build and record what changed as dated signals.
+LINK_KEEP = ("from", "to", "type", "share_band", "role", "status", "control", "to_date", "class", "list")
+def _lkey(l): return json.dumps([l.get(k) for k in LINK_KEEP], separators=(",", ":"), default=str)
+def diff_shard(kind, i, old_t, new_t, day, sig):
+    out = []
+    if kind == "links":
+        def load(t):
+            m = {}
+            for line in t.splitlines():
+                if not line: continue
+                l = json.loads(line); a = l.get("from") or l.get("to")
+                if a and shard(a) == i: m[_lkey(l)] = l      # each link counted once, in its first end's shard
+            return m
+        o, n = load(old_t), load(new_t)
+        for key in n.keys() - o.keys():
+            l = n[key]; sig["added"] += 1
+            out.append(json.dumps({"signal": "link_added", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
+        for key in o.keys() - n.keys():
+            l = o[key]; sig["removed"] += 1
+            out.append(json.dumps({"signal": "link_removed", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
+    else:
+        def load(t):
+            m = {}
+            for line in t.splitlines():
+                if line: e = json.loads(line); m[e["bid"]] = (e.get("name"), e.get("status"))
+            return m
+        o, n = load(old_t), load(new_t)
+        for b in n.keys() & o.keys():
+            if n[b] != o[b]:
+                sig["changed_entities"] += 1
+                out.append(json.dumps({"signal": "entity_changed", "date": day, "bid": b, "before": {"name": o[b][0], "status": o[b][1]}, "after": {"name": n[b][0], "status": n[b][1]}}, ensure_ascii=False))
+        for b in n.keys() - o.keys():
+            out.append(json.dumps({"signal": "entity_new", "date": day, "bid": b, "name": n[b][0]}, ensure_ascii=False))
+    return out
