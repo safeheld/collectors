@@ -1,0 +1,14 @@
+name: Registers Finland and Latvia
+on:
+  workflow_dispatch: {}
+  schedule: [{ cron: "29 3 * * 3" }]
+  push: { branches: [main], paths: ["registers/fi_lv.py", ".github/workflows/registers-fi-lv.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy: { fail-fast: false, matrix: { which: ["fi", "lv"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/fi_lv.py ${{ matrix.which }}
