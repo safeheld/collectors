@@ -2,6 +2,22 @@
 and parent links into the graph. Official numbers are the keys; GLEIF adds LEIs and parents, never replaces the UK number."""
 import gzip, json, sys, os, re
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
+import pycountry
+ISO_FIX = {"ENGLAND": "GB", "WALES": "GB", "SCOTLAND": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UNITED KINGDOM": "GB", "UK": "GB", "GREAT BRITAIN": "GB",
+  "USA": "US", "UNITED STATES": "US", "DELAWARE": "US", "NEW YORK": "US", "CALIFORNIA": "US", "BRITISH VIRGIN ISLANDS": "VG", "BVI": "VG", "JERSEY": "JE", "GUERNSEY": "GG",
+  "ISLE OF MAN": "IM", "HOLLAND": "NL", "THE NETHERLANDS": "NL", "UAE": "AE", "DUBAI": "AE", "RUSSIA": "RU", "HONG KONG": "HK", "SOUTH KOREA": "KR", "TURKEY": "TR"}
+_isoc = {}
+def iso(c):
+    c = (c or "").strip().upper().rstrip(".")
+    if not c: return None
+    if c in _isoc: return _isoc[c]
+    v = ISO_FIX.get(c)
+    if not v:
+        try: v = pycountry.countries.lookup(c).alpha_2
+        except LookupError:
+            try: v = pycountry.subdivisions.lookup(c).country_code   # e.g. Delaware -> US, Ontario -> CA
+            except LookupError: v = None
+    _isoc[c] = v; return v
 def latest(prefix):
     keys = [k for k, _ in store.ls(prefix)]
     stamps = sorted(set(k.split("/")[2] for k in keys if k.count("/") >= 3))
@@ -42,13 +58,23 @@ for k, r in records(psc_keys):
             reg = reg if reg in nums else reg.zfill(8)
             rec.update({"from": company_bid("GB-CH", reg), "conf": 1.0, "method": "official_id"})
         else:
-            rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "reg_no": r.get("reg_no"), "reg_country": r.get("reg_country")})
+            c = None if uk else iso(r.get("reg_country"))
+            if c == "FR" and reg.isdigit() and len(reg) in (9, 14):
+                rec.update({"from": company_bid("FR-SIREN", reg[:9]), "conf": 1.0, "method": "official_id_crossref"})
+            elif c and (reg or r.get("name")):
+                # foreign corporate owner: identity minted from its home country + registration number (or name if none given)
+                fb = company_bid("FOREIGN-REG", f"{c}|{reg}") if reg else company_bid("FOREIGN-NAME", f"{c}|{' '.join(norm(r.get('name')))}")
+                W.put("entities", fb, {"bid": fb, "kind": "company", "name": r.get("name"), "country": c, "reg_no": r.get("reg_no") or None,
+                                       "identity": "unresolved", "method": "country+reg_no" if reg else "country+name", "ev": ev})
+                rec.update({"from": fb, "conf": 0.9 if reg else 0.6, "method": "country+reg_no" if reg else "country+name"})
+            else:
+                rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "reg_no": r.get("reg_no"), "reg_country": r.get("reg_country")})
     elif "individual" in kind:
         nm = " ".join(norm(re.sub(r"^(MR|MRS|MS|MISS|DR|SIR|LORD|LADY|DAME)\.?\s+", "", (r.get("name") or "").upper())))
         dob = r.get("dob") or ""
         if re.match(r"^\d{4}-\d{1,2}$", dob):
             pb = person_bid(f"GB-PERSON:{nm}|{dob}"); rec.update({"from": pb, "conf": 0.8, "method": "name+dob"})
-            W.put("entities", pb, {"bid": pb, "kind": "person", "name": r.get("name"), "birth": dob, "nationality": r.get("nat"), "residence": r.get("res"), "method": "name+dob"})
+            W.put("entities", pb, {"bid": pb, "kind": "person", "name": r.get("name"), "birth": dob, "nationality": r.get("nat"), "residence": r.get("res"), "country": iso(r.get("res")), "method": "name+dob"})
         else:
             rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name")})
     else:

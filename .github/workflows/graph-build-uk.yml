@@ -9,4 +9,4 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/build_uk.py
+      - run: pip install pycountry -q && python3 graph/build_uk.py
