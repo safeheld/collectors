@@ -7,6 +7,14 @@ builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswit
 print("builds", builds, flush=True)
 def up(a): store.put(*a)
 n = 0
+NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nfh = {}
+def name_out(e):
+    w = norm(e.get("name"))
+    if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
+    k = "".join(ch for ch in " ".join(w) if ch.isalnum())[:2]
+    if len(k) < 2: return
+    if k not in nfh: nfh[k] = open(f"{NAMEDIR}/{k}.jl", "a")
+    nfh[k].write(json.dumps({"b": e["bid"], "n": e.get("name"), "c": e.get("country"), "k": e.get("kind")}, ensure_ascii=False) + "\n")
 with ThreadPoolExecutor(8) as ex:
     for i in range(NS):
         for kind in ("entities", "links"):
@@ -20,7 +28,7 @@ with ThreadPoolExecutor(8) as ex:
                     try: obj = json.loads(line)
                     except ValueError: continue
                     if kind == "entities":
-                        bid = obj["bid"]; keys = {bid[3:6]}
+                        bid = obj["bid"]; keys = {bid[3:6]}; name_out(obj)
                     else:
                         l = obj; keys = {x[3:6] for x in (l.get("from"), l.get("to"), *(l.get("candidates") or [])) if x and shard(x) == i}
                     for k in keys: buckets.setdefault(k, []).append(line)
@@ -28,5 +36,10 @@ with ThreadPoolExecutor(8) as ex:
                 ex.submit(up, (f"src/serve/{kind}/{k}.jl.gz", gzip.compress(("\n".join(lines) + "\n").encode())))
                 n += 1
         if i % 32 == 31: print("shards", i + 1, "files", n, flush=True)
+for f in nfh.values(): f.close()
+names = sorted(os.listdir(NAMEDIR))
+with ThreadPoolExecutor(8) as ex2:
+    for fn in names: ex2.submit(up, (f"src/serve/names/{fn[:-3]}.jl.gz", gzip.compress(open(f"{NAMEDIR}/{fn}", "rb").read())))
+print("name files", len(names), flush=True)
 store.put("src/serve/meta.json", json.dumps({"builds": builds, "files": n, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
 print("serve files", n, flush=True)
