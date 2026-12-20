@@ -61,7 +61,12 @@ try:
 except Exception as e: print("UN error", type(e).__name__, flush=True)
 # EU consolidated financial sanctions list
 try:
-    t = get("https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSentencesList_1_1/content?token=dG9rZW4tMjAxNw").decode("utf-8-sig")
+    t = None
+    for u in ("https://webgate.ec.europa.eu/europeaid/fsd/fsf/public/files/csvFullSentencesList_1_1/content?token=dG9rZW4tMjAxNw",
+              "https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSentencesList_1_1/content?token=dG9rZW4tMjAxNw"):
+        try: t = get(u).decode("utf-8-sig"); break
+        except Exception as e: print("EU try", type(e).__name__, flush=True)
+    if t is None: raise RuntimeError("EU list unreachable")
     rd = csv.DictReader(io.StringIO(t), delimiter=";"); seen = {}
     for r in rd:
         uid = r.get("Entity_LogicalId") or r.get("Entity_EU_ReferenceNumber");
