@@ -12,7 +12,7 @@ links = 0
 for i, k in enumerate(src):
     raw = store.get(k)
     if not raw: continue
-    for line in gzip.decompress(raw).decode().splitlines():
+    for line in gzip.decompress(raw).decode().split("\n"):
         try: r = json.loads(line)
         except Exception: continue
         siren = (r.get("s") or "").strip()

@@ -14,7 +14,7 @@ with ThreadPoolExecutor(8) as ex:
             for b in builds:
                 try: t = gzip.decompress(store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz")).decode()
                 except BaseException: continue
-                for line in t.splitlines():
+                for line in t.split("\n"):
                     if not line: continue
                     # a link is stored in the shard of each end; place it under every end that falls in this shard
                     if kind == "entities":

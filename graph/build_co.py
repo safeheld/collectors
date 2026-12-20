@@ -16,9 +16,11 @@ rows = 0
 for k in keys:
     try: t = gzip.decompress(store.get(k)).decode()
     except BaseException: continue
-    for line in t.splitlines():
+    for line in t.split("\n"):
         if not line: continue
-        r = json.loads(line); nit = str(r.get("exp_nit") or "").strip().split(".")[0]; dest = (r.get("dest") or "").strip().upper()[:2]
+        try: r = json.loads(line)
+        except ValueError: continue
+        nit = str(r.get("exp_nit") or "").strip().split(".")[0]; dest = str(r.get("dest") or "").strip().upper()[:2]
         bn = bkey(r.get("buyer"))
         if not (nit.isdigit() and bn and len(dest) == 2 and r.get("buyer")): continue
         rows += 1

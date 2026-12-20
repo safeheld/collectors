@@ -45,7 +45,7 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
     if kind == "links":
         def load(t):
             m = {}
-            for line in t.splitlines():
+            for line in t.split("\n"):
                 if not line: continue
                 l = json.loads(line); a = l.get("from") or l.get("to")
                 if a and shard(a) == i: m[_lkey(l)] = l      # each link counted once, in its first end's shard
@@ -60,7 +60,7 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
     else:
         def load(t):
             m = {}
-            for line in t.splitlines():
+            for line in t.split("\n"):
                 if line: e = json.loads(line); m[e["bid"]] = (e.get("name"), e.get("status"))
             return m
         o, n = load(old_t), load(new_t)

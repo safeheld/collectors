@@ -11,7 +11,7 @@ keys = [k for k, _ in store.ls("src/uk-ch/")]
 stamp = sorted(set(k.split("/")[2] for k in keys))[-1]
 idx = {}
 for k in sorted(x for x in keys if x.split("/")[2] == stamp and x.endswith(".jl.gz")):
-    for line in gzip.decompress(store.get(k)).decode().splitlines():
+    for line in gzip.decompress(store.get(k)).decode().split("\n"):
         r = json.loads(line); nm = key(r.get("name"))
         if nm: idx.setdefault(nm, []).append((r["num"], (r.get("pc") or "").split(" ")[0].upper()))
 print("CH names indexed", len(idx), flush=True)
@@ -23,7 +23,7 @@ SECT = ["Money Service Businesses", "High Value Dealer", "Accountancy Service Pr
         "Bill Payment Service Providers", "IT and Digital Payment Service Providers", "Art Market Participant", "Letting Agency Businesses"]
 sup = company_bid("GB-REGULATOR", "HMRC-AML")
 W.put("entities", sup, {"bid": sup, "kind": "regulator", "name": "HM Revenue & Customs (anti-money laundering supervision)", "country": "GB"})
-for line in gzip.decompress(store.get(src)).decode().splitlines():
+for line in gzip.decompress(store.get(src)).decode().split("\n"):
     r = json.loads(line); reg = (r.get("MLR Registration Number") or "").strip()
     if not reg or reg in seen: continue
     seen.add(reg); stats["registrations"] += 1

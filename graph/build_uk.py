@@ -25,7 +25,7 @@ def latest(prefix):
 def records(keys):
     for k in sorted(keys):
         if not k.endswith(".jl.gz"): continue
-        for line in gzip.decompress(store.get(k)).decode().splitlines():
+        for line in gzip.decompress(store.get(k)).decode().split("\n"):
             if line: yield k, json.loads(line)
 W = Writer("uk-v1", ["entities", "ids", "links"])
 # 1. Companies House
