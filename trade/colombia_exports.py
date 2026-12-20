@@ -26,6 +26,7 @@ PCODE_EXP, PCODE_BUY = {7, 9}, {34, 36}
 def boxno(h):
     m = re.search(r"\bC\s?(\d{1,3})", h.upper()); return int(m.group(1)) if m else None
 total = 0
+DIAG = []
 for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20")
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", urllib.request.unquote(u.rsplit("/", 1)[-1].rsplit(".", 1)[0]))[:80]
@@ -65,8 +66,11 @@ for i, l in enumerate(links):
                         ws.reset_dimensions()   # some files store a wrong sheet size, which hides most columns
                         it = ws.iter_rows(values_only=True)
                         # header may sit below title rows: take the first row that carries DIAN box numbers
-                        for hdr in it:
+                        for ri, hdr in enumerate(it):
                             if sum(1 for h in hdr if h and boxno(str(h)) is not None) >= 5: take(hdr, it); break
+                            if ri < 2 and not DIAG: print("  row", ri, "cells", len(hdr), [str(h)[:24] for h in hdr[:10] if h is not None and not any(ch.isdigit() for ch in str(h))], flush=True)
+                            if ri > 30: break
+                        DIAG.append(1) if not out else None
                 elif ext in ("csv", "txt", "dat"):
                     import csv as _csv
                     raw_t = open(fp, "rb").read().decode("latin-1")
