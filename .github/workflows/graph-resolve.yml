@@ -1,0 +1,12 @@
+name: Graph resolve
+on:
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["graph/resolve.py", ".github/workflows/graph-resolve.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/resolve.py
