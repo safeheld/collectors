@@ -1,0 +1,13 @@
+name: Graph build Estonia and Norway
+on:
+  workflow_dispatch: {}
+  push: { branches: [main], paths: ["graph/build_ee_no.py", ".github/workflows/graph-build-ee-no.yml"] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { which: ["ee", "no"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q ijson pycountry && python3 graph/build_ee_no.py ${{ matrix.which }}
