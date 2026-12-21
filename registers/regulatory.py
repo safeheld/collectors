@@ -49,3 +49,30 @@ try:
                          "address": "", "source_url": u, "detail": json.dumps({k: v for k, v in low.items() if v and len(v) < 300})})
         save("esma_noncompliant_casp", rows)
 except Exception as e: print("ESMA error", type(e).__name__, str(e)[:120], flush=True)
+# 3. Hong Kong: SFC lists of virtual asset trading platforms (licensed, deemed licensed, closing down, applicants)
+import html as _html
+def cells(table):
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S | re.I):
+        cs = [_html.unescape(re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S | re.I)]
+        cs = [re.sub(r"\s+", " ", c) for c in cs]
+        if any(cs): out.append(cs)
+    return out
+try:
+    page = get("https://www.sfc.hk/en/Welcome-to-the-Fintech-Contact-Point/Virtual-assets/Virtual-asset-trading-platforms-operators/Lists-of-virtual-asset-trading-platforms").decode("utf-8", "ignore")
+    heads = [(m.start(), _html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()) for m in re.finditer(r"<h[2-4][^>]*>(.*?)</h[2-4]>", page, re.S)]
+    rows = []
+    for m in re.finditer(r"<table.*?</table>", page, re.S | re.I):
+        title = next((t for p, t in reversed(heads) if p < m.start()), "SFC virtual asset trading platform list")
+        status = "Licensed" if "licensed virtual asset trading platforms" in title.lower() and "applicant" not in title.lower() and "closing" not in title.lower() else ("Closing down" if "closing" in title.lower() else ("Applicant" if "applicant" in title.lower() else title))
+        for cs in cells(m.group(0))[1:]:
+            ce = next((c for c in cs if re.fullmatch(r"[A-Z]{3}\d{3}", c)), "")
+            nm = next((c for c in cs if c and c != ce and not re.fullmatch(r"[\d/]+|N/A|不適用", c)), "")
+            nm = re.split(r"\s[\u4e00-\u9fff]", nm)[0].strip()
+            if not nm: continue
+            rows.append({"key": f"HK-SFC-VATP:{ce or nm}", "register": "SFC lists of virtual asset trading platforms", "name": nm, "country": "HK", "state": "",
+                         "licence_type": "Virtual asset trading platform (SFC)" if status == "Licensed" else f"Virtual asset trading platform: {status.lower()}",
+                         "reference": ce, "status": status, "address": "", "source_url": "https://www.sfc.hk/en/Welcome-to-the-Fintech-Contact-Point/Virtual-assets/Virtual-asset-trading-platforms-operators/Lists-of-virtual-asset-trading-platforms",
+                         "detail": json.dumps({"list": title, "row": cs})})
+    save("hk_sfc_vatp", rows)
+except Exception as e: print("SFC error", type(e).__name__, str(e)[:120], flush=True)
