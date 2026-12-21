@@ -60,18 +60,21 @@ def cells(table):
     return out
 try:
     page = get("https://www.sfc.hk/en/Welcome-to-the-Fintech-Contact-Point/Virtual-assets/Virtual-asset-trading-platforms-operators/Lists-of-virtual-asset-trading-platforms").decode("utf-8", "ignore")
-    heads = [(m.start(), _html.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()) for m in re.finditer(r"<h[2-4][^>]*>(.*?)</h[2-4]>", page, re.S)]
+    low = page.lower()
+    marks = sorted([(m.start(), lab) for lab, pat in (("Licensed", r"list of licensed virtual asset trading platforms"), ("Deemed licensed", r"deemed[- ]to[- ]be[- ]licensed"),
+                    ("Closing down", r"list of closing[- ]down"), ("Applicant", r"list of virtual asset trading platform applicants"), ("Application withdrawn or returned", r"removed from the list of"))
+                    for m in re.finditer(pat, low)])
     rows = []
     for m in re.finditer(r"<table.*?</table>", page, re.S | re.I):
-        title = next((t for p, t in reversed(heads) if p < m.start()), "SFC virtual asset trading platform list")
-        status = "Licensed" if "licensed virtual asset trading platforms" in title.lower() and "applicant" not in title.lower() and "closing" not in title.lower() else ("Closing down" if "closing" in title.lower() else ("Applicant" if "applicant" in title.lower() else title))
+        status = next((lab for p, lab in reversed(marks) if p < m.start()), "Listed")
+        title = status
         for cs in cells(m.group(0))[1:]:
             ce = next((c for c in cs if re.fullmatch(r"[A-Z]{3}\d{3}", c)), "")
             nm = next((c for c in cs if c and c != ce and not re.fullmatch(r"[\d/]+|N/A|不適用", c)), "")
             nm = re.split(r"\s[\u4e00-\u9fff]", nm)[0].strip()
             if not nm: continue
             rows.append({"key": f"HK-SFC-VATP:{ce or nm}", "register": "SFC lists of virtual asset trading platforms", "name": nm, "country": "HK", "state": "",
-                         "licence_type": "Virtual asset trading platform (SFC)" if status == "Licensed" else f"Virtual asset trading platform: {status.lower()}",
+                         "licence_type": "Virtual asset trading platform (SFC)" if status == "Licensed" else f"Virtual asset trading platform (SFC): {status.lower()}",
                          "reference": ce, "status": status, "address": "", "source_url": "https://www.sfc.hk/en/Welcome-to-the-Fintech-Contact-Point/Virtual-assets/Virtual-asset-trading-platforms-operators/Lists-of-virtual-asset-trading-platforms",
                          "detail": json.dumps({"list": title, "row": cs})})
     save("hk_sfc_vatp", rows)
