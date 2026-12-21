@@ -95,8 +95,8 @@ else:
             code = (code or "").strip()
             if not code: continue
             cb = company_bid("LV-REG", code)
-            d = next((r.get(c) for c in ("proceeding_start_date", "date_from", "registered_on", "decision_date", "start_date") if r.get(c)), None)
-            l = {"from": cb, "to": cb, "type": "event", "event": ev_type, "from_date": d, "status": (r.get("status") or r.get("proceeding_status") or "recorded"),
-                 "basis": "source_states", "ev": {"src": f"lv-{ev_type}", "seen": day, "record": r.get("id")}}
+            d = next((r.get(c) for c in ("proceeding_started_on", "date_from", "registered_on") if r.get(c)), None)
+            l = {"from": cb, "to": cb, "type": "event", "event": ev_type, "from_date": d, "status": "ended" if r.get("proceeding_ended_on") else "active", "to_date": r.get("proceeding_ended_on") or None, "detail": r.get("proceeding_form") or r.get("liquidation_type_text"),
+                 "basis": "source_states", "ev": {"src": f"lv-{ev_type}", "seen": day, "record": r.get("id") or r.get("proceeding_id")}}
             W.put("links", cb, l); st[ev_type] += 1
     W.close(dict(st))
