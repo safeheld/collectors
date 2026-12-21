@@ -22,15 +22,18 @@ rows = []
 # OFAC SDN (CSV with remarks carrying identifiers)
 try:
     sdn = get("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV").decode("latin-1")
-    for r in csv.reader(io.StringIO(sdn)):
-        if len(r) < 12: continue
-        uid, name, typ, prog, remarks = r[0], r[1], (r[2] or "").strip(), r[3], r[11]
-        regs = [(iso(c), re.sub(r"[^A-Za-z0-9]", "", n)) for _, n, c in REG.findall(remarks or "")]
-        dob = [int(y) for y in re.findall(r"DOB[^;]*?(\d{4})", remarks or "")]
-        ctry = [iso(c) for c in re.findall(r"(?:nationality|citizen|Nationality of Registration)\s+([A-Za-z ,.'-]+?)(?:;|\.|$)", remarks or "")]
-        rows.append({"list": "OFAC-SDN", "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": prog, "regs": regs,
-                     "dob": dob, "countries": [c for c in ctry if c], "aliases": []})
-    ofac = {x["uid"]: x for x in rows if x["list"] == "OFAC-SDN"}
+    try: cons = get("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/CONS_PRIM.CSV").decode("latin-1")   # non-SDN consolidated lists (sectoral, NS-MBS and others)
+    except Exception as e: cons = ""; print("OFAC consolidated", type(e).__name__, flush=True)
+    for lst, body in (("OFAC-SDN", sdn), ("OFAC-CONS", cons)):
+     for r in csv.reader(io.StringIO(body)):
+         if len(r) < 12: continue
+         uid, name, typ, prog, remarks = r[0], r[1], (r[2] or "").strip(), r[3], r[11]
+         regs = [(iso(c), re.sub(r"[^A-Za-z0-9]", "", n)) for _, n, c in REG.findall(remarks or "")]
+         dob = [int(y) for y in re.findall(r"DOB[^;]*?(\d{4})", remarks or "")]
+         ctry = [iso(c) for c in re.findall(r"(?:nationality|citizen|Nationality of Registration)\s+([A-Za-z ,.'-]+?)(?:;|\.|$)", remarks or "")]
+         rows.append({"list": lst, "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": prog, "regs": regs,
+                      "dob": dob, "countries": [c for c in ctry if c], "aliases": []})
+    ofac = {x["uid"]: x for x in rows if x["list"] in ("OFAC-SDN", "OFAC-CONS")}
     for fn, kind in (("ALT.CSV", "alt"), ("ADD.CSV", "add")):
         try:
             for r in csv.reader(io.StringIO(get(f"https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/{fn}").decode("latin-1"))):
