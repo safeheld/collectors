@@ -13,7 +13,10 @@ def find(x):
 def union(a, b):
     ra, rb = find(a), find(b)
     if ra != rb: par[ra] = rb
-builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
+# only these builds write same_as links; reading the rest wastes the job's time
+SAME_AS_BUILDS = {"uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1"}
+builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3} & SAME_AS_BUILDS)
+JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 st = collections.Counter()
 for b in builds:
     for i in range(NS):
@@ -35,7 +38,7 @@ for root, members in groups.items():
     lead = max(members, key=lambda m: (score[m], m))
     for m in members: canon[m] = lead
 print("groups", len(groups), "members", len(canon), flush=True)
-pres = sorted({k.split("/")[-1].split(".")[0] for k, _ in store.ls("src/serve/names/")})
+pres = sorted({k.split("/")[-1].split(".")[0] for k, _ in store.ls("src/serve/names/")})[JOB::JOBS]
 def one(pre):
     out = []
     texts = []
@@ -65,5 +68,5 @@ def one(pre):
                 __import__("time").sleep(30)
     return len(out)
 with ThreadPoolExecutor(4) as ex: total = sum(ex.map(one, pres))
-store.put("src/serve/canon_meta.json", json.dumps({"groups": len(groups), "members": len(canon), "name_entries": total}).encode())
+store.put(f"src/serve/canon_meta{'' if JOBS == 1 else '.' + str(JOB)}.json", json.dumps({"groups": len(groups), "members": len(canon), "name_entries": total}).encode())
 print("names rewritten", len(pres), "entries", total, flush=True)
