@@ -21,13 +21,22 @@ for f in files:
         except ValueError: pass
 need = {k for a in arts for o in a["orgs"] for k in [gkey(o)] if k}
 print("articles", len(arts), "organisation names", len(need), flush=True)
+lei_bids = set()   # UK companies joined to an LEI carry it in the ids table, not on the entity line
+for i in range(NS):
+    try: t = gzip.decompress(store.get(f"src/graph/uk-v1/ids/{i:03d}.jl.gz")).decode()
+    except BaseException: continue
+    for line in t.strip("\n").split("\n"):
+        if '"LEI:' in line:
+            try: lei_bids.add(json.loads(line)["bid"])
+            except (ValueError, KeyError): pass
+print("LEI holders", len(lei_bids), flush=True)
 names, lic = {}, {}
 for b in ("uk-v1", "licences-v1"):
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
         except BaseException: continue
         for line in t.strip("\n").split("\n"):
-            if b == "uk-v1" and '"LEI:' not in line: continue
+            if b == "uk-v1" and '"LEI:' not in line and line[8:27] not in lei_bids and json.loads(line).get("bid") not in lei_bids: continue
             try: e = json.loads(line)
             except ValueError: continue
             if e.get("kind") != "company": continue
