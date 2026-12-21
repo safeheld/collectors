@@ -45,7 +45,7 @@ try:
     t = list(csv.reader(io.StringIO(get("https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv").decode("utf-8-sig", "ignore"))))
     hi = next(i for i, r in enumerate(t[:10]) if any("unique id" in (c or "").lower() for c in r)); hdr = [h.strip() for h in t[hi]]
     col = lambda *ws: [i for i, h in enumerate(hdr) if all(w in h.lower() for w in ws)]
-    uidc = col("unique id")[0]; namec = [i for i, h in enumerate(hdr) if h.lower().startswith("name ")]
+    uidc = col("unique id")[0]; namec = [hdr.index(f"Name {n}") for n in (1, 2, 3, 4, 5, 6) if f"Name {n}" in hdr]   # forenames 1-5, then surname or entity name (6)
     typec = (col("designation type") or col("entity type") or col("group type") or col("type"))[:1]
     regc = col("registration") + col("company number"); ctryc = (col("country of registration") or col("address country") or col("country"))[:1]
     progc = (col("regime") or [None])[:1]; seen = {}
@@ -59,7 +59,7 @@ try:
         if nm and nm != rec["name"]: rec["aliases"].append(nm)
         for i in col("birth") + col("dob"):
             if i < len(r): rec["dob"] += [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", r[i] or "")]
-        for i in col("nationality") + col("country"):
+        for i in col("nationality") + col("address country") + col("country of birth"):
             if i < len(r) and r[i].strip(): rec["countries"] += [c for c in (iso(x) for x in re.split(r"[;,(]", r[i])) if c]
         txt = " ".join(r[i] for i in range(len(r)) if i < len(hdr))
         for _, n, c in REG.findall(txt): rec["regs"].append((iso(c), re.sub(r"[^A-Za-z0-9]", "", n)))
