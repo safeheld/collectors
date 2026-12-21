@@ -1,8 +1,7 @@
-"""Find Latvian officers, members and stockholders open data files (names only)."""
-import json, urllib.request, urllib.parse
+"""List the Slovak RPO bulk export bucket (S3-compatible listing): object names and sizes only."""
+import urllib.request, re
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
-for q in ("officers", "members", "stockholders", "amatpersonas", "dalībnieki"):
-    api = "https://data.gov.lv/dati/api/3/action/package_search?rows=20&q=" + urllib.parse.quote(q)
-    for p in json.loads(urllib.request.urlopen(urllib.request.Request(api, headers=UA), timeout=120).read())["result"]["results"]:
-        for r in p.get("resources", []):
-            if "metadata" not in (r.get("url") or ""): print("lv", q, "|", p.get("name", "")[:40], "|", (r.get("url") or "")[:120], r.get("format"))
+x = urllib.request.urlopen(urllib.request.Request("https://frkqbrydxwdp.compat.objectstorage.eu-frankfurt-1.oraclecloud.com/susr-rpo/", headers=UA), timeout=120).read().decode()
+ks = re.findall(r"<Key>(.*?)</Key>.*?<Size>(\d+)</Size>", x, re.S)
+print("sk objects", len(ks), "truncated", "<IsTruncated>true" in x)
+for k, s in ks[-40:]: print("sk", k, s)
