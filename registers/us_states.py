@@ -5,7 +5,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entiti
 day = time.strftime("%Y-%m-%d")
 SETS = {"co": [("data.colorado.gov", "4ykn-tg5h")], "ny": [("data.ny.gov", "63wc-4exh"), ("data.ny.gov", "2tms-hftb"), ("data.ny.gov", "3gg2-jgnp")],
         "ct": [("data.ct.gov", "n7gp-d28j")], "pa": [("data.pa.gov", "xvd7-5r2c")],
-        "ctp": [("data.ct.gov", "ka36-64k6")], "or": [("data.oregon.gov", "tckn-sxa6")]}
+        "ctp": [("data.ct.gov", "ka36-64k6")], "or": [("data.oregon.gov", "tckn-sxa6")],
+        "tx": [("data.texas.gov", "9cir-efmm")], "ia": [("mydata.iowa.gov", "ez5t-3qay")]}
 which = sys.argv[1]
 fam = {"ctp": "ct"}.get(which, which)
 for dom, ds in SETS[which]:
