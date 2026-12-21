@@ -87,4 +87,16 @@ else:
             l = {"from": pb, "to": cb, "type": "controls", "share_pct": pct, "from_date": r.get("date_from") or r.get("registered_on"), "status": "active",
                  "basis": "source_states", "conf": conf, "method": meth, "ev": {"src": "lv-ur-members", "seen": day, "record": r.get("id")}}
             W.put("links", pb, l); W.put("links", cb, l); st["controls"] += 1
+    # insolvency and liquidation proceedings: dated events on the company (feeds change signals and risk)
+    for fname, ev_type in (("lv/insolvency.csv", "insolvency_proceeding"), ("lv/liquidations.csv", "liquidation")):
+        if not any(fname in k for k in keys_lv): continue
+        for r in csv.DictReader(io.StringIO(blob(fname).decode("utf-8-sig", "ignore")), delimiter=";"):
+            code = next((r.get(c) for c in ("legal_entity_registration_number", "regcode", "registration_number", "debtor_registration_number") if r.get(c)), "")
+            code = (code or "").strip()
+            if not code: continue
+            cb = company_bid("LV-REG", code)
+            d = next((r.get(c) for c in ("proceeding_start_date", "date_from", "registered_on", "decision_date", "start_date") if r.get(c)), None)
+            l = {"from": cb, "to": cb, "type": "event", "event": ev_type, "from_date": d, "status": (r.get("status") or r.get("proceeding_status") or "recorded"),
+                 "basis": "source_states", "ev": {"src": f"lv-{ev_type}", "seen": day, "record": r.get("id")}}
+            W.put("links", cb, l); st[ev_type] += 1
     W.close(dict(st))

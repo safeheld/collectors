@@ -18,13 +18,13 @@ if which == "lv":
     api = "https://data.gov.lv/dati/api/3/action/package_search?rows=50&q=" + urllib.parse.quote("Uzņēmumu reģistrs")
     try: res = json.loads(get(api, 120))["result"]["results"]
     except Exception as e: res = []; print("lv search failed", type(e).__name__, str(e)[:100], flush=True)
-    want = {"register": "companies", "officers": "officers", "members": "members", "beneficial_owners": "beneficial_owners", "stockholders": "stockholders"}
+    want = {"liquidations": "liquidations", "insolvency_legal_person_proceeding": "insolvency", "register": "companies", "officers": "officers", "members": "members", "beneficial_owners": "beneficial_owners", "stockholders": "stockholders"}
     got = set()
     for pkg in res:
         for r in pkg.get("resources", []):
             url = r.get("url") or ""; base = url.rsplit("/", 1)[-1].lower()
             for k, v in want.items():
-                if base.startswith(k) and base.endswith(".csv") and v not in got:
+                if base == k + ".csv" and v not in got:
                     try: save(f"lv/{v}.csv", get(url)); got.add(v)
                     except Exception as e: print("lv failed", base, type(e).__name__, flush=True)
     for pk in ("officers", "members", "stockholders"):   # published as their own datasets
