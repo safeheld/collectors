@@ -1,0 +1,11 @@
+name: Register BR
+on: { workflow_dispatch: {}, schedule: [{ cron: "17 5 20 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy: { fail-fast: false, matrix: { which: ["Empresas", "Socios", "Estabelecimentos", "Naturezas", "Qualificacoes", "Paises", "Municipios"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/br.py ${{ matrix.which }}
