@@ -1,0 +1,11 @@
+name: Registers US states
+on: { workflow_dispatch: {}, schedule: [{ cron: "47 4 * * 6" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { which: [co, ny, ct, pa] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/us_states.py ${{ matrix.which }}
