@@ -15,7 +15,7 @@ def name_out(e):
         name_out({**e, "name": e["name_en"], "name_en": None})
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
-    k = "".join(ch for ch in " ".join(w) if ch.isalnum())[:2]
+    k = "".join(ch for ch in " ".join(w) if ch.isalnum())[:3]
     if len(k) < 2: return
     if k not in nfh: nfh[k] = open(f"{NAMEDIR}/{k}.jl", "a")
     nfh[k].write(json.dumps({"b": e["bid"], "n": e.get("name"), "c": e.get("country"), "k": e.get("kind")}, ensure_ascii=False) + "\n")
