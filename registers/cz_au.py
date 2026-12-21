@@ -25,12 +25,14 @@ if which == "cz":
         try: save(f"cz/{n}.xml.gz", get(f"https://dataor.justice.cz/api/file/{n}.xml.gz"))
         except Exception as e: print("cz failed", n, type(e).__name__, flush=True)
 if which == "se":
-    save("se/bolagsverket_bulkfil.zip", get("https://vardefulla-datamangder.bolagsverket.se/bolagsverket/bolagsverket_bulkfil.zip", 3600))
-    import zipfile, io
-    z = zipfile.ZipFile(io.BytesIO(open(0, "rb").read() if False else get("https://vardefulla-datamangder.bolagsverket.se/bolagsverket/bolagsverket_bulkfil.zip", 3600)))
-    for n in z.namelist():
-        head = z.open(n).readline().decode("utf-8", "ignore").strip()
-        print("se file", n, "columns:", head[:400], flush=True)
+    import subprocess, zipfile
+    u, f = "https://vardefulla-datamangder.bolagsverket.se/bolagsverket/bolagsverket_bulkfil.zip", "/tmp/se.zip"
+    for a in range(12):   # the server drops long transfers: resume until complete
+        if subprocess.run(["curl", "-sSfL", "-C", "-", "--retry", "5", "-A", UA["User-Agent"], "-o", f, u]).returncode == 0: break
+        time.sleep(15)
+    data = open(f, "rb").read(); save("se/bolagsverket_bulkfil.zip", data)
+    z = zipfile.ZipFile(f)
+    for n in z.namelist(): print("se file", n, "columns:", z.open(n).readline().decode("utf-8", "ignore").strip()[:400], flush=True)
 if which.startswith("au"):
     base = "https://data.gov.au/data/dataset/5bd7fcab-e315-42cb-8daf-50b7efc2027e/resource/"
     f = {"au1": "0ae4d427-6fa8-4d40-8e76-c6909b5a071b/download/public_split_1_10.zip",
