@@ -7,11 +7,17 @@ BASE = "https://arquivos.receitafederal.gov.br/public.php/webdav/"
 AUTH = ["-u", "YggdBLfdninEJX9:"]   # public share token published by the Receita Federal for the open CNPJ data
 def curl(args, out=None):
     return subprocess.run(["curl", "-sSfL", "--retry", "5", "-C", "-", *AUTH, *args] + (["-o", out] if out else []), capture_output=out is None)
-ls = subprocess.run(["curl", "-sSf", *AUTH, "-X", "PROPFIND", "-H", "Depth: 1", BASE], capture_output=True).stdout.decode("utf-8", "ignore")
+def propfind(u):
+    for a in range(8):   # the share sometimes answers empty under load: retry
+        t = subprocess.run(["curl", "-sS", *AUTH, "-X", "PROPFIND", "-H", "Depth: 1", u], capture_output=True).stdout.decode("utf-8", "ignore")
+        if "<d:href>" in t or "<D:href>" in t or "href>" in t: return t
+        time.sleep(30 * (a + 1))
+    return ""
+ls = propfind(BASE)
 months = sorted(set(re.findall(r"/(\d{4}-\d{2})/", ls)))
 print("br months", months[-3:], flush=True)
 m = months[-1]
-lf = subprocess.run(["curl", "-sSf", *AUTH, "-X", "PROPFIND", "-H", "Depth: 1", BASE + m + "/"], capture_output=True).stdout.decode("utf-8", "ignore")
+lf = propfind(BASE + m + "/")
 files = sorted(set(re.findall(r"/((?:Empresas|Socios|Estabelecimentos|Naturezas|Qualificacoes|Paises|Municipios)\d*\.zip)", lf)))
 which = sys.argv[1] if len(sys.argv) > 1 else "all"
 for f in files:
