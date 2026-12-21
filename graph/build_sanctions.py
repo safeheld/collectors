@@ -2,7 +2,7 @@
 Each listing becomes a node with its own permanent ID. Where a list states a registration number for a country we hold
 (UK company number, French SIREN, Colombian NIT), the listing is linked to that company's permanent ID (official_id).
 Everything else stays as the listing itself until a later match. Prints counts only."""
-import csv, io, re, sys, os, json, urllib.request, xml.etree.ElementTree as ET
+import csv, gzip, io, re, sys, os, json, urllib.request, xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import pycountry
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
@@ -26,8 +26,19 @@ try:
         if len(r) < 12: continue
         uid, name, typ, prog, remarks = r[0], r[1], (r[2] or "").strip(), r[3], r[11]
         regs = [(iso(c), re.sub(r"[^A-Za-z0-9]", "", n)) for _, n, c in REG.findall(remarks or "")]
-        rows.append({"list": "OFAC-SDN", "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": prog, "regs": regs})
-    print("OFAC", sum(1 for x in rows if x["list"] == "OFAC-SDN"), flush=True)
+        dob = [int(y) for y in re.findall(r"DOB[^;]*?(\d{4})", remarks or "")]
+        ctry = [iso(c) for c in re.findall(r"(?:nationality|citizen|Nationality of Registration)\s+([A-Za-z ,.'-]+?)(?:;|\.|$)", remarks or "")]
+        rows.append({"list": "OFAC-SDN", "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": prog, "regs": regs,
+                     "dob": dob, "countries": [c for c in ctry if c], "aliases": []})
+    ofac = {x["uid"]: x for x in rows if x["list"] == "OFAC-SDN"}
+    for fn, kind in (("ALT.CSV", "alt"), ("ADD.CSV", "add")):
+        try:
+            for r in csv.reader(io.StringIO(get(f"https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/{fn}").decode("latin-1"))):
+                if len(r) < 4 or r[0] not in ofac: continue
+                if kind == "alt" and r[3].strip() and r[3].strip() != "-0-": ofac[r[0]]["aliases"].append(r[3].strip())
+                if kind == "add" and len(r) > 4 and iso(r[4]): ofac[r[0]]["countries"].append(iso(r[4]))
+        except Exception as e: print("OFAC", fn, type(e).__name__, flush=True)
+    print("OFAC", len(ofac), flush=True)
 except Exception as e: print("OFAC error", type(e).__name__, flush=True)
 # UK Sanctions List (FCDO), the single UK list since 28 Jan 2026. Header row found by its "Unique ID" column.
 try:
@@ -43,6 +54,13 @@ try:
         uid = r[uidc].strip(); typ = (r[typec[0]] if typec else "").lower()
         rec = seen.setdefault(uid, {"list": "UK-FCDO", "uid": uid, "name": " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip()),
                                     "type": "individual" if "individual" in typ else "entity", "programs": r[progc[0]] if progc and progc[0] is not None else "", "regs": []})
+        rec.setdefault("aliases", []); rec.setdefault("dob", []); rec.setdefault("countries", [])
+        nm = " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip())
+        if nm and nm != rec["name"]: rec["aliases"].append(nm)
+        for i in col("birth") + col("dob"):
+            if i < len(r): rec["dob"] += [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", r[i] or "")]
+        for i in col("nationality") + col("country"):
+            if i < len(r) and r[i].strip(): rec["countries"] += [c for c in (iso(x) for x in re.split(r"[;,(]", r[i])) if c]
         txt = " ".join(r[i] for i in range(len(r)) if i < len(hdr))
         for _, n, c in REG.findall(txt): rec["regs"].append((iso(c), re.sub(r"[^A-Za-z0-9]", "", n)))
         for i in regc:
@@ -56,7 +74,10 @@ try:
         for e in x.iter(tag):
             f = lambda k: (e.findtext(k) or "").strip()
             rows.append({"list": "UN", "uid": f("REFERENCE_NUMBER") or f("DATAID"), "name": " ".join(v for v in (f("FIRST_NAME"), f("SECOND_NAME"), f("THIRD_NAME")) if v),
-                         "type": typ, "programs": f("UN_LIST_TYPE"), "regs": []}); n += 1
+                         "type": typ, "programs": f("UN_LIST_TYPE"), "regs": [],
+                         "dob": [int(y) for d in e.iter("INDIVIDUAL_DATE_OF_BIRTH") for y in re.findall(r"(19\d{2}|20\d{2})", " ".join(x.text or "" for x in d))],
+                         "countries": [c for c in (iso(v.text) for v in list(e.iter("NATIONALITY")) + list(e.iter("COUNTRY")) for v in ([v] if v.tag == "COUNTRY" else v.iter("VALUE"))) if c],
+                         "aliases": [a.findtext("ALIAS_NAME").strip() for a in list(e.iter("INDIVIDUAL_ALIAS")) + list(e.iter("ENTITY_ALIAS")) if (a.findtext("ALIAS_NAME") or "").strip()]}); n += 1
     print("UN", n, flush=True)
 except Exception as e: print("UN error", type(e).__name__, flush=True)
 # EU consolidated financial sanctions list
@@ -77,11 +98,16 @@ try:
     rows += list(seen.values()); print("EU", len(seen), flush=True)
 except Exception as e: print("EU error", type(e).__name__, flush=True)
 SCHEME = {"GB": "GB-CH", "FR": "FR-SIREN", "CO": "CO-NIT"}
-W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0
+W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
 for r in rows:
     b = company_bid("SANCTION", f"{r['list']}:{r['uid']}")
     W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"],
-                          "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
+                          "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []))[:30], "dob_years": sorted(set(r.get("dob") or [])),
+                          "countries": sorted(set(c for c in (r.get("countries") or []) if c)), "regs": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n}),
+                          "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
+    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30], "t": r["type"], "p": r["programs"],
+                           "y": sorted(set(r.get("dob") or [])), "c": sorted(set(c for c in (r.get("countries") or []) if c)),
+                           "r": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n})}, ensure_ascii=False))
     for c, num in set(r["regs"]):
         if c and num:
             if c in SCHEME:
@@ -94,4 +120,5 @@ for r in rows:
             rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "basis": "source_states", "conf": 1.0, "method": "official_id",
                    "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, rec); W.put("links", b, rec); linked += 1
+store.put("src/serve/sanctions/index.jl.gz", gzip.compress(("\n".join(idx) + "\n").encode())); print("screening index", len(idx), flush=True)
 W.close({"listings": len(rows), "by_list": {l: sum(1 for x in rows if x["list"] == l) for l in {x["list"] for x in rows}}, "linked_to_registered_companies": linked})
