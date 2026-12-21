@@ -58,6 +58,16 @@ for r in rows("or-tckn-sxa6"):
         ob = company_bid("US-OR", r["entity_of_record_reg_number"].strip()); cb = company_bid("US-OR", rid)
         l = {"from": ob, "to": cb, "type": "officer_of", "role": role, "status": "active", "basis": "source_states", "ev": {"src": "us-or-sos", "seen": latest_seen}}
         W.put("links", ob, l); W.put("links", cb, l); st["or_entity_officer_links"] += 1
+# Texas: Comptroller franchise tax permit holders (every entity doing business in Texas that owes franchise tax), keyed by
+# taxpayer number, with the Secretary of State file number where registered
+latest_seen = latest("tx-9cir-efmm")
+for r in rows("tx-9cir-efmm"):
+    tn = (r.get("taxpayer_number") or "").strip()
+    if not tn: continue
+    b = put("TX", tn, r.get("taxpayer_name"), legal_form=r.get("taxpayer_organizational_type"), status=r.get("right_to_transact_business_code"),
+            founded=(r.get("sos_charter_date") or "")[:10], city=r.get("taxpayer_city"), postcode=r.get("taxpayer_zip"))
+    sos = (r.get("secretary_of_state_sos_or_coa_file_number") or "").strip()
+    if b and sos: W.put("ids", b, {"id": f"US-TX-SOS:{sos}", "bid": b, "method": "official_id"})
 seen_pa = set()
 for r in rows("pa-xvd7-5r2c"):
     latest_seen = latest("pa-xvd7-5r2c"); fid = (r.get("filing_number") or "").strip()
