@@ -36,7 +36,13 @@ for f in files("Estabelecimentos"):
         if len(batch) >= 200000: db.executemany("insert or replace into m values (?,?,?,?,?,?,?)", batch); n += len(batch); batch = []
     db.executemany("insert or replace into m values (?,?,?,?,?,?,?)", batch); n += len(batch); db.commit()
     print("head offices", f.rsplit("/", 1)[-1], n, flush=True)
-W = Writer("br-v1", ["entities", "ids", "links"]); st = collections.Counter()
+JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
+class Part:   # Brazil is too large for one runner's disk: each parallel job keeps the shards it owns, as its own build root
+    def __init__(self): self.w = Writer(f"br-v1-{JOB}" if JOBS > 1 else "br-v1", ["entities", "ids", "links"])
+    def put(self, kind, bid, rec):
+        if shard(bid) % JOBS == JOB: self.w.put(kind, bid, rec)
+    def close(self, meta): self.w.close(meta)
+W = Part(); st = collections.Counter()
 for f in files("Empresas"):
     for r in rows(f):
         if len(r) < 7: continue

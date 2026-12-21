@@ -5,6 +5,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3] } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/build_br.py
+      - run: python3 graph/build_br.py ${{ matrix.job }} 4
