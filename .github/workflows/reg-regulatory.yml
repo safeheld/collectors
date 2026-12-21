@@ -1,0 +1,10 @@
+name: Regulatory registers
+on: { workflow_dispatch: {}, schedule: [{ cron: "37 6 * * 1" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q openpyxl && python3 registers/regulatory.py
