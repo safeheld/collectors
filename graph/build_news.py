@@ -36,7 +36,7 @@ for b in ("uk-v1", "licences-v1"):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
         except BaseException: continue
         for line in t.strip("\n").split("\n"):
-            if b == "uk-v1" and '"LEI:' not in line and line[8:27] not in lei_bids and json.loads(line).get("bid") not in lei_bids: continue
+            if b == "uk-v1" and '"LEI:' not in line and line[8:27] not in lei_bids: continue
             try: e = json.loads(line)
             except ValueError: continue
             if e.get("kind") != "company": continue
