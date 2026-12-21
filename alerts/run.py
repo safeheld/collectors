@@ -28,11 +28,9 @@ def neighbours(b):
 lists = [k for k, _ in store.ls("src/watchlists/") if k.endswith(".json")]
 sig_files = [k for k, _ in store.ls("src/signals/") if f"/{day}/" in k and k.endswith(".jl.gz")]
 print("watchlists", len(lists), "signal files today", len(sig_files), flush=True)
-signals = []
-for k in sig_files: signals += [(k.split("/")[2], s) for s in lines(k)]
-print("signals today", len(signals), flush=True)
 import glob
 local = [("local", f) for f in glob.glob(os.path.join(os.path.dirname(__file__), "watchlists", "*.json"))]
+W = []   # (client, settings, watched, via, alerts)
 for src, wk in [("store", k) for k in lists] + local:
     w = json.loads(store.get(wk) if src == "store" else open(wk).read()); client = w.get("client") or wk.split("/")[-1][:-5]
     watched = {bid_of(x): x for x in w.get("ids", [])}; via = {}
@@ -40,19 +38,27 @@ for src, wk in [("store", k) for k in lists] + local:
         for b in watched:
             for o, t in neighbours(b).items():
                 if o not in watched: via.setdefault(o, (b, t))
-    alerts = []
-    for build, s in signals:
-        if s.get("signal") in ("coverage_added", "entity_new") and not w.get("include_coverage"): continue
-        if str(s.get("signal", "")).startswith("restated_"): continue   # our own re-modelling of the data, not a change in the world
-        if build.startswith("resolve") and not w.get("include_matching"): continue   # Buckingham's own matching work, not a change in the world
+    W.append((client, w, watched, via, []))
+anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
+n = 0
+for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of millions of signals
+    build = k.split("/")[2]
+    for s in lines(k):
+        n += 1
         ends = [x for x in (s.get("from"), s.get("to"), s.get("bid")) if x]
-        hit = next((x for x in ends if x in watched), None)
-        if hit:
-            alerts.append({"client": client, "date": day, "reason": "direct", "watched": watched[hit], "build": build, "signal": s}); continue
-        hit = next((x for x in ends if x in via), None)
-        if hit:
-            root, rel = via[hit]
-            alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
+        if not any(x in anyw for x in ends): continue
+        for client, w, watched, via, alerts in W:
+            if s.get("signal") in ("coverage_added", "entity_new") and not w.get("include_coverage"): continue
+            if str(s.get("signal", "")).startswith("restated_"): continue
+            if build.startswith("resolve") and not w.get("include_matching"): continue
+            hit = next((x for x in ends if x in watched), None)
+            if hit: alerts.append({"client": client, "date": day, "reason": "direct", "watched": watched[hit], "build": build, "signal": s}); continue
+            hit = next((x for x in ends if x in via), None)
+            if hit:
+                root, rel = via[hit]
+                alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
+print("signals today", n, flush=True)
+for client, w, watched, via, alerts in W:
     # risk movement: today's score for every watched company against the last one stored for this client
     prev = json.loads(store.get(f"src/alerts/{client}/scores.json") or b"{}"); now = {}
     for b, label in watched.items():
