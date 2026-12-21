@@ -79,3 +79,47 @@ try:
                          "detail": json.dumps({"list": title, "row": cs})})
     save("hk_sfc_vatp", rows)
 except Exception as e: print("SFC error", type(e).__name__, str(e)[:120], flush=True)
+# 4. Singapore: MAS Financial Institutions Directory, every sector, every page (name and licence categories)
+try:
+    import urllib.parse
+    home = get("https://eservices.mas.gov.sg/fid/institution").decode("utf-8", "ignore")
+    sectors = sorted(set(urllib.parse.unquote(s) for s in re.findall(r'institution\?sector=([^"&]+)', home))) or ["Payments", "Banking", "Capital Markets", "Insurance"]
+    print("mas sectors", sectors, flush=True); rows = []; seen = set()
+    for sec in sectors:
+        pg = 1
+        while pg < 400:
+            t = get(f"https://eservices.mas.gov.sg/fid/institution?sector={urllib.parse.quote(sec)}&page={pg}", 120).decode("utf-8", "ignore")
+            blocks = re.findall(r'<a href="(/fid/institution/detail/[^"]+)">\s*<h3[^>]*>(.*?)</h3>\s*</a>\s*<div class="category">(.*?)</div>', t, re.S)
+            new = 0
+            for href, nm, cat in blocks:
+                cats = [_html.unescape(re.sub(r"<[^>]+>", "", c)).strip() for c in re.findall(r"<li>(.*?)</li>", cat, re.S)]
+                for c in cats or [""]:
+                    k = (href, c)
+                    if k in seen: continue
+                    seen.add(k); new += 1
+                    fid = href.rsplit("/", 1)[-1].split("-", 1)[0]
+                    rows.append({"key": f"SG-MAS:{fid}:{c}", "register": "MAS Financial Institutions Directory", "name": _html.unescape(re.sub(r"\s+", " ", nm)).strip(),
+                                 "country": "SG", "state": "", "licence_type": f"{c} (MAS)" if c else f"{sec} (MAS)", "reference": fid, "status": "Licensed or regulated",
+                                 "address": "", "source_url": "https://eservices.mas.gov.sg" + href, "detail": json.dumps({"sector": sec, "category": c})})
+            if not blocks or not new: break
+            pg += 1
+        print("mas", sec, "pages", pg, flush=True)
+    save("sg_mas_fid", rows)
+except Exception as e: print("MAS error", type(e).__name__, str(e)[:120], flush=True)
+# 5. Japan: FSA registers of crypto-asset exchange service providers and electronic payment instrument (stablecoin) intermediaries
+for f, lt, reg in (("en_kasoutuka", "Crypto-asset exchange service provider (JFSA)", "JFSA register of crypto-asset exchange service providers"),
+                   ("denshikessaisyudan", "Electronic payment instruments exchange service provider (JFSA)", "JFSA register of electronic payment instruments exchange service providers")):
+    try:
+        ws = openpyxl.load_workbook(io.BytesIO(get(f"https://www.fsa.go.jp/en/regulated/licensed/{f}.xlsx")), read_only=True).worksheets[0]
+        allr = [[str(c).strip() if c is not None else "" for c in r] for r in ws.iter_rows(values_only=True)]
+        hi = next(i for i, r in enumerate(allr) if any(c.lower() == "name" or c.lower().startswith("name") for c in r))
+        hdr = [c.lower() for c in allr[hi]]; ni = next(i for i, c in enumerate(hdr) if c.startswith("name"))
+        ri = next((i for i, c in enumerate(hdr) if "registration" in c and "number" in c), None); ji = next((i for i, c in enumerate(hdr) if c in ("jcn", "corporate number")), None)
+        ai = next((i for i, c in enumerate(hdr) if "address" in c), None); rows = []
+        for r in allr[hi + 1:]:
+            if len(r) <= ni or not r[ni] or r[ni].startswith(("※", "*", "【")): continue
+            rows.append({"key": f"JP-FSA-{f}:{r[ri] if ri is not None else r[ni]}", "register": reg, "name": r[ni].split("\n")[0], "country": "JP", "state": "",
+                         "licence_type": lt, "reference": r[ri] if ri is not None else "", "status": "Registered", "address": r[ai] if ai is not None else "",
+                         "source_url": f"https://www.fsa.go.jp/en/regulated/licensed/{f}.xlsx", "detail": json.dumps({"jcn": r[ji] if ji is not None else ""})})
+        save(f"jp_fsa_{f}", rows)
+    except Exception as e: print("JFSA error", f, type(e).__name__, str(e)[:120], flush=True)
