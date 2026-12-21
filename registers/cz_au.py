@@ -33,6 +33,13 @@ if which == "se":
     data = open(f, "rb").read(); save("se/bolagsverket_bulkfil.zip", data)
     z = zipfile.ZipFile(f)
     for n in z.namelist(): print("se file", n, "columns:", z.open(n).readline().decode("utf-8", "ignore").strip()[:400], flush=True)
+if which == "sk":
+    import re
+    B = "https://frkqbrydxwdp.compat.objectstorage.eu-frankfurt-1.oraclecloud.com/susr-rpo/"
+    ks = re.findall(r"<Key>(batch-init/init_[0-9-]+_\d+\.json\.gz)</Key>", get(B, 120).decode())
+    latest = sorted({k.split("_")[1] for k in ks})[-1]
+    for k in sorted(k for k in ks if f"_{latest}_" in k): save("sk/" + k.rsplit("/", 1)[-1], get(B + k, 1800))
+    print("sk snapshot", latest, flush=True)
 if which.startswith("au"):
     base = "https://data.gov.au/data/dataset/5bd7fcab-e315-42cb-8daf-50b7efc2027e/resource/"
     f = {"au1": "0ae4d427-6fa8-4d40-8e76-c6909b5a071b/download/public_split_1_10.zip",
