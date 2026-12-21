@@ -9,28 +9,31 @@ def key(c, n):
     w = [x for x in norm(n) if x not in SUF]
     return f"{c}|{' '.join(w)}" if c and len(w) >= 1 and len(" ".join(w)) >= 4 else None
 reg, todo = {}, []
-for b in ("uk-v1", "fr-v1"):
+REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1"]
+def shards(b):
     for i in range(NS):
-        try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
+        try: yield gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
         except BaseException: continue
+# 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
+for b in REG_BUILDS + ["co-trade-v1"]:
+    for t in shards(b):
+        for line in t.strip("\n").split("\n"):
+            if '"unresolved"' not in line: continue
+            try: e = json.loads(line)
+            except ValueError: continue
+            if e.get("identity") == "unresolved" and e.get("kind") == "company": todo.append((e["bid"], e.get("country"), e.get("name"), b))
+need = {k for k in (key((c or "")[:2].upper(), n) for _, c, n, _ in todo) if k}
+print("to resolve", len(todo), "distinct names", len(need), flush=True)
+# 2) registered companies in every national register (official ID present), kept only where a name is wanted
+for b in REG_BUILDS:
+    for t in shards(b):
         for line in t.strip("\n").split("\n"):
             try: e = json.loads(line)
             except ValueError: continue
-            if e.get("kind") != "company": continue
-            ids = e.get("ids") or []
-            if e.get("identity") == "unresolved": todo.append((e["bid"], e.get("country"), e.get("name"), b)); continue
-            if not ids: continue
+            if e.get("kind") != "company" or e.get("identity") == "unresolved" or not e.get("ids"): continue
             k = key((e.get("country") or "")[:2].upper(), e.get("name"))
-            if k: reg[k] = None if (k in reg and reg[k] != e["bid"]) else e["bid"]
-    print("registered names", len(reg), "to resolve", len(todo), flush=True)
-for i in range(NS):
-    try: t = gzip.decompress(store.get(f"src/graph/co-trade-v1/entities/{i:03d}.jl.gz")).decode()
-    except BaseException: continue
-    for line in t.strip("\n").split("\n"):
-        try: e = json.loads(line)
-        except ValueError: continue
-        if e.get("identity") == "unresolved": todo.append((e["bid"], e.get("country"), e.get("name"), "co-trade-v1"))
-print("to resolve incl. trade buyers", len(todo), flush=True)
+            if k in need: reg[k] = None if (k in reg and reg[k] != e["bid"]) else e["bid"]
+    print("registered names found", b, len(reg), flush=True)
 W = Writer("resolve-v1", ["links"]); st = collections.Counter()
 for bid, c, n, src in todo:
     k = key((c or "")[:2].upper(), n)
