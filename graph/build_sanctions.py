@@ -57,7 +57,7 @@ try:
         rec.setdefault("aliases", []); rec.setdefault("dob", []); rec.setdefault("countries", [])
         nm = " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip())
         if nm and nm != rec["name"]: rec["aliases"].append(nm)
-        for i in col("birth") + col("dob"):
+        for i in col("d.o.b") + col("dob"):
             if i < len(r): rec["dob"] += [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", r[i] or "")]
         for i in col("nationality") + col("address country") + col("country of birth"):
             if i < len(r) and r[i].strip(): rec["countries"] += [c for c in (iso(x) for x in re.split(r"[;,(]", r[i])) if c]
