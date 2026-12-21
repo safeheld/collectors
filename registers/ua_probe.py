@@ -1,13 +1,8 @@
-"""Find US state business-entity registers published on Socrata open data portals (catalog search; names, ids, row counts)."""
+"""Find Corporations Canada federal corporation bulk data on open.canada.ca (resource names and URLs)."""
 import json, urllib.request, urllib.parse
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
-seen = set()
-for q in ("business entities", "active corporations", "business entity registry", "corporations", "registered businesses"):
-    u = "https://api.us.socrata.com/api/catalog/v1?" + urllib.parse.urlencode({"q": q, "only": "dataset", "limit": 100})
-    for r in json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=120).read())["results"]:
-        res = r["resource"]; dom = r["metadata"]["domain"]
-        if (dom, res["id"]) in seen: continue
-        seen.add((dom, res["id"]))
-        nm = res["name"]
-        if any(w in nm.lower() for w in ("corporat", "business entit", "entities", "registered business", "business registr", "llc")):
-            print("us", dom, res["id"], nm[:70], res.get("data_updated_at", "")[:10], flush=True)
+for q in ("federal corporations Corporations Canada", "federal corporation data"):
+    u = "https://open.canada.ca/data/api/3/action/package_search?" + urllib.parse.urlencode({"q": q, "rows": 8})
+    for p in json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=120).read())["result"]["results"]:
+        print("ca pkg", p["id"], p["title"]["en"] if isinstance(p["title"], dict) else p.get("title"), flush=True)
+        for r in p.get("resources", [])[:6]: print("ca   res", r.get("format"), (r.get("name") or {}).get("en") if isinstance(r.get("name"), dict) else r.get("name"), r.get("url"))
