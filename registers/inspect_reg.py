@@ -1,24 +1,19 @@
-import urllib.request, re, io
-def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=90).read()
-b = get("https://eservices.mas.gov.sg/fid/institution?sector=Payments&category=Major%20Payment%20Institution")
-t = b.decode(errors="replace")
-print("hrefs", len(re.findall(r'href="/fid/institution/detail/', t)))
-for m in re.findall(r'href="(/fid/institution/detail/[^"]+)"', t)[:3]: print("  d", m[:120])
-for m in set(re.findall(r'href="([^"]*(?:page|Page)[^"]*)"', t)): print("  p", m[:160])
-base="https://eservices.mas.gov.sg/fid/institution?sector=Payments&category=Major%20Payment%20Institution"
-for q in ["&page=2","&pageNumber=2","&count=500","&pageSize=500","&rows=500","&p=2"]:
+import urllib.request, zipfile, io, csv, collections
+def head(u):
     try:
-        tt=get(base+q).decode(errors="replace"); d=re.findall(r'href="(/fid/institution/detail/[^"]+)"', tt); print("Q", q, len(d), d[:1])
-    except Exception as e: print("Q", q, "ERR", repr(e)[:80])
-print("pager", set(re.findall(r'(?:data-page|onclick)="[^"]{0,120}"', t)))
-print("count text", re.findall(r'(\d[\d,]*)\s+(?:results|records|institutions|Results)', t)[:5])
-i = t.find("/fid/institution/detail/"); print(re.sub(r"\s+", " ", t[i-600:i+400]))
-import subprocess; subprocess.run(["pip","install","-q","--break-system-packages","openpyxl"])
-import sys, site; sys.path += site.getsitepackages() + [site.getusersitepackages()]
-import openpyxl
-for f in ["en_kasoutuka", "denshikessaisyudan", "dpc", "fiisp"]:
-    wb = openpyxl.load_workbook(io.BytesIO(get(f"https://www.fsa.go.jp/en/regulated/licensed/{f}.xlsx")), read_only=True)
-    for ws in wb.worksheets[:2]:
-        rows = list(ws.iter_rows(values_only=True))
-        print("XL", f, ws.title, len(rows))
-        for r in rows[:6]: print("   ", [str(x)[:40] for x in r if x is not None][:8])
+        r = urllib.request.urlopen(urllib.request.Request(u, method="HEAD", headers={"User-Agent": "Mozilla/5.0"}), timeout=60); print("HEAD", u, r.status, r.headers.get("Content-Length"), r.headers.get("Content-Type"))
+    except Exception as e: print("HEAD", u, "ERR", repr(e)[:150])
+for u in ["https://www.inegi.org.mx/contenidos/masiva/denue/denue_00_csv.zip", "https://www.inegi.org.mx/contenidos/masiva/denue/denue_09_csv.zip",
+          "https://www.inegi.org.mx/contenidos/masiva/denue/2025_11/denue_00_csv.zip"]: head(u)
+try:
+    b = urllib.request.urlopen(urllib.request.Request("https://www.inegi.org.mx/contenidos/masiva/denue/denue_09_csv.zip", headers={"User-Agent": "Mozilla/5.0"}), timeout=600).read()
+    z = zipfile.ZipFile(io.BytesIO(b)); print("files", [(i.filename, i.file_size) for i in z.infolist()][:10])
+    f = [i for i in z.namelist() if i.lower().endswith(".csv") and "diccionario" not in i.lower()][0]
+    rd = csv.reader(io.TextIOWrapper(z.open(f), encoding="latin-1")); h = next(rd); print("header", h)
+    n = 0; rs = 0; forms = collections.Counter()
+    ri = [x.lower() for x in h].index("raz_social")
+    for r in rd:
+        n += 1
+        if r[ri].strip(): rs += 1; forms[" ".join(r[ri].upper().split()[-3:])] += 1
+    print("rows", n, "with raz_social", rs); print("top endings", forms.most_common(25))
+except Exception as e: print("ERR", repr(e)[:200])
