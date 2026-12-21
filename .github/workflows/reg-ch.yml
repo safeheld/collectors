@@ -1,0 +1,10 @@
+name: Register CH
+on: { workflow_dispatch: {}, schedule: [{ cron: "41 4 * * 0" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/ch.py
