@@ -29,8 +29,35 @@ for r in rows("co-4ykn-tg5h"):
         formed_in=r.get("jurisdictonofformation"), city=r.get("principalcity"), postcode=r.get("principalzipcode"))
 for r in rows("ct-n7gp-d28j"):
     latest_seen = latest("ct-n7gp-d28j")
-    put("CT", r.get("accountnumber") or r.get("id"), r.get("name"), legal_form=r.get("business_type"), status=r.get("status"), founded=(r.get("date_registration") or "")[:10],
+    put("CT", r.get("id") or r.get("accountnumber"), r.get("name"), legal_form=r.get("business_type"), status=r.get("status"), founded=(r.get("date_registration") or "")[:10],
         formed_in=r.get("state_or_territory_formation") or r.get("country_formation"), city=r.get("billingcity"), postcode=r.get("billingpostalcode"))
+def person_officer(state, cid, nm, role, src):
+    cb = company_bid(f"US-{state}", cid)
+    pb = person_bid(f"US-{state}-PERSON-LOCAL:{cid}|{' '.join(norm(nm))}")
+    W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": "US", "method": "unresolved_local"})
+    l = {"from": pb, "to": cb, "type": "officer_of", "role": role, "status": "active", "basis": "source_states", "ev": {"src": src, "seen": latest_seen}}
+    W.put("links", pb, l); W.put("links", cb, l); st[f"{state.lower()}_officer_links"] += 1
+latest_seen = latest("ct-ka36-64k6")
+for r in rows("ct-ka36-64k6"):   # Connecticut principals (officers, members, managers)
+    cid = (r.get("business_id") or "").strip()
+    nm = " ".join(x for x in (r.get("firstname"), r.get("middlename"), r.get("lastname")) if x and x.strip()) or (r.get("name__c") or "").strip()
+    if cid and nm: person_officer("CT", cid, nm, r.get("designation"), "us-ct-sos")
+# Oregon: one row per associated name; the business is registry_number
+latest_seen = latest("or-tckn-sxa6"); seen_or = set()
+for r in rows("or-tckn-sxa6"):
+    rid = (r.get("registry_number") or "").strip()
+    if not rid: continue
+    if rid not in seen_or:
+        seen_or.add(rid); put("OR", rid, r.get("business_name"), legal_form=r.get("entity_type"), status="active", founded=(r.get("registry_date") or "")[:10],
+                              formed_in=r.get("jurisdiction"), city=r.get("city"), postcode=r.get("zip"))
+    role = r.get("associated_name_type") or ""
+    if "AGENT" in role.upper(): continue
+    nm = " ".join(x for x in (r.get("first_name"), r.get("middle_name"), r.get("last_name")) if x and x.strip())
+    if nm: person_officer("OR", rid, nm, role, "us-or-sos")
+    elif (r.get("entity_of_record_reg_number") or "").strip():
+        ob = company_bid("US-OR", r["entity_of_record_reg_number"].strip()); cb = company_bid("US-OR", rid)
+        l = {"from": ob, "to": cb, "type": "officer_of", "role": role, "status": "active", "basis": "source_states", "ev": {"src": "us-or-sos", "seen": latest_seen}}
+        W.put("links", ob, l); W.put("links", cb, l); st["or_entity_officer_links"] += 1
 seen_pa = set()
 for r in rows("pa-xvd7-5r2c"):
     latest_seen = latest("pa-xvd7-5r2c"); fid = (r.get("filing_number") or "").strip()
