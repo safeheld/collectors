@@ -10,4 +10,4 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/metrics.py
+      - run: pip install -q --break-system-packages numpy && python3 graph/metrics.py

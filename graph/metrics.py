@@ -21,6 +21,13 @@ for b in builds:
             c = cc(e)
             if c: country[bid] = c
     print("entities read", b, len(country), flush=True)
+# depth: which companies carry intelligence beyond a name (bit per dimension, in a hashed byte table)
+import hashlib
+DS = 1 << 30; depth = bytearray(DS)
+def mark(b, bit): depth[int(b[3:11], 16) & (DS - 1) if b.startswith("co_") else int(hashlib.md5(b.encode()).hexdigest()[:8], 16) & (DS - 1)] |= bit
+DIM = {"controls": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
+       "buys_from": (8, "both"), "shipped_to": (8, "both"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
+       "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from")}
 m = collections.Counter(); xb_ent = set(); types = collections.Counter(); xb_types = collections.Counter()
 for b in builds:
     for i in range(NS):
@@ -32,6 +39,11 @@ for b in builds:
             f, to = l.get("from"), l.get("to")
             if not f or shard(f) != i: continue          # count each link once (stored under its 'from' shard)
             m["links"] += 1; types[l.get("type")] += 1
+            dd = DIM.get(l.get("type"))
+            if dd:
+                for side in (("from", "to") if dd[1] == "both" else (dd[1],)):
+                    x = l.get(side)
+                    if x and x.startswith("co_"): mark(x, dd[0])
             ev = l.get("ev") or {}
             if ev.get("src"): m["with_source"] += 1
             if ev.get("src") and (ev.get("seen") or ev.get("file") or l.get("valid_from") or l.get("first_seen")): m["with_source_and_date"] += 1
@@ -39,7 +51,17 @@ for b in builds:
             if to and to in country and f in country and country[to] != country[f] and l.get("type") != "holds_licence":
                 m["cross_border_links"] += 1; xb_types[l.get("type")] += 1; xb_ent.add(f); xb_ent.add(to)
     print("links read", b, m["links"], flush=True)
-out = {"builds": builds, "entities": sum(kinds.values()), "entity_kinds": dict(kinds), "entities_with_country": len(country),
+import numpy as np
+a = np.frombuffer(bytes(depth), dtype=np.uint8); nz = a[a > 0]
+dims = lambda v: sum(((v >> k) & 1) for k in (0, 1, 2, 3, 4, 5))
+cnt = np.zeros(len(nz), dtype=np.uint8)
+for k in range(6): cnt += (nz >> k) & 1
+depth_out = {"companies_with_any_intelligence": int(len(nz)), "with_ownership": int(((nz & 1) > 0).sum()), "with_officers": int(((nz & 2) > 0).sum()),
+             "with_licence_or_supervision": int(((nz & 4) > 0).sum()), "with_trade_relationships": int(((nz & 8) > 0).sum()),
+             "with_risk_events_news_or_sanctions": int(((nz & 16) > 0).sum()), "with_group_structure": int(((nz & 32) > 0).sum()),
+             "with_two_or_more_dimensions": int((cnt >= 2).sum()), "with_three_or_more_dimensions": int((cnt >= 3).sum())}
+print("depth", depth_out, flush=True)
+out = {"depth": depth_out, "builds": builds, "entities": sum(kinds.values()), "entity_kinds": dict(kinds), "entities_with_country": len(country),
        **dict(m), "link_types": dict(types), "cross_border_link_types": dict(xb_types), "entities_with_cross_border_link": len(xb_ent),
        "pct_with_source_and_date": round(100 * m["with_source_and_date"] / max(m["links"], 1), 2),
        "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
