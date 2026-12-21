@@ -1,18 +1,17 @@
-# Probe public register pages: status, type, size and any export links (no personal data printed)
-import urllib.request, re, ssl
-U = ["https://eservices.mas.gov.sg/fid/institution?sector=Payments",
-     "https://eservices.mas.gov.sg/fid/institution?sector=Payments&category=Major%20Payment%20Institution",
-     "https://eservices.mas.gov.sg/fid/institution/export?sector=Payments",
-     "https://online.austrac.gov.au/ao/public/rsregister.xhtml",
-     "https://www.austrac.gov.au/business/how-comply-guidance-and-resources/digital-currency-exchange-providers/digital-currency-exchange-register",
-     "https://www.fsa.go.jp/en/regulated/licensed/index.html",
-     "https://www.fsa.go.jp/menkyo/menkyoj/kasoutuka.xlsx"]
-for u in U:
-    try:
-        rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-        b = urllib.request.urlopen(rq, timeout=60).read()
-        links = set(re.findall(rb'href="([^"]+?(?:export|xls|xlsx|csv|download|Download|Export)[^"]*)"', b))
-        print("OK", u, len(b), b[:200].replace(b"\n", b" ")[:120])
-        for l in list(links)[:25]: print("   link", l.decode(errors="replace")[:200])
-    except Exception as e:
-        print("ERR", u, repr(e)[:200])
+import urllib.request, re, io
+def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=90).read()
+b = get("https://eservices.mas.gov.sg/fid/institution?sector=Payments&category=Major%20Payment%20Institution")
+t = b.decode(errors="replace")
+print("hrefs", len(re.findall(r'href="/fid/institution/detail/', t)))
+for m in re.findall(r'href="(/fid/institution/detail/[^"]+)"', t)[:3]: print("  d", m[:120])
+for m in set(re.findall(r'href="([^"]*(?:page|Page)[^"]*)"', t)): print("  p", m[:160])
+print("count text", re.findall(r'(\d[\d,]*)\s+(?:results|records|institutions|Results)', t)[:5])
+i = t.find("/fid/institution/detail/"); print(re.sub(r"\s+", " ", t[i-600:i+400]))
+import subprocess; subprocess.run(["pip","install","-q","openpyxl"])
+import openpyxl
+for f in ["en_kasoutuka", "denshikessaisyudan", "dpc", "fiisp"]:
+    wb = openpyxl.load_workbook(io.BytesIO(get(f"https://www.fsa.go.jp/en/regulated/licensed/{f}.xlsx")), read_only=True)
+    for ws in wb.worksheets[:2]:
+        rows = list(ws.iter_rows(values_only=True))
+        print("XL", f, ws.title, len(rows))
+        for r in rows[:6]: print("   ", [str(x)[:40] for x in r if x is not None][:8])
