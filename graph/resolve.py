@@ -8,7 +8,7 @@ SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "SAS", "SL", "GMBH", "BV"
 def key(c, n):
     w = [x for x in norm(n) if x not in SUF]
     return f"{c}|{' '.join(w)}" if c and len(w) >= 1 and len(" ".join(w)) >= 4 else None
-reg, todo = {}, []
+reg, reg_lei, todo = {}, {}, []
 REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1"]
 def shards(b):
     for i in range(NS):
@@ -32,13 +32,17 @@ for b in REG_BUILDS:
             except ValueError: continue
             if e.get("kind") != "company" or e.get("identity") == "unresolved" or not e.get("ids"): continue
             k = key((e.get("country") or "")[:2].upper(), e.get("name"))
-            if k in need: reg[k] = None if (k in reg and reg[k] != e["bid"]) else e["bid"]
+            if k not in need: continue
+            # national register records first; an LEI record only fills a name no national record holds
+            d = reg_lei if (e.get("ev") or {}).get("src") == "gleif" else reg
+            d[k] = None if (k in d and d[k] != e["bid"]) else e["bid"]
     print("registered names found", b, len(reg), flush=True)
 W = Writer("resolve-v1", ["links"]); st = collections.Counter()
 for bid, c, n, src in todo:
     k = key((c or "")[:2].upper(), n)
     if not k: st["no_key"] += 1; continue
     tgt = reg.get(k, "missing")
+    if tgt == "missing": tgt = reg_lei.get(k, "missing")
     if tgt == "missing": st["no_match"] += 1; continue
     if tgt is None: st["ambiguous"] += 1; continue
     if tgt == bid: continue
