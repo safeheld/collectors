@@ -1,0 +1,10 @@
+name: Register JP
+on: { workflow_dispatch: {}, schedule: [{ cron: "13 6 3 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/jp.py
