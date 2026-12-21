@@ -90,9 +90,9 @@ for b in ("uk-v1", "ee-v1", "cz-v1"):
             except ValueError: continue
             if e.get("identity") == "unresolved" and e.get("method") == "country+reg_no": foreign.add(e["bid"])
 print("foreign owners with registration numbers", len(foreign), flush=True)
-SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU"}
+SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE"}
 F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1"):
+for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "se-v1"):
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
         except BaseException: continue
@@ -103,6 +103,7 @@ for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1"
             if not c: continue
             vs = {v.upper(), v.replace("-", "").upper(), v.lstrip("0").upper(), f"{v[:3]} {v[3:6]} {v[6:]}" if c == "AU" else v.upper()}
             if c == "GB": vs |= {v.lstrip("0")}
+            if c == "SE": vs |= {f"{v[:6]}-{v[6:]}"}
             if c == "NO": vs |= {f"{v[:3]} {v[3:6]} {v[6:]}".replace(" ", "")}
             for x in vs:
                 fb = company_bid("FOREIGN-REG", f"{c}|{x}")
