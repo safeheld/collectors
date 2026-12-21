@@ -46,12 +46,22 @@ for r in rows("pa-xvd7-5r2c"):
         W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": "US", "method": "unresolved_local"})
         l = {"from": pb, "to": cb, "type": "officer_of", "role": r.get("party_type"), "status": "active", "basis": "source_states", "ev": {"src": "us-pa-sos", "seen": latest_seen}}
         W.put("links", pb, l); W.put("links", cb, l); st["pa_officer_links"] += 1
+# New York: one row per filing; the entity is corpid_num, its latest name and its first filing date, with the latest status
 ny_status = {}
 for r in rows("ny-3gg2-jgnp"):
-    ny_status[(r.get("dos_id") or "").strip()] = r.get("status") or r.get("entity_status") or r.get("current_status")
+    cid = (r.get("corpid_num") or "").strip(); d = r.get("date_filed") or ""
+    if cid and (cid not in ny_status or d >= ny_status[cid][0]): ny_status[cid] = (d, r.get("status"))
+ny = {}
 for r in rows("ny-63wc-4exh"):
-    latest_seen = latest("ny-63wc-4exh"); dos = (r.get("dos_id") or "").strip()
-    put("NY", dos, r.get("current_entity_name") or r.get("entity_name"), legal_form=r.get("entity_type"), status=ny_status.get(dos) or r.get("status"),
-        founded=(r.get("initial_dos_filing_date") or "")[:10], formed_in=r.get("jurisdiction"), city=r.get("county"))
+    cid = (r.get("corpid_num") or "").strip(); d = r.get("date_filed") or ""
+    if not cid or not (r.get("corp_name") or "").strip(): continue
+    cur = ny.get(cid)
+    if cur is None: ny[cid] = [d, d, r.get("corp_name"), r.get("entitytype"), r.get("juris"), r.get("cnty_prin_ofc")]
+    else:
+        if d < cur[0]: cur[0] = d
+        if d >= cur[1]: cur[1], cur[2] = d, r.get("corp_name")
+latest_seen = latest("ny-63wc-4exh")
+for cid, (first, last, name, typ, juris, county) in ny.items():
+    put("NY", cid, name, legal_form=typ, status=(ny_status.get(cid) or (None, None))[1], founded=(first or "")[:10], formed_in=juris, city=county)
 print("us", dict(st), flush=True)
 W.close(dict(st))
