@@ -70,6 +70,24 @@ try:
             if i < len(r) and r[i].strip() and ctryc and ctryc[0] < len(r): rec["regs"].append((iso(r[ctryc[0]]), re.sub(r"[^A-Za-z0-9]", "", r[i])))
     rows += list(seen.values()); print("UK", len(seen), "columns", len(hdr), "reg columns", len(regc), flush=True)
 except Exception as e: print("UK error", type(e).__name__, str(e)[:80], flush=True)
+# US Consolidated Screening List (trade.gov): export-control and other US government lists beyond OFAC
+# (BIS Entity List, Military End User List, Unverified List, Denied Persons, State Department lists). Treasury lists come from OFAC directly.
+try:
+    csl = json.loads(get("https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.json"))
+    n = collections.Counter() if "collections" in globals() else None
+    for r in csl.get("results", []):
+        src = r.get("source") or ""
+        if "Treasury" in src: continue
+        short = "US-" + "".join(w[0] for w in re.findall(r"[A-Za-z]+", src.split("(")[0].split("-")[0]) if w[0].isupper())[:6]
+        regs = [(iso(i.get("country")), re.sub(r"[^A-Za-z0-9]", "", i.get("number") or "")) for i in r.get("ids") or []
+                if i.get("number") and re.search(r"regist|tax|business|company", (i.get("type") or ""), re.I)]
+        rows.append({"list": short, "uid": r.get("id") or r.get("entity_number") or r.get("name"), "name": r.get("name") or "",
+                     "type": "individual" if (r.get("type") or "").lower() == "individual" else "entity", "programs": src,
+                     "regs": [x for x in regs if x[0] and x[1]], "aliases": [a for a in (r.get("alt_names") or []) if a][:30],
+                     "dob": [int(y) for d in (r.get("dates_of_birth") or "").split(";") for y in re.findall(r"(19\d{2}|20\d{2})", d)] if isinstance(r.get("dates_of_birth"), str) else [],
+                     "countries": [c for c in (iso(a.get("country")) for a in r.get("addresses") or []) if c]})
+    print("US-CSL", sum(1 for x in rows if x["list"].startswith("US-")), flush=True)
+except Exception as e: print("US-CSL error", type(e).__name__, str(e)[:80], flush=True)
 # UN consolidated list
 try:
     x = ET.fromstring(get("https://scsanctions.un.org/resources/xml/en/consolidated.xml")); n = 0
