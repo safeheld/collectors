@@ -27,4 +27,13 @@ if which == "lv":
                 if base.startswith(k) and base.endswith(".csv") and v not in got:
                     try: save(f"lv/{v}.csv", get(url)); got.add(v)
                     except Exception as e: print("lv failed", base, type(e).__name__, flush=True)
+    for pk in ("officers", "members", "stockholders"):   # published as their own datasets
+        if pk in got: continue
+        try:
+            d = json.loads(get("https://data.gov.lv/dati/api/3/action/package_show?id=" + pk, 120))["result"]
+            for r in d.get("resources", []):
+                if (r.get("format") or "").upper() == "CSV" and "metadata" not in (r.get("url") or ""):
+                    data = get(r["url"]); save(f"lv/{pk}.csv", data); got.add(pk)
+                    print("lv", pk, "columns:", data[:300].decode("utf-8-sig", "ignore").split("\n")[0], flush=True); break
+        except Exception as e: print("lv failed", pk, type(e).__name__, str(e)[:80], flush=True)
     print("lv packages", len(res), "files", sorted(got), flush=True)
