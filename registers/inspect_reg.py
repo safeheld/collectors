@@ -1,40 +1,18 @@
-"""Prints field names (not values) of the first records of each stored register file."""
-import os, sys, io, gzip, json, zipfile, time
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
-keys = [k for k, _ in store.ls("src/reg/")]
-day = sorted({k.split("/")[2] for k in keys})[-1]
-def shape(o, d=0):
-    if isinstance(o, dict): return {k: shape(v, d + 1) for k, v in list(o.items())[:40]} if d < 3 else "{...}"
-    if isinstance(o, list): return [shape(o[0], d + 1)] if o else []
-    return type(o).__name__
-names = sorted({k.split("/", 3)[3].rsplit(".part", 1)[0] for k in keys if k.split("/")[2] == day and k.split("/")[3] in ("fi", "lv")})
-for n in names:
-    first = store.get(f"src/reg/{day}/{n}.part00")
+# Probe public register pages: status, type, size and any export links (no personal data printed)
+import urllib.request, re, ssl
+U = ["https://eservices.mas.gov.sg/fid/institution?sector=Payments",
+     "https://eservices.mas.gov.sg/fid/institution?sector=Payments&category=Major%20Payment%20Institution",
+     "https://eservices.mas.gov.sg/fid/institution/export?sector=Payments",
+     "https://online.austrac.gov.au/ao/public/rsregister.xhtml",
+     "https://www.austrac.gov.au/business/how-comply-guidance-and-resources/digital-currency-exchange-providers/digital-currency-exchange-register",
+     "https://www.fsa.go.jp/en/regulated/licensed/index.html",
+     "https://www.fsa.go.jp/menkyo/menkyoj/kasoutuka.xlsx"]
+for u in U:
     try:
-        if n.endswith(".gz"):
-            t = gzip.GzipFile(fileobj=io.BytesIO(first)).read(400000).decode("utf-8", "ignore")
-            i = t.find("{", 1); j = t.find("\n  }, {") if "\n  }, {" in t else t.find("},{")
-            print(n, "head:", t[:30].replace("\n", " "))
-            obj = json.loads(t[i:j + 4].rstrip(", {").rstrip(",")) if j > 0 else None
-            print(n, json.dumps(shape(obj))[:1500] if obj else "no parse")
-        elif n.endswith(".csv"):
-            print(n, "header:", first[:3000].decode("utf-8-sig", "ignore").splitlines()[0][:800])
-        elif n.endswith(".zip") and n.startswith("fi/"):
-            import zipfile as zf
-            parts = sorted(k for k in keys if k.startswith(f"src/reg/{day}/{n}.part"))
-            z = zf.ZipFile(io.BytesIO(b"".join(store.get(p) for p in parts))); m = z.namelist()[0]; raw = z.open(m).read(200000).decode("utf-8", "ignore")
-            i = raw.find("{", raw.find("[")); depth = 0
-            for k, ch in enumerate(raw[i:], i):
-                depth += (ch == "{") - (ch == "}")
-                if depth == 0: break
-            print(n, m, raw[:60].replace("\n", " "), json.dumps(shape(json.loads(raw[i:k + 1])))[:1800])
-        elif n.endswith(".zip"):
-            z = zipfile.ZipFile(io.BytesIO(first)); m = z.namelist()[0]; raw = z.open(m).read(300000).decode("utf-8", "ignore")
-            if n.endswith(".csv.zip"): print(n, m, "header:", raw.splitlines()[0][:600])
-            else:
-                i = raw.find("{"); depth = 0
-                for k, ch in enumerate(raw[i:], i):
-                    depth += (ch == "{") - (ch == "}")
-                    if depth == 0: break
-                print(n, m, json.dumps(shape(json.loads(raw[i:k + 1])))[:1500])
-    except Exception as e: print(n, "inspect error", type(e).__name__, str(e)[:120])
+        rq = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+        b = urllib.request.urlopen(rq, timeout=60).read()
+        links = set(re.findall(rb'href="([^"]+?(?:export|xls|xlsx|csv|download|Download|Export)[^"]*)"', b))
+        print("OK", u, len(b), b[:200].replace(b"\n", b" ")[:120])
+        for l in list(links)[:25]: print("   link", l.decode(errors="replace")[:200])
+    except Exception as e:
+        print("ERR", u, repr(e)[:200])
