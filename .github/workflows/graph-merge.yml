@@ -4,7 +4,7 @@ permissions: { contents: read, id-token: write }
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/canon.py
