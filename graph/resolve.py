@@ -1,7 +1,7 @@
 """Cross-dataset entity resolution. Joins records with no official ID (foreign buyers in trade data, foreign owners named
 without a registry number) to registered companies when exactly one registered company in the same country has the same
 cleaned legal name. Output: probable same_as links (Buckingham inference, evidence attached), never silent merges."""
-import gzip, json, os, sys, collections
+import re, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "SAS", "SL", "GMBH", "BV", "CO", "CORP", "CORPORATION", "SRL", "SPA", "AG", "NV", "DE", "CV",
        "THE", "PLC", "LLP", "AB", "AS", "OY", "SARL", "LTDA", "PTY", "KG", "SE", "BVBA", "SPRL", "SOCIEDAD", "ANONIMA", "COMPANY", "INCORPORATED"}
@@ -79,18 +79,28 @@ P.close(dict(ps))
 
 # Pass 3: foreign owners named with a registration number (in the UK and Estonian ownership registers) joined to the
 # company's own record in its home register: Estonia, Norway, Finland, Latvia, UK, France.
-foreign = set()
+foreign = set(); lei_reg = {}
 for b in ("uk-v1", "ee-v1", "cz-v1"):
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
         except BaseException: continue
         for line in t.strip("\n").split("\n"):
+            if b == "uk-v1" and '"LEI:' in line and '"src":"gleif"' in line:
+                # Pass 4 input: LEI records outside the UK and France that carry a national registry number
+                try: e = json.loads(line)
+                except ValueError: continue
+                c = (e.get("country") or "").upper()[:2]; ids = e.get("ids") or []
+                if c in ("GB", "FR") or len(ids) < 2 or not e["bid"].startswith("co_"): continue
+                ra = (ids[1].partition(":")[2] if ":" in ids[1] else "")
+                n = re.sub(r"[^A-Z0-9]", "", ra.upper()).lstrip("0")
+                if n: lei_reg[(c, n)] = None if (c, n) in lei_reg else e["bid"]
+                continue
             if '"FOREIGN' not in line and "country+reg_no" not in line: continue
             try: e = json.loads(line)
             except ValueError: continue
             if e.get("identity") == "unresolved" and e.get("method") == "country+reg_no": foreign.add(e["bid"])
 print("foreign owners with registration numbers", len(foreign), flush=True)
-SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK"}
+SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU"}
 F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
 for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "se-v1", "ch-v1", "sk-v1"):
     for i in range(NS):
@@ -106,6 +116,12 @@ for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1"
             if c == "CH": vs |= {f"CHE-{v[3:6]}.{v[6:9]}.{v[9:]}", f"CHE{v[3:]}", f"CHE-{v[3:6]}.{v[6:9]}.{v[9:]}".replace("-", "")}
             if c == "SE": vs |= {f"{v[:6]}-{v[6:]}"}
             if c == "NO": vs |= {f"{v[:3]} {v[3:6]} {v[6:]}".replace(" ", "")}
+            n = re.sub(r"[^A-Z0-9]", "", v.upper()).lstrip("0"); lb = lei_reg.get((c, n))
+            if lb and lb != r["bid"]:
+                fs[f"lei_joined_{c}"] += 1
+                l = {"from": lb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97,
+                     "method": "lei_registry_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": r.get("id")}}
+                F.put("links", lb, l); F.put("links", r["bid"], l)
             for x in vs:
                 fb = company_bid("FOREIGN-REG", f"{c}|{x}")
                 if fb in foreign:

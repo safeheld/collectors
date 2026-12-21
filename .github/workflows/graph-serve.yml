@@ -10,3 +10,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/serve.py ${{ matrix.job }} 4
+  merge:
+    needs: serve
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/canon.py
