@@ -21,7 +21,7 @@ for f in files:
         except ValueError: pass
 need = {k for a in arts for o in a["orgs"] for k in [gkey(o)] if k}
 print("articles", len(arts), "organisation names", len(need), flush=True)
-names = {}
+names, lic = {}, {}
 for b in ("uk-v1", "licences-v1"):
     for i in range(NS):
         try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
@@ -32,8 +32,14 @@ for b in ("uk-v1", "licences-v1"):
             except ValueError: continue
             if e.get("kind") != "company": continue
             k = gkey(e.get("name"))
-            if k in need: names[k] = None if (k in names and names[k] != e["bid"]) else e["bid"]
+            if k not in need: continue
+            if b == "licences-v1":   # licensed-firm records only fill names the company registers do not already hold
+                if k in names: continue
+                lic[k] = None if (k in lic and lic[k] != e["bid"]) else e["bid"]; continue
+            names[k] = None if (k in names and names[k] != e["bid"]) else e["bid"]
     print("named companies", b, len(names), flush=True)
+for k, v in lic.items(): names.setdefault(k, v)
+print("names after licences", len(names), "ambiguous", sum(1 for v in names.values() if v is None), flush=True)
 W = Writer("news-v1", ["links"]); st = collections.Counter()
 for a in arts:
     for o in a["orgs"]:
