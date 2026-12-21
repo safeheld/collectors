@@ -3,8 +3,9 @@ A watchlist is src/watchlists/<client>.json: {"client": ..., "ids": ["GB-CH:0229
 Each day every signal written by the change engine (src/signals/<build>/<date>/) is matched against the watched companies
 and, with depth 1, every company or person directly linked to them (owners, subsidiaries, officers, buyers, suppliers).
 Alerts go to src/alerts/<client>/<date>.jl.gz with the reason: direct, or through which linked party."""
-import gzip, json, os, sys, time, datetime
+import gzip, json, os, sys, time, datetime, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from core import *
+import store
 day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d", time.gmtime())
 def bid_of(x):
     if x.startswith(("co_", "pe_")): return x
@@ -52,5 +53,18 @@ for src, wk in [("store", k) for k in lists] + local:
         if hit:
             root, rel = via[hit]
             alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
+    # risk movement: today's score for every watched company against the last one stored for this client
+    prev = json.loads(store.get(f"src/alerts/{client}/scores.json") or b"{}"); now = {}
+    for b, label in watched.items():
+        try:
+            r = urllib.request.Request(f"{store.STORE}/gh/risk?bid={b}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"})
+            rk = json.load(urllib.request.urlopen(r, timeout=120))
+        except Exception: continue
+        now[b] = {"score": rk["score"], "band": rk["band"], "factors": [f["factor"] for f in rk["factors"]]}
+        p = prev.get(b)
+        if p and (p["band"] != rk["band"] or abs(p["score"] - rk["score"]) >= 15):
+            alerts.append({"client": client, "date": day, "reason": "risk change", "watched": label, "signal": {"signal": "risk_changed", "bid": b,
+                           "before": p, "after": now[b], "new_factors": [f for f in now[b]["factors"] if f not in p.get("factors", [])]}})
+    store.put(f"src/alerts/{client}/scores.json", json.dumps({**prev, **now}).encode())
     store.put(f"src/alerts/{client}/{day}.jl.gz", gzip.compress(("\n".join(json.dumps(a, ensure_ascii=False, default=str) for a in alerts) + "\n").encode()))
     print("client", client, "watched", len(watched), "linked parties", len(via), "alerts", len(alerts), flush=True)
