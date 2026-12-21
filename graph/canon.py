@@ -50,8 +50,20 @@ def one(pre):
             except ValueError: continue
             if r.get("b") in canon: r["g"] = canon[r["b"]]
             out.append(json.dumps(r, ensure_ascii=False, separators=(",", ":")))
-    if out: store.put(f"src/serve/names/{pre}.m.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
+    # write in chunks that stay well under the storage upload limit: {pre}.m0.jl.gz, {pre}.m1.jl.gz, ...
+    chunks, cur, size = [], [], 0
+    for line in out:
+        cur.append(line); size += len(line) + 1
+        if size > 300_000_000: chunks.append(cur); cur, size = [], 0
+    if cur: chunks.append(cur)
+    for n, c in enumerate(chunks):
+        data = gzip.compress(("\n".join(c) + "\n").encode())
+        for t in range(6):
+            try: store.put(f"src/serve/names/{pre}.m{n}.jl.gz", data); break
+            except SystemExit:
+                if t == 5: raise
+                __import__("time").sleep(30)
     return len(out)
-with ThreadPoolExecutor(8) as ex: total = sum(ex.map(one, pres))
+with ThreadPoolExecutor(4) as ex: total = sum(ex.map(one, pres))
 store.put("src/serve/canon_meta.json", json.dumps({"groups": len(groups), "members": len(canon), "name_entries": total}).encode())
 print("names rewritten", len(pres), "entries", total, flush=True)
