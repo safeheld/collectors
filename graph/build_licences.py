@@ -6,8 +6,11 @@ import csv, gzip, io, json, os, re, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key
 rows = list(csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/snapshot.csv.gz")).decode())))
+REPLACES = {"ca_fintrac_msb": "FINTRAC MSB Registry"}   # a fuller copy of a register replaces the main register's rows for it
 for k, _ in store.ls("src/lic/extra/"):   # further registers collected by registers/regulatory.py
     if k.endswith(".csv.gz"):
+        rep = REPLACES.get(k.split("/")[-1][:-7])
+        if rep: rows = [r for r in rows if r.get("register") != rep]
         extra = list(csv.DictReader(io.StringIO(gzip.decompress(store.get(k)).decode()))); rows += extra; print("extra", k.split("/")[-1], len(extra), flush=True)
 print("licences", len(rows), flush=True)
 need = {x for x in (key((r.get("country") or "")[:2].upper(), r.get("name")) for r in rows) if x}
