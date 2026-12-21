@@ -1,16 +1,11 @@
-"""Canada FINTRAC MSB registry (open.canada.ca): list resources and print the XML structure of the first records."""
-import json, urllib.request, io, zipfile, collections
-import xml.etree.ElementTree as ET
-UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
-def get(u, t=600): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t).read()
-d = json.loads(get("https://open.canada.ca/data/api/3/action/package_show?id=8beacccf-3b54-4d12-9cf7-24e2ada90a83"))["result"]
-for r in d["resources"]: print("ca res", r.get("format"), r.get("name", "")[:60], r.get("url"))
-u = next(r["url"] for r in d["resources"] if (r.get("format") or "").upper() in ("XML", "ZIP") and "en" in (r.get("language") or ["en"]))
-b = get(u); print("ca bytes", len(b))
-if b[:2] == b"PK": z = zipfile.ZipFile(io.BytesIO(b)); b = z.open(z.namelist()[0]).read()
-root = ET.fromstring(b); paths = collections.Counter()
-def walk(e, p, d=0):
-    if d > 4: return
-    for c in e: paths[p + "/" + c.tag] += 1; walk(c, p + "/" + c.tag, d + 1)
-walk(root, root.tag)
-for k, v in paths.most_common(60): print("ca", v, k)
+"""FINTRAC MSB registry XLSX: print sheet names, header rows and value counts of status/services columns (structure only)."""
+import io, urllib.request, collections, openpyxl
+b = urllib.request.urlopen(urllib.request.Request("https://fintrac-canafe.canada.ca/msb-esm/reg-eng.xlsx", headers={"User-Agent": "Mozilla/5.0"}), timeout=600).read()
+wb = openpyxl.load_workbook(io.BytesIO(b), read_only=True)
+for ws in wb.worksheets:
+    rows = ws.iter_rows(values_only=True)
+    head = [next(rows, None) for _ in range(4)]
+    print("ca sheet", ws.title, [h for h in head if h])
+    n = 0
+    for r in rows: n += 1
+    print("ca rows", n)
