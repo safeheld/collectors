@@ -6,7 +6,7 @@ import gzip, json, os, sys, collections
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref"}
-par, score = {}, collections.Counter()
+par, score, seen = {}, collections.Counter(), set()
 def find(x):
     while par.get(x, x) != x: par[x] = par.get(par[x], par[x]); x = par[x]
     return x
@@ -24,12 +24,12 @@ for b in builds:
             try: l = json.loads(line)
             except ValueError: continue
             if l.get("method") not in STRONG or not l.get("from") or not l.get("to"): continue
-            union(l["from"], l["to"]); st["links"] += 1
+            union(l["from"], l["to"]); seen.update((l["from"], l["to"])); st["links"] += 1
             # the national register record (the "to" end of a registration-number join) leads the group
             score[l["to"]] += 2 if l["method"] in ("lei_registry_number", "country+registration_number") else 1
     print("same_as read", b, dict(st), flush=True)
 groups = collections.defaultdict(list)
-for x in list(par): groups[find(x)].append(x)
+for x in seen: groups[find(x)].append(x)   # every member, roots included
 canon = {}
 for root, members in groups.items():
     lead = max(members, key=lambda m: (score[m], m))
