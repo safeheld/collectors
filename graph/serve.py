@@ -11,6 +11,8 @@ JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1
 n = 0
 NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nfh = {}
 def name_out(e):
+    if e.get("name_en") and e.get("name_en") != e.get("name"):   # also index the English name (e.g. Japanese companies)
+        name_out({**e, "name": e["name_en"], "name_en": None})
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
     k = "".join(ch for ch in " ".join(w) if ch.isalnum())[:2]
