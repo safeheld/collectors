@@ -4,8 +4,10 @@ import os, sys, time, gzip, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
 day = time.strftime("%Y-%m-%d")
 SETS = {"co": [("data.colorado.gov", "4ykn-tg5h")], "ny": [("data.ny.gov", "63wc-4exh"), ("data.ny.gov", "2tms-hftb"), ("data.ny.gov", "3gg2-jgnp")],
-        "ct": [("data.ct.gov", "n7gp-d28j")], "pa": [("data.pa.gov", "xvd7-5r2c")]}
+        "ct": [("data.ct.gov", "n7gp-d28j")], "pa": [("data.pa.gov", "xvd7-5r2c")],
+        "ctp": [("data.ct.gov", "ka36-64k6")], "or": [("data.oregon.gov", "tckn-sxa6")]}
 which = sys.argv[1]
+fam = {"ctp": "ct"}.get(which, which)
 for dom, ds in SETS[which]:
     f = f"/tmp/{which}-{ds}.csv"; off, page, first = 0, 500000, True
     with open(f, "wb") as out:
@@ -24,5 +26,5 @@ for dom, ds in SETS[which]:
     print("us", which, ds, "header:", open(f, encoding="utf-8", errors="ignore").readline().strip()[:600], flush=True)
     data = gzip.compress(open(f, "rb").read(), 5); os.remove(f)
     parts = [data[i:i + 90_000_000] for i in range(0, len(data), 90_000_000)] or [b""]
-    for i, p in enumerate(parts): store.put(f"src/reg/{day}/us/{which}-{ds}.csv.gz.part{i:02d}", p)
+    for i, p in enumerate(parts): store.put(f"src/reg/{day}/us/{fam}-{ds}.csv.gz.part{i:02d}", p)
     print("us", which, ds, "gz bytes", len(data), "parts", len(parts), flush=True)

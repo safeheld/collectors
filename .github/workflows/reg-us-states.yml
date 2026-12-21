@@ -1,11 +1,13 @@
 name: Registers US states
-on: { workflow_dispatch: {}, schedule: [{ cron: "47 4 * * 6" }] }
+on:
+  workflow_dispatch: { inputs: { which: { default: '["co","ny","ct","ctp","pa","or"]' } } }
+  schedule: [{ cron: "47 4 * * 6" }]
 permissions: { contents: read, id-token: write }
 jobs:
   fetch:
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy: { fail-fast: false, matrix: { which: [co, ny, ct, pa] } }
+    strategy: { fail-fast: false, matrix: { which: "${{ fromJSON(inputs.which || '[\"co\",\"ny\",\"ct\",\"ctp\",\"pa\",\"or\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 registers/us_states.py ${{ matrix.which }}
