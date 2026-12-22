@@ -7,6 +7,8 @@ sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import pycountry
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
 def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=600).read()
+from functools import lru_cache
+@lru_cache(maxsize=None)
 def iso(c):
     c = (c or "").strip()
     if not c: return None
