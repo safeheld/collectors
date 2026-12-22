@@ -63,11 +63,13 @@ for f in files("Socios"):
         root, kind, nm, doc, qcode, since, pais = r[0], r[1], r[2].strip(), r[3].strip(), r[4], r[5], r[6]
         if not nm: continue
         cb = company_bid("BR-CNPJ", root); q = QUAL.get(qcode, qcode)
-        if kind == "1" and len(doc) == 14: pb = company_bid("BR-CNPJ", doc[:8]); meth = "official_id"
+        if kind == "1" and len(doc) in (8, 14):   # corporate partner: published with its 8-character CNPJ root (older files carry all 14)
+            pb = company_bid("BR-CNPJ", doc[:8]); meth = "official_id"; st["corporate_partners"] += 1
         elif kind == "3":
             c = PAIS.get(pais, "")
             pb = company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(nm))}"); meth = "name_only"
             W.put("entities", pb, {"bid": pb, "kind": "company", "name": nm, "country_name": c or None, "method": "name_only", "identity": "unresolved"})
+        elif kind == "1": st["corporate_partner_without_number"] += 1; continue
         else:
             pb = person_bid(f"BR-PERSON:{' '.join(norm(nm))}|{doc}"); meth = "name+masked_id"
             W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": "BR", "method": meth}); st["people"] += 1
