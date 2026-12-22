@@ -47,7 +47,11 @@ class Writer:
 
 # Change engine: compare a shard with the previous build and record what changed as dated signals.
 LINK_KEEP = ("from", "to", "type", "share_band", "role", "status", "control", "to_date", "class", "list")
-def _lkey(l): return json.dumps([l.get(k) for k in LINK_KEEP], separators=(",", ":"), default=str)
+def _lkey(l):
+    x = [l.get(k) for k in LINK_KEEP]
+    if l.get("type") == "event": x += [l.get("event"), l.get("from_date"), (l.get("ev") or {}).get("url")]        # each event is its own fact
+    elif l.get("type") == "holds_licence": x += [l.get("licence_type"), l.get("reference")]                        # so is each licence
+    return json.dumps(x, separators=(",", ":"), default=str)
 def diff_shard(kind, i, old_t, new_t, day, sig):
     out = []
     if kind == "links":

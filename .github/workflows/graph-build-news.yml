@@ -1,10 +1,9 @@
 name: Graph build news
-on: { workflow_dispatch: { inputs: { last: { default: "" } } }, workflow_run: { workflows: ["News GDELT"], types: [completed], branches: [main] } }
+on: { workflow_dispatch: { inputs: { last: { default: "" } } } }
 permissions: { contents: read, id-token: write }
-concurrency: { group: graph-build-news, cancel-in-progress: false }
+concurrency: { group: news, cancel-in-progress: false }
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
