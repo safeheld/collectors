@@ -17,6 +17,10 @@ B = "https://www.data.gov.cy"; p = subprocess.run(["curl", "-sSL", "--max-time",
 R = {k: next(x for x in re.findall(r'"([^"]+\.csv)"', p) if k in x) for k in ("organisations_", "organisation_officials", "registered_office")}; R = {k: v if v.startswith("http") else B + v for k, v in R.items()}
 def rows(k): f = fetch(R[k], f"/tmp/{k}.csv", length(R[k])); r = csv.DictReader(open(f, encoding="utf-8-sig", errors="replace", newline="")); print("fields", r.fieldnames, flush=True); return r
 dmy = lambda x: "-".join(reversed(x[:10].split("/"))) if re.match(r"\d\d/\d\d/\d{4}", x or "") else (x or "")[:10] if re.match(r"\d{4}-\d\d-\d\d", x or "") else None
+FORM = {("C", "Ιδιωτική"): "Private company", ("C", "Δημόσια"): "Public company", ("C", "Δι΄ Εγγυήσεως Χωρίς Κεφάλαιο"): "Company limited by guarantee", ("C", "Δι΄ Εγγυήσεως"): "Company limited by guarantee", ("O", ""): "Overseas company", ("P", "Ομόρρυθμος"): "General partnership", ("P", "Ετερόρρυθμος"): "Limited partnership"}
+STAT = {"Διαγραμμένη": "Struck off", "Εγγεγραμμένη": "Active", "Στάληκε επιστολή Υπενθύμισης": "Active, reminder letter sent by the registrar", "Διάλυση λόγω Ολοκλήρωσης Εκούσιας Εκκαθάρισης": "Dissolved after voluntary liquidation", "Δημοσιεύτηκε η Τρίμηνη": "Three-month strike-off notice published",
+        "Εκούσια Εκκαθάριση από Μετόχους": "In voluntary liquidation by its members", "Διαλύθηκε λόγω συγχώνευσης": "Dissolved on merger", "Εκκαθάριση με Διάταγμα Δικαστηρίου": "In liquidation by court order", "Διάλυση λόγω Ολοκλήρωσης Εκκαθάρισης": "Dissolved after liquidation"}
+POS = {"Διευθυντής": "Director", "Γραμματέας": "Secretary", "Ομόρρυθμος Συνέταιρος": "General partner", "Αντικαταστάτης Διευθυντής": "Alternate director", "Εξουσιοδοτημένο Πρόσωπο": "Authorised person", "Βοηθός Γραμματέας": "Assistant secretary", "Ετερόρρυθμος Συνέταιρος": "Limited partner", "Αναπληρωτής Γραμματέας": "Deputy secretary"}
 OFF = {r["ADDRESS_SEQ_NO"]: r for r in rows("registered_office")}; keep = {}; TY = {}
 for r in rows("organisations_"):
     n, tc, nm = (r["REGISTRATION_NO"] or "").strip(), (r["ORGANISATION_TYPE_CODE"] or "").strip().upper(), " ".join((r["ORGANISATION_NAME"] or "").split()); TY[tc] = r["ORGANISATION_TYPE"]; st["cy_type_" + tc] += 1
@@ -24,7 +28,7 @@ for r in rows("organisations_"):
     i = f"CY-HE:{n}" if tc in ("C", "HE") else f"CY-{tc}:{n}"; b = company_bid(*i.split(":")); cur = "old" not in (r["NAME_STATUS"] or "").lower() and "previous" not in (r["NAME_STATUS"] or "").lower()
     if i in keep and not cur: continue
     o = OFF.get(r["ADDRESS_SEQ_NO"]) or {}; keep[i] = (b, r["ORGANISATION_STATUS"])
-    company(b, i, name=nm, country="CY", legal_form=" ".join(x for x in (r["ORGANISATION_TYPE"], r["ORGANISATION_SUB_TYPE"]) if x and x.strip()) or None, status=(r["ORGANISATION_STATUS"] or "").strip() or None, founded=dmy(r["REGISTRATION_DATE"]), address=" ".join(x.strip() for x in (o.get("STREET"), o.get("BUILDING")) if x and x.strip()) or None, city=(o.get("TERRITORY") or "").strip()[:80] or None, ev={"src": "cy-registrar", "seen": DAY}); st["cy_companies"] += 1
+    company(b, i, name=nm, country="CY", legal_form=FORM.get((tc, (r["ORGANISATION_SUB_TYPE"] or "").strip())) or {"O": "Overseas company", "P": "Partnership", "C": "Company"}.get(tc), status=STAT.get((r["ORGANISATION_STATUS"] or "").strip(), (r["ORGANISATION_STATUS"] or "").strip()) or None, founded=dmy(r["REGISTRATION_DATE"]), address=" ".join(x.strip() for x in (o.get("STREET"), o.get("BUILDING")) if x and x.strip()) or None, city=(o.get("TERRITORY") or "").strip()[:80] or None, ev={"src": "cy-registrar", "seen": DAY}); st["cy_companies"] += 1
 print("types", TY, flush=True)
 ORG = re.compile(r"\b(LTD|LIMITED|LLC|PLC|INC|CORP|SA|GMBH|BV|LLP|SERVICES|SECRETARIAL|NOMINEES?|DIRECTORS|MANAGEMENT|CONSULTANTS|TRUST(EES)?|HOLDINGS?|SECRETARIES|CORPORATE|COMPANY)\b"); byname = {}
 for r in rows("organisation_officials"):
@@ -32,8 +36,8 @@ for r in rows("organisation_officials"):
     if not k or len(nm) < 5: st["cy_official_unkept"] += 1; continue
     if ORG.search(" ".join(norm(nm))): x = company_bid("FOREIGN-NAME", f"CY|{' '.join(norm(nm)) or nm}"); m, c = "name", 0.6; e = {"bid": x, "kind": "company", "name": nm, "country": "CY", "identity": "unresolved", "ev": {"src": "cy-registrar", "seen": DAY}}
     else: x = person_bid(f"CY-PERSON-LOCAL:{n}|{' '.join(norm(nm)) or nm}"); m, c = "unresolved_local", 0.5; e = {"bid": x, "kind": "person", "name": nm.title(), "method": m}
-    W.put("entities", x, e); live = "dissol" not in (k[1] or "").lower() and "struck" not in (k[1] or "").lower()
-    l = {"from": x, "to": k[0], "type": "officer_of", "role": pos.capitalize() or "Official", "status": "active" if live else "ended", "basis": "source_states", "conf": c, "method": m, "ev": {"src": "cy-registrar", "seen": DAY}}; W.put("links", k[0], l); st["cy_officials"] += 1
+    W.put("entities", x, e); live = not re.match("Struck|Dissolved", STAT.get((k[1] or "").strip(), ""))
+    l = {"from": x, "to": k[0], "type": "officer_of", "role": POS.get(pos, pos) or "Official", "status": "active" if live else "ended", "basis": "source_states", "conf": c, "method": m, "ev": {"src": "cy-registrar", "seen": DAY}}; W.put("links", k[0], l); st["cy_officials"] += 1
     if shard(x) != shard(k[0]): W.put("links", x, l)
 # --- Slovenia
 j = json.loads(subprocess.run(["curl", "-sSL", "--max-time", "120", "-A", UA, "https://podatki.gov.si/api/3/action/package_show?id=poslovni-register-slovenije"], capture_output=True).stdout)["result"]; r = next(r for r in j["resources"] if str(r.get("url")).endswith(".zip"))
