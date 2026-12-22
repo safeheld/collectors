@@ -1,0 +1,24 @@
+name: Ethereum payments
+on:
+  workflow_dispatch: { inputs: { months: { default: '["2026-12"]', description: "list of months" }, name: { default: "yes" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q duckdb && df -h / | tail -1 && python3 chain/eth_month.py ${{ matrix.m }} /tmp/eth-${{ matrix.m }}.parquet
+      - uses: actions/upload-artifact@v4
+        with: { name: "eth-${{ matrix.m }}", path: "/tmp/eth-${{ matrix.m }}.parquet", retention-days: 2, compression-level: 0 }
+  name:
+    needs: month
+    if: ${{ !cancelled() && inputs.name == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "eth-*" }
+      - run: pip install -q duckdb && du -sh /tmp/in && df -h / | tail -1 && python3 chain/eth_name.py /tmp/in
