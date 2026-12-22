@@ -11,11 +11,13 @@ def bid_of(x):
     if x.startswith(("co_", "pe_")): return x
     sch, _, v = x.partition(":")
     return (person_bid(x) if "PERSON" in sch else company_bid(sch, v))
+n_all = [0]; COVER = False   # set when any watchlist also wants newly covered companies
 def lines(path):
     try: t = gzip.decompress(store.get(path)).decode()
     except BaseException: return []
-    out = []
+    out = []; skip = ('{"signal": "restated_',) + (() if COVER else ('{"signal": "coverage_added', '{"signal": "entity_new'))
     for l in t.strip("\n").split("\n"):
+        if l.startswith(skip): n_all[0] += 1; continue   # our own re-modelling or new coverage: counted, never an alert
         try: out.append(json.loads(l))
         except ValueError: pass
     return out
@@ -40,7 +42,7 @@ for src, wk in [("store", k) for k in lists] + local:
                 if o not in watched: via.setdefault(o, (b, t))
     W.append((client, w, watched, via, []))
 anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
-n = 0
+COVER = any(x[1].get("include_coverage") for x in W); n = 0
 recent = (datetime.date.fromisoformat(day) - datetime.timedelta(days=5)).isoformat()
 for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of millions of signals
     build = k.split("/")[2]
@@ -60,7 +62,7 @@ for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of m
             if hit:
                 root, rel = via[hit]
                 alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
-print("signals today", n, flush=True)
+print("signals today", n + n_all[0], "real changes", n, flush=True)
 for client, w, watched, via, alerts in W:
     # risk movement: today's score for every watched company against the last one stored for this client
     prev = json.loads(store.get(f"src/alerts/{client}/scores.json") or b"{}"); now = {}
