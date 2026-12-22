@@ -27,7 +27,7 @@ def lines(path):
         try: out.append(json.loads(l))
         except ValueError: pass
     return out
-SKIP = {"holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership", "political_exposure", "intermediary_of", "connected_to", "listed_on", "emissions", "shares_people_with_failed"}
+SKIP = {"goods_trade", "holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership", "political_exposure", "intermediary_of", "connected_to", "listed_on", "emissions", "shares_people_with_failed"}
 def neighbours(b):
     out = {}
     for l in lines(f"src/serve/links4/{b[3:7]}.jl.gz"):
@@ -89,7 +89,7 @@ def settle(alerts):   # one relationship removed and added again on one day is a
     pair = {}
     for a in alerts:
         s = a["signal"]; l = s.get("link") or {}
-        if s.get("signal") in ("link_added", "link_removed") and l.get("type") not in (None, "event", "accounts"): pair.setdefault((a["watched"], l.get("from"), l.get("to"), l["type"], l.get("licence_type")), {}).setdefault(s["signal"], []).append(a)
+        if s.get("signal") in ("link_added", "link_removed") and l.get("type") not in (None, "event", "accounts"): pair.setdefault((a["watched"], l.get("from"), l.get("to"), l["type"], l.get("licence_type"), l.get("flow")), {}).setdefault(s["signal"], []).append(a)
     drop = set()
     for g in pair.values():
         if len(g) < 2: continue

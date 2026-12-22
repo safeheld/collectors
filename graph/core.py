@@ -60,6 +60,7 @@ def _lkey(l):
     x = [l.get(k) for k in LINK_KEEP]
     if l.get("type") == "event": x += [l.get("event"), l.get("from_date"), (l.get("ev") or {}).get("url")]        # each event is its own fact
     elif l.get("type") == "holds_licence": x += [l.get("licence_type"), l.get("reference")]                        # so is each licence
+    elif l.get("type") == "goods_trade": x += [l.get("flow")]                                                      # imports and exports are two facts
     return json.dumps(x, separators=(",", ":"), default=str)
 def diff_shard(kind, i, old_t, new_t, day, sig):
     out = []

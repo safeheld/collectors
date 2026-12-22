@@ -36,7 +36,7 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
     kn = sorted({str(x) for x in kind.values()}); cn = sorted(set(ctry.values())); ki = {x: n for n, x in enumerate(kn)}; ci = {x: n + 1 for n, x in enumerate(cn)}
     return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad)
 DIM = {"controls": (1, "to"), "holds_shares": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
-       "buys_from": (8, "both"), "government_contract": (8, "from"), "shipped_to": (8, "both"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
+       "buys_from": (8, "both"), "government_contract": (8, "from"), "shipped_to": (8, "both"), "goods_trade": (8, "from"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
        "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from"), "political_exposure": (16, "from"), "emissions": (128, "from")}
 def pos(a):   # position in the entity table, or -1
     a = np.array(a, dtype=np.uint64); p = np.searchsorted(KEYS, a); p[p == len(KEYS)] = 0
