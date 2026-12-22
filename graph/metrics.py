@@ -1,7 +1,7 @@
 """Graph metrics for the CEO report: coverage (unique entities) and depth (how many companies carry ownership, officers,
 licences, trade, risk, accounts or group links). Compact sorted tables and 4 worker processes, so it fits one runner at 150m+ entities.
 Prints counts only. Writes src/graph/metrics.json."""
-import gzip, json, os, sys, collections, time
+import gzip, json, os, re, sys, collections, time
 from multiprocessing import get_context
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
@@ -108,9 +108,16 @@ store.put("src/graph/metrics.json", json.dumps(out).encode())
 from sources import SOURCES
 cf = CT[first]; NAMES = {"ownership": 1, "officers": 2, "licences": 4, "trade": 8, "events": 16, "group_structure": 32, "accounts": 64, "emissions": 128}; allc = np.bincount(cf, minlength=len(ctrys) + 1); per = {n: np.bincount(cf[(nz & k) > 0], minlength=len(ctrys) + 1) for n, k in NAMES.items()}
 rows = [{"country": c, "companies": int(allc[v]), **{n: int(a[v]) for n, a in per.items() if a[v]}} for c, v in ctrys.items() if allc[v]]
-def when(b):
-    try: return json.loads(store.get(f"src/graph/{b}/meta.json")).get("built", "")[:10] or None
-    except BaseException: return None
+def when(b):   # the latest date on which the source itself was read, as each record states it
+    d = ""
+    for kind in ("links", "entities"):
+        for i in (0, 1):
+            for line in read(b, kind, i):
+                if '"src":"buckingham' in line: continue
+                x = re.search(r'"(?:seen|as_of)":\s?"(20\d\d-\d\d(?:-\d\d)?)', line)
+                if x and x.group(1) > d: d = x.group(1)
+    if d or b not in ("news-v1", "uk-hmrc-v1"): return d or None
+    return json.loads(store.get(f"src/graph/{b}/meta.json")).get("built", "")[:10] or None   # rebuilt from the source itself each time
 src = {}
 for b in builds:
     if b not in SOURCES: continue
