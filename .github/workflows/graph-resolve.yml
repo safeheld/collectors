@@ -1,11 +1,11 @@
 name: Graph resolve
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { passes: { default: '["1","2","3"]' } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   resolve:
     runs-on: ubuntu-latest
     timeout-minutes: 240
-    strategy: { fail-fast: false, matrix: { pass: ["1", "2", "3"] } }
+    strategy: { fail-fast: false, matrix: { pass: "${{ fromJSON(inputs.passes || '[\"1\",\"2\",\"3\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/resolve.py ${{ matrix.pass }}
