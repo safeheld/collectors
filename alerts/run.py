@@ -105,3 +105,7 @@ for client, w, watched, via, alerts in W:
     store.put(f"src/alerts/{client}/scores.json", json.dumps({**prev, **now}).encode())
     store.put(f"src/alerts/{client}/{day}.jl.gz", gzip.compress(("\n".join(json.dumps(a, ensure_ascii=False, default=str) for a in alerts) + "\n").encode()))
     print("client", client, "watched", len(watched), "linked parties", len(via), "alerts", len(alerts), flush=True)
+if day >= (datetime.date.today() - datetime.timedelta(days=1)).isoformat():   # deliver to every customer that set an address; an old day run again is never sent
+    r = urllib.request.Request(f"{store.STORE}/gh/notify?day={day}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"})
+    try: print("delivery", urllib.request.urlopen(r, timeout=300).read().decode()[:300], flush=True)
+    except Exception as e: print("delivery not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
