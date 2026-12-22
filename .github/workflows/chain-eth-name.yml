@@ -1,0 +1,15 @@
+name: Ethereum accounts named
+on:
+  workflow_dispatch: { inputs: { runs: { description: "payment runs to read, separated by spaces", required: true } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  name:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}" }
+        run: |
+          pip install -q duckdb pyarrow
+          for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p 'eth-*' -D "/tmp/in/$r"; done
+          du -sh /tmp/in; python3 chain/eth_name.py /tmp/in
