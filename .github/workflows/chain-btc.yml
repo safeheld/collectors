@@ -1,0 +1,24 @@
+name: Bitcoin payments
+on:
+  workflow_dispatch: { inputs: { months: { default: '["2026-12"]' }, name: { default: "yes" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q duckdb pyarrow && python3 chain/btc_month.py ${{ matrix.m }} /tmp/btc-${{ matrix.m }}.parquet
+      - uses: actions/upload-artifact@v4
+        with: { name: "btc-${{ matrix.m }}", path: "/tmp/btc-${{ matrix.m }}.parquet", retention-days: 90, compression-level: 0 }
+  name:
+    needs: month
+    if: ${{ !cancelled() && inputs.name == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "btc-*" }
+      - run: pip install -q duckdb pyarrow && du -sh /tmp/in && python3 chain/btc_name.py /tmp/in
