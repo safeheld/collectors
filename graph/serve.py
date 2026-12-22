@@ -25,9 +25,25 @@ def flush_names():
     for k, v in nbuf.items():
         with open(f"{NAMEDIR}/{k}.jl", "a") as f: f.write("".join(v))
     nbuf.clear(); nsize = 0
+NATIVE = re.compile("株式会社|有限会社|合同会社|合資会社|合名会社|股份有限公司|有限責任公司|有限责任公司|有限公司|公司$|בעמ$|ΛΙΜΙΤΕΔ|ΛΤΔ")
+def native(s):   # a name in its own script (Japanese, Chinese, Hebrew, Greek), without its legal form, as one run of characters
+    s = unicodedata.normalize("NFKC", str(s or "")).upper(); s = "".join(ch for ch in s if ch.isalnum()); t = NATIVE.sub("", s); return t or s
+def other(s): return any(ch.isalpha() and ord(ch) > 0x24F and not 0x400 <= ord(ch) <= 0x52F and not 0x1E00 <= ord(ch) <= 0x1EFF for ch in unicodedata.normalize("NFKC", str(s or "")))
+def native_out(e, name):
+    global nsize
+    k = "u" + "".join(f"{ord(ch):04x}" for ch in native(name)[:6] if ord(ch) < 0x10000)
+    if len(k) < 9: return
+    en = e.get("name_en") or (e.get("name") if e.get("name") != name else None); r = {"b": e["bid"], "n": name, "c": (e.get("country") or "")[:2] or None, "k": "company", "a": "local", "l": en or name}
+    if e["bid"] in canon: r["g"] = canon[e["bid"]]
+    wt = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)
+    if wt: r["w"] = wt
+    line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; nbuf.setdefault(k[:5], []).append(k[:15] + "\t" + line); nsize += len(line)
 def name_out(e):
     global nsize
-    if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None})   # also the English name (e.g. Japanese companies)
+    if e.get("kind") == "company" and not e.get("alias") and not e.get("_en"):
+        for x in {e.get("name"), e.get("name_local")} - {None, ""}:
+            if other(x): native_out(e, x)
+    if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None, "_en": 1})   # also the English name (e.g. Japanese companies)
     if e.get("former_names") and e.get("kind") == "company" and not e.get("alias"):   # "Facebook Inc" finds Meta Platforms
         for f in e["former_names"][:3]:
             f = f.get("name") if isinstance(f, dict) else f
@@ -46,6 +62,10 @@ def name_out(e):
     k = 0
     while k < len(w) - 1 and w[k] in LEAD: k += 1
     if k and len("".join(w[k:])) >= 3: keys.add("".join(w[k:]))   # "Volvo" finds Aktiebolaget Volvo, "Boeing" finds The Boeing Company
+    if e.get("kind") == "company" and re.search('["«„“”]', e.get("name") or ""):   # the brand in quotation marks: "Kyivstar" finds Private Joint-Stock Company "Kyivstar"
+        for q in re.findall('["«„“]([^"»“”«„]{3,80})["»“”]', e["name"])[:2]:
+            q = "".join(x for x in norm(q))
+            if len(q) >= 3: keys.add(q)
     if not keys: return
     r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
