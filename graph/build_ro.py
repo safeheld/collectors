@@ -24,6 +24,13 @@ def rows(f):
     r = csv.reader(open(f, encoding="utf-8-sig", errors="ignore", newline=""), delimiter="^", quoting=csv.QUOTE_NONE); h = [x.strip().upper() for x in next(r)]; print("fields", h, flush=True)
     for x in r:
         if len(x) >= len(h) - 2: yield dict(zip(h, x))
+# the site answers only some of GitHub's machines: several start together, the first that gets an answer does the work
+import random
+time.sleep(random.random() * 40); claim = f"src/claims/ro-{os.environ.get('GITHUB_RUN_ID', 'x')}.json"
+try: urllib.request.urlopen(urllib.request.Request("https://data.gov.ro/api/3/action/site_read", headers=UA), timeout=45).read()
+except Exception as e: print("no route from this machine", type(e).__name__, flush=True); sys.exit(0)
+if store.get(claim): print("another machine has it", flush=True); sys.exit(0)
+store.put(claim, b"{}")
 ds = json.loads(fetch("https://data.gov.ro/api/3/action/package_search?rows=20&sort=metadata_modified%20desc&q=firme"))["result"]["results"]
 ds = next(p for p in ds if any((r.get("name") or "").upper().startswith("OD_FIRME") for r in p["resources"])); R = {(r.get("name") or "").upper().split(".")[0]: r["url"] for r in ds["resources"]}; print("dataset", ds["name"], sorted(R), flush=True)
 STAT = {"1048": "Active", "1084": "Struck off", "1070": "In dissolution", "1072": "In liquidation", "1075": "In insolvency", "1096": "Suspended", "1050": "Dissolved"}
