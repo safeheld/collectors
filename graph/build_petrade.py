@@ -1,7 +1,8 @@
-"""Peruvian trade into the graph, from the customs authority's weekly declaration files (see trade/peru.py): foreign supplier to
-Peruvian importer and Peruvian exporter to foreign buyer, each with the number of declarations, the declared value, the products and the
-first and last week. The Peruvian side carries its tax number; the foreign side is filed under its country and name, on the same key as
-the other customs builds, so a firm that trades with several countries is one record. Prints counts only."""
+"""Peruvian trade into the graph, from the customs authority's weekly declaration files (see trade/peru.py).
+Exports: each exporter and the foreign buyer named in the declaration, with the number of declarations, declared value, products and first
+and last week. Imports: what each importer brings in, from which countries and at what value; the authority withholds the supplier's name.
+The Peruvian side carries its tax number; the foreign side is filed under its country and name, on the same key as the other customs
+builds, so a firm that trades with several countries is one record. Prints counts only."""
 import collections, gzip, json, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
@@ -12,13 +13,16 @@ bkey = lambda n: " ".join(w for w in norm(n) if w not in SUF)
 iso = lambda c: c if len(c) == 2 and c.isalpha() else ""
 keys = sorted(k for k, _ in store.ls("src/trade/pe/")); print("weeks", len(keys), keys[0] if keys else None, keys[-1] if keys else None, flush=True)
 def read(k): return k, gzip.decompress(store.get(k)).decode()
-pe, votes, shown, pairs, st = {}, collections.defaultdict(collections.Counter), {}, {}, collections.Counter()
+pe, votes, shown, pairs, st = {}, collections.defaultdict(collections.Counter), {}, {}, collections.Counter(); IM = {}
 with ThreadPoolExecutor(6) as ex:
     for a in range(0, len(keys), 12):
         for k, t in ex.map(read, keys[a:a + 12]):
             for line in t.split("\n"):
                 if not line: continue
                 kind, ruc, partner, c, h, nm, n, docs, v, o, day = json.loads(line); j = " ".join(norm(partner)); b = bkey(partner); st["rows"] += 1
+                if kind == "I":
+                    pe[ruc] = nm or pe.get(ruc); g = IM.get(ruc) or IM.setdefault(ruc, {"n": 0, "v": 0, "a": day, "z": day, "p": {}, "o": {}}); g["n"] += docs; g["v"] += v; g["a"] = min(g["a"], day); g["z"] = max(g["z"], day)
+                    q = g["p"].setdefault(h[:4], [0, 0, day]); q[0] += docs; q[1] += v; q[2] = max(q[2], day); w = g["o"].setdefault(iso(o) or iso(c) or "", [0, 0]); w[0] += docs; w[1] += v
                 if not b or len(b) < 3 or NOBODY.search(j): st["partner_not_named"] += 1; continue
                 pe[ruc] = nm or pe.get(ruc); c = iso(c)
                 if c: votes[b][c] += docs
@@ -51,4 +55,11 @@ for (kind, ruc, b, c), p in M.items():
     W.put("links", f, l)
     if shard(f) != shard(t): W.put("links", t, l)
     st["import_links" if kind == "I" else "export_links"] += 1; st["import_musd" if kind == "I" else "export_musd"] += p[1] / 1e6
+HS = json.loads(store.get("src/ref/hs4.json") or b"{}"); recent = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 366 * 86400))
+for ruc, g in IM.items():
+    a = company_bid("PE-RUC", ruc); g["o"].pop("", None); top = sorted(g["p"].items(), key=lambda q: -q[1][1])[:15]
+    if a not in done: done.add(a); W.put("entities", a, {"bid": a, "kind": "company", "name": pe[ruc], "ids": [f"PE-RUC:{ruc}"], "country": "PE", "ev": {"src": SRC}}); W.put("ids", a, {"id": f"PE-RUC:{ruc}", "bid": a, "method": "official_id"})
+    W.put("links", a, {"from": a, "to": a, "type": "goods_trade", "flow": "import", "from_date": g["a"], "to_date": g["z"], "declarations": g["n"], "fob_usd": g["v"], "status": "active" if g["z"] >= recent else "ended", "product_lines": len(g["p"]),
+                       "products": [{"hs4": h, "name": (HS.get(h) or "")[:110], "declarations": q[0], "fob_usd": q[1], "last": q[2]} for h, q in top], "origins": [{"country": c, "declarations": q[0], "fob_usd": q[1]} for c, q in sorted(g["o"].items(), key=lambda q: -q[1][1])[:8]],
+                       "basis": "source_states", "conf": 1.0, "method": "own_record", "ev": {"src": SRC, "seen": g["z"]}}); st["importers"] += 1; st["imports_musd"] += g["v"] / 1e6
 st = {k: round(v) for k, v in st.items()}; print("peru trade", st, "companies", len(pe), flush=True); W.close(st)
