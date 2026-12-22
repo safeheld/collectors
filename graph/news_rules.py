@@ -1,9 +1,11 @@
 """Which headlines are adverse, and of what kind. Input is an upper-case, accent-free headline (core.norm words joined by spaces).
 Only a company named in the headline itself can carry a risk event; the matched words are kept as the evidence."""
 import re
-NOISE = re.compile(r"\b(SHAREHOLDER ALERT|INVESTOR ALERT|INVESTOR NOTICE|LAW FIRM|LAW OFFICES|REMINDS (INVESTORS|SHAREHOLDERS)|ENCOURAGES \w+( \w+){0,4} INVESTORS|CLASS ACTION (DEADLINE|REMINDER)|DEADLINE (ALERT|REMINDER)|LEAD PLAINTIFF|ROSEN|POMERANTZ|HAGENS BERMAN|BRONSTEIN|LEVI KORSINSKY|FARUQI|GLANCY|KESSLER TOPAZ)\b")
+NOISE = re.compile(r"\b(SHAREHOLDER ALERT|INVESTOR ALERT|INVESTOR NOTICE|LAW FIRM|LAW OFFICES|REMINDS (INVESTORS|SHAREHOLDERS)|ENCOURAGES \w+( \w+){0,4} INVESTORS|CLASS ACTION (DEADLINE|REMINDER)|DEADLINE (ALERT|REMINDER)|LEAD PLAINTIFF|LLP (URGES|REMINDS|ANNOUNCES|INVESTIGATES)|(SHAREHOLDERS|INVESTORS|STOCKHOLDERS) WHO (LOST|SUFFERED)|CONTACT THE FIRM|SUBSTANTIAL LOSSES|ROBBINS|ROSEN|POMERANTZ|HAGENS BERMAN|BRONSTEIN|LEVI KORSINSKY|FARUQI|GLANCY|KESSLER TOPAZ)\b")
 # the company is warning about, fighting or helping victims of fraud, not accused of it
 HELPER = re.compile(r"\b(WARN(S|ED|ING|INGS)?|ALERTS?|BEWARE|PREVENT\w*|PROTECT\w*|TACKL\w*|COMBAT\w*|FIGHT\w*|CRACK(S|ING)? DOWN|DETECT\w*|STOPS?|STOPPED|AVOID|HELPS?|TIPS|HOW TO|AWARENESS|IMPERSONAT\w*|POSING AS|ANTI (FRAUD|SCAM|MONEY|CORRUPTION|BRIBERY)|NAO CAIA|EVITE|CUIDADO)\b")
+# an ordinary crime that happened at a shop, branch or car park of the company
+PLACE = re.compile(r"\b(MAN|WOMAN|TEEN|TEENS|SUSPECTS?|PAIR|DUO|SHOOTING|SHOT|ROBBERY|ROBBED|STABB\w*|SHOPLIFT\w*|POLICE SAY|PARKING LOT|CAR PARK|MURDER|THEFT)\b")
 ACCUSED = re.compile(r"\b(WARNED BY|FAIL\w*|FINED|ACCUSED|CHARGED|LAPSES|BREACH(ES|ED)?|GUILTY|SETTLE\w*|PROBED?|INVESTIGAT\w*|PENALT(Y|IES)|ALLEG\w*|SUED|LAWSUIT)\b")
 RULES = {
   "financial_crime": r"FRAUD\w*|DEFRAUD\w*|LAUNDER\w*|BRIB\w*|CORRUPT\w*|EMBEZZL\w*|PONZI|SANCTIONS|TAX EVASION|TAX DODG\w*|INSIDER (TRADING|DEALING)|MARKET (ABUSE|MANIPULATION)|RATE RIGGING|SCAMS?|TERROR\w* FINANC\w*|CARTEL|FRAUDE\w*|BLANQUEO|LAVADO DE|LAVAGEM DE|BLANCHIMENT|CORRUPCAO|CORRUZIONE|RICICLAGGIO|GELDWASCHE|BETRUG\w*|KORRUPTION|BESTECHUNG\w*|SOBORNOS?|SUBORNO|PROPINA",
@@ -16,6 +18,8 @@ RX = {c: re.compile(r"\b(" + p + r")\b") for c, p in RULES.items()}
 def judge(t, name):
     """t: normalised headline; name: the company's words in it. Returns (categories, matched words); empty when not adverse to it."""
     if NOISE.search(t): return [], []
+    if PLACE.search(t) and not re.search(r"\b(LAWSUIT|SUED|FINED|SETTLE\w*|PENALT\w*)\b", t) \
+            and not re.search(re.escape(name) + r"( \w+){0,2} (PLEADS? GUILTY|CHARGED|CONVICTED|FACES|ADMITS)\b", t): return [], []
     cats, words = [], []
     for c, rx in RX.items():
         m = [x.group(0) for x in rx.finditer(t)]

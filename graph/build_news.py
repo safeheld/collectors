@@ -16,12 +16,14 @@ GENERIC = {"BANK", "GROUP", "GOVERNMENT", "POLICE", "COURT", "MINISTRY", "UNIVER
 def words(n): return [x for x in norm(n) if x not in SUF]
 def gkey(n):
     w = words(n); j = " ".join(w)
-    return None if len(j) < 5 or set(w) <= GENERIC else j
+    return None if len(j) < 5 or set(w) <= GENERIC or norm(n)[0] == "A" and len(norm(n)) <= 3 else j
 last = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "99999999"
 cut = (datetime.date.today() - datetime.timedelta(days=90)).strftime("%Y%m%d")
 files = sorted(k for k, _ in store.ls("src/news/") if k.endswith(".jl.gz") and cut <= k.split("/")[-1][:8] <= last)
 def headline(a):
-    if a.get("title"): return a["title"]
+    if a.get("title"):   # drop the paper's own name at the end: "... | The Straits Times"
+        h = re.split(r"\s[|\u2013\u2014-]\s", a["title"]); keep = " - ".join(h[:-1]) if len(h) > 1 and len(h[-1].split()) <= 6 else a["title"]
+        return keep if len(keep.split()) >= 4 else a["title"]
     parts = [x for x in urllib.parse.unquote(urllib.parse.urlparse(a["url"]).path).split("/") if x]
     s = max(parts, key=len) if parts else ""
     return re.sub(r"[-_.+]+", " ", re.sub(r"\.\w{2,5}$|\b[0-9a-f]{8,}\b|\d{4,}", " ", s)).strip()
@@ -81,11 +83,12 @@ for k, c in cand.items():
     else: st["names_ambiguous"] += 1
 for k, v in lic.items():
     if v and k not in cand: names[k] = (v, "unique_licence_holder", 0.65); st["names_licence"] += 1
-best = {}
-for (w, p), n in fam.items():
-    if n > best.get(w, (0,))[0]: best[w] = (n, p)
-for w, (n, p) in best.items():   # one-word brands: at least 8 group companies start with it, and they are half of all that do
-    if n >= 8 and n >= 0.5 * first[w] and w not in GENERIC and w not in FORM: names[w] = (p, "brand_of_group", 0.65); st["names_brand"] += 1
+best, second = {}, collections.Counter()
+for (w, p), n in sorted(fam.items(), key=lambda x: -x[1]):
+    if w not in best: best[w] = (n, p)
+    elif not second[w]: second[w] = n
+for w, (n, p) in best.items():   # one-word brands: mostly one group's companies carry the word, or that group dwarfs the next one using it
+    if (n >= 8 and n >= 0.5 * first[w] or n >= 20 and n >= 4 * second[w] and n >= 0.15 * first[w]) and w not in GENERIC and w not in FORM: names[w] = (p, "brand_of_group", 0.65); st["names_brand"] += 1
 print("names", dict(st), flush=True)
 def hit(k, hw, t):   # the company's own words, in order, in the headline
     core = [x for x in k.split() if x not in FORM] or k.split()
@@ -108,7 +111,7 @@ for f in files:
                 if a["url"] not in s["urls"]: s["n"] += 1; s["urls"] = (s["urls"] + [a["url"]])[:3]
                 continue
             c, wd = judge(t, j)
-            stories[sk] = {"n": 1, "urls": [a["url"]], "date": a["date"], "tone": a["tone"], "src": a["source"], "title": (a.get("title") or headline(a))[:240], "c": c, "w": wd, "m": m, "o": o}
+            stories[sk] = {"n": 1, "urls": [a["url"]], "date": a["date"], "tone": a["tone"], "src": a["source"], "title": headline(a)[:240], "c": c, "w": wd, "m": m, "o": o}
 W = Writer("news-v1", ["links"])
 for (b, _), s in stories.items():
     adverse = bool(s["c"])
