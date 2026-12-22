@@ -2,9 +2,9 @@
 legal name belongs to exactly one registered company in that country. Returns {record id: leading record id}."""
 import gzip, json, collections
 from core import store, NS
-STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref", "us_legal_name+formation_state", "us_legal_name+zip"}
+STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref", "us_legal_name+formation_state", "us_legal_name+zip", "country+legal_name+postcode"}
 STUB = {"country+exact_legal_name_unique"}
-BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1")   # the only builds that write same_as
+BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1")   # the only builds that write same_as
 def load():
     par, score, seen, n = {}, collections.Counter(), set(), 0
     def find(x):
