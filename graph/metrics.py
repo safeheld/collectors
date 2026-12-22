@@ -88,7 +88,10 @@ with ctx.Pool(W, maxtasksperchild=32) as pool:
 co = KD == kinds.get("company", 255); nz = depth[co]; total = int(co.sum()); has = lambda k: int(((nz & k) > 0).sum())
 cnt = np.zeros(len(nz), dtype=np.uint8)
 for k in range(8): cnt += (nz >> k) & 1
-D = {"companies": total, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
+import groups
+canon = groups.load(); extra = [x for x, l in canon.items() if x != l and x.startswith("co_")]   # further records of a company already counted once
+dup = pos([key(x) for x in extra]); dup = np.unique(dup[dup >= 0]); dup = dup[KD[dup] == kinds.get("company", 255)]; unique = total - len(dup)
+D = {"companies": total, "unique_companies": unique, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
      "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_accounts": has(64), "with_emissions": has(128), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
 print("depth", D, flush=True)
 kc = np.bincount(KD, minlength=len(kinds)); cc_n = np.bincount(CT[co], minlength=len(ctrys) + 1)
