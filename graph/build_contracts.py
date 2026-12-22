@@ -6,6 +6,7 @@ import collections, csv, gzip, io, os, re, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key
+from foreign import national
 from resolve_us import name as usname
 import groups
 DAY = time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 24)
@@ -23,23 +24,6 @@ def add(d, k, v, n, a, b):   # total, awards, first date, last date
     else: o[0] += v; o[1] += n; o[2] = min(o[2] or a, a or o[2]); o[3] = max(o[3] or b, b or o[3])
 def dmy(x):
     m = re.match(r"(\d\d)/(\d\d)/(\d\d)$", x or ""); return f"20{m.group(3)}-{m.group(2)}-{m.group(1)}" if m and m.group(2) <= "12" else None
-def national(c, n):   # the register's own identifier, written the way the register writes it
-    n = re.sub(r"[^A-Z0-9]", "", (n or "").upper()); n = n[2:] if n[:2] == c and len(n) > 6 else n
-    if not n: return None
-    if c == "FR" and re.match(r"\d{14}$", n): return "FR-SIREN:" + n[:9]
-    if c == "FR" and re.match(r"\d{11}$", n): return "FR-SIREN:" + n[2:]
-    if c == "FR" and re.match(r"\d{9}$", n): return "FR-SIREN:" + n
-    if c in ("GB", "UK") and re.match(r"(\d{6,8}|(SC|NI|OC)\d{6})$", n): return "GB-CH:" + n.zfill(8)
-    if c in ("SK", "CZ") and re.match(r"\d{6,8}$", n): return f"{c}-ICO:" + n.zfill(8)
-    if c == "NO" and re.match(r"\d{9}", n): return "NO-ORG:" + n[:9]
-    if c == "FI" and re.match(r"\d{7,8}$", n): n = n.zfill(8); return f"FI-YTUNNUS:{n[:7]}-{n[7]}"
-    if c == "SE" and re.match(r"(16)?\d{10}$", n): return "SE-ORGNR:" + n[-10:]
-    if c == "EE" and re.match(r"\d{8}$", n): return "EE-REG:" + n
-    if c == "LV" and re.match(r"\d{11}$", n): return "LV-REG:" + n
-    if c == "CH" and re.match(r"(CHE)?\d{9}$", n): return "CH-UID:CHE" + n[-9:]
-    if c == "IE" and re.match(r"\d{5,6}$", n): return "IE-CRO:" + n
-    if c == "AU" and re.match(r"\d{11}$", n): return "AU-ABN:" + n
-    return None
 WI, WN, WU = set(), set(), set()
 BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "sec-v1")
 def scan(t):

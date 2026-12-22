@@ -2,7 +2,7 @@
 Each listing becomes a node with its own permanent ID. Where a list states a registration number for a country we hold
 (UK company number, French SIREN, Colombian NIT), the listing is linked to that company's permanent ID (official_id).
 Everything else stays as the listing itself until a later match. Prints counts only."""
-import csv, gzip, io, re, sys, os, json, urllib.request, xml.etree.ElementTree as ET
+import collections, csv, gzip, io, re, sys, os, json, urllib.request, xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import pycountry
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
@@ -118,7 +118,65 @@ try:
         if num and ctry and "regist" in (r.get("Identification_TypeDescription") or "").lower(): rec["regs"].append((ctry, re.sub(r"[^A-Za-z0-9]", "", num)))
     rows += list(seen.values()); print("EU", len(seen), flush=True)
 except Exception as e: print("EU error", type(e).__name__, flush=True)
-SCHEME = {"GB": "GB-CH", "FR": "FR-SIREN", "CO": "CO-NIT"}
+# France's national register of asset freezes: every UN and EU freeze plus France's own, published by the Treasury in one file
+try:
+    j = json.loads(get("https://gels-avoirs.dgtresor.gouv.fr/ApiPublic/api/v1/publication/derniere-publication-fichier-json"))["Publications"]; n = 0
+    for r in j["PublicationDetail"]:
+        d = collections.defaultdict(list)
+        for x in r.get("RegistreDetail") or []: d[x.get("TypeChamp")] += x.get("Valeur") or []
+        person = "physique" in (r.get("Nature") or "").lower(); first = next((v.get("Prenom") for v in d["PRENOM"] if v.get("Prenom")), "") if person else ""
+        base = " ".join(str(v.get("FondementJuridiqueLabel") or v.get("FondementJuridique") or "") for v in d["FONDEMENT_JURIDIQUE"])
+        ids = [(iso(v.get("Pays")) , re.sub(r"[^A-Za-z0-9]", "", str(v.get("Identification") or ""))) for v in d["IDENTIFICATION"] if re.search(r"enregistrement|registration|company|INN|OGRN|registre|fiscal", str(v), re.I)]
+        rows.append({"list": "EU-FR", "uid": str(r.get("IdRegistre")), "name": " ".join(x for x in (first, r.get("Nom")) if x), "type": "individual" if person else "vessel" if "navire" in (r.get("Nature") or "").lower() else "entity", "programs": base[:160] or "EU, UN and French asset freezes",
+                     "regs": [x for x in ids if x[0] and x[1]], "aliases": [v.get("Alias") for v in d["ALIAS"] if v.get("Alias")][:30], "dob": [int(v["Annee"]) for v in d["DATE_DE_NAISSANCE"] if str(v.get("Annee") or "").isdigit()],
+                     "countries": [c for c in (iso(v.get("Pays")) for k in ("NATIONALITE", "ADRESSE_PP", "ADRESSE_PM", "LIEU_DE_NAISSANCE") for v in d[k]) if c]}); n += 1
+    print("EU-FR", n, j.get("DatePublication"), flush=True)
+except Exception as e: print("EU-FR error", type(e).__name__, str(e)[:120], flush=True)
+# Switzerland (SECO)
+try:
+    x = ET.fromstring(get("https://www.sesam.search.admin.ch/sesam-search-web/pages/downloadXmlGesamtliste.xhtml?lang=en&action=downloadXmlGesamtlisteAction")); n = 0
+    place = {p.get("ssid"): p.findtext("country") for p in x.iter("place")}; prog = {}
+    for p in x.iter("sanctions-program"):
+        nm = next((k.text for k in p.findall("program-name") if k.get("lang") == "eng"), None) or p.findtext("program-name")
+        for q in p.findall("sanctions-set"): prog[q.get("ssid")] = nm
+    for t in x.iter("target"):
+        if any(m.get("modification-type") == "de-listed" for m in t.findall("modification")[:1]): continue
+        for kind, typ in (("individual", "individual"), ("entity", "entity"), ("object", "vessel")):
+            for e in t.findall(kind):
+                nm = []
+                for w in e.iter("name"):
+                    ps = sorted(w.findall("name-part"), key=lambda q: int(q.get("order") or 0)); nm.append(((w.get("name-type") != "primary-name"), " ".join((q.findtext("value") or "").strip() for q in ps).strip()))
+                nm = [v for _, v in sorted(nm, key=lambda q: q[0]) if v]
+                if not nm: continue
+                rows.append({"list": "CH-SECO", "uid": t.get("ssid"), "name": nm[0], "type": typ, "programs": prog.get(t.findtext("sanctions-set-id")) or "Swiss sanctions", "regs": [], "aliases": nm[1:31],
+                             "dob": [int(q.get("year")) for q in e.iter("day-month-year") if (q.get("year") or "").isdigit()], "countries": [c for c in [iso(place.get(q.get("place-id"))) for q in e.iter("address")] + [iso(q.findtext("country")) for q in e.iter("nationality")] if c]}); n += 1
+    print("CH-SECO", n, flush=True)
+except Exception as e: print("CH-SECO error", type(e).__name__, str(e)[:120], flush=True)
+# Canada (Special Economic Measures Act and Magnitsky list)
+try:
+    x = ET.fromstring(get("https://www.international.gc.ca/world-monde/assets/office_docs/international_relations-relations_internationales/sanctions/sema-lmes.xml")); n = 0
+    for r in x.iter("record"):
+        f = {k.tag: (k.text or "").strip() for k in r}; ent = f.get("EntityOrShip") or f.get("Entity") or ""; nm = ent or " ".join(v for v in (f.get("GivenName"), f.get("LastName")) if v)
+        if not nm: continue
+        rows.append({"list": "CA-SEMA", "uid": f"{f.get('Country', '')[:40]}|{f.get('Schedule', '')}|{f.get('Item', '')}|{nm[:60]}", "name": nm, "type": "entity" if ent else "individual", "programs": f.get("Country") or "Canadian sanctions", "regs": [],
+                     "aliases": [a.strip() for a in re.split(r"[;,]", f.get("Aliases") or "") if len(a.strip()) > 3][:20], "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", f.get("DateOfBirthOrShipBuildDate") or f.get("DateOfBirth") or "")], "countries": [c for c in [iso((f.get("Country") or "").split("/")[0].strip())] if c]}); n += 1
+    print("CA-SEMA", n, flush=True)
+except Exception as e: print("CA-SEMA error", type(e).__name__, str(e)[:120], flush=True)
+# Australia (DFAT consolidated list)
+try:
+    import openpyxl
+    for u in ("https://www.dfat.gov.au/sites/default/files/Australian_Sanctions_Consolidated_List.xlsx", "https://www.dfat.gov.au/sites/default/files/regulation8_consolidated.xlsx"):
+        try: b = get(u); break
+        except Exception as e: b = None; print("AU try", type(e).__name__, flush=True)
+    t = openpyxl.load_workbook(io.BytesIO(b), read_only=True).active.iter_rows(values_only=True); h = [str(v or "").strip().lower() for v in next(t)]; g = lambda r, *w: next((str(r[i]).strip() for i, k in enumerate(h) if any(k.startswith(x) for x in w) and i < len(r) and r[i]), ""); S = {}
+    for r in t:
+        ref = re.sub(r"[a-z]+$", "", g(r, "reference")); nm = g(r, "name of")
+        if not ref or not nm: continue
+        if ref in S: S[ref]["aliases"].append(nm); continue
+        S[ref] = {"list": "AU-DFAT", "uid": ref, "name": nm, "type": "individual" if "individual" in g(r, "type").lower() else "vessel" if "vessel" in g(r, "type").lower() else "entity", "programs": g(r, "committees", "instrument")[:120] or "Australian sanctions", "regs": [], "aliases": [],
+                  "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", g(r, "date of birth"))], "countries": [c for c in (iso(v) for v in re.split(r"[;,/]", g(r, "citizenship"))) if c]}
+    rows += list(S.values()); print("AU-DFAT", len(S), flush=True)
+except Exception as e: print("AU-DFAT error", type(e).__name__, str(e)[:120], flush=True)
 import foreign as foreign_ids
 FOREIGN = foreign_ids.index()
 W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
@@ -133,9 +191,8 @@ for r in rows:
                            "r": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n})}, ensure_ascii=False))
     for c, num in set(r["regs"]):
         if c and num:
-            if c in SCHEME:
-                v = num.zfill(8) if c == "GB" and num.isdigit() else (num[:9] if c == "FR" else num.split("-")[0])
-                cb = company_bid(SCHEME[c], v)
+            own = foreign_ids.national(c, num)   # the company's own record in its home register, where we hold that register
+            if own: cb = company_bid(*own.split(":", 1))
             else:
                 # any other country: the same ID the UK ownership register uses for a foreign owner (country + registration number),
                 # so a sanctioned Russian or other foreign company that owns a UK company is joined directly

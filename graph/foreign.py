@@ -27,3 +27,30 @@ def index(builds=("uk-v1", "ee-v1", "cz-v1")):
                 for k in keys(e.get("country"), num(e["reg_no"])): ix[(e.get("country"), k)][e["bid"]] = word(e.get("name"))
     print("foreign owners with usable numbers", len(ix), flush=True)
     return ix
+def national(c, n):   # the register's own identifier, written the way the register writes it
+    n = re.sub(r"[^A-Z0-9]", "", (n or "").upper()); n = n[2:] if n[:2] == c and len(n) > 6 else n
+    if not n: return None
+    if c == "FR" and re.match(r"\d{14}$", n): return "FR-SIREN:" + n[:9]
+    if c == "FR" and re.match(r"\d{11}$", n): return "FR-SIREN:" + n[2:]
+    if c == "FR" and re.match(r"\d{9}$", n): return "FR-SIREN:" + n
+    if c in ("GB", "UK") and re.match(r"(\d{6,8}|(SC|NI|OC)\d{6})$", n): return "GB-CH:" + n.zfill(8)
+    if c in ("SK", "CZ") and re.match(r"\d{6,8}$", n): return f"{c}-ICO:" + n.zfill(8)
+    if c == "NO" and re.match(r"\d{9}", n): return "NO-ORG:" + n[:9]
+    if c == "FI" and re.match(r"\d{7,8}$", n): n = n.zfill(8); return f"FI-YTUNNUS:{n[:7]}-{n[7]}"
+    if c == "SE" and re.match(r"(16)?\d{10}$", n): return "SE-ORGNR:" + n[-10:]
+    if c == "EE" and re.match(r"\d{8}$", n): return "EE-REG:" + n
+    if c == "LV" and re.match(r"\d{11}$", n): return "LV-REG:" + n
+    if c == "CH" and re.match(r"(CHE)?\d{9}$", n): return "CH-UID:CHE" + n[-9:]
+    if c == "IE" and re.match(r"\d{5,6}$", n): return "IE-CRO:" + n
+    if c == "AU" and re.match(r"\d{11}$", n): return "AU-ABN:" + n
+    if c == "RO" and re.match(r"\d{4,10}$", n): return "RO-CUI:" + n.lstrip("0")
+    if c == "SG" and re.match(r"(\d{8,9}[A-Z]|[TSR]\d{2}[A-Z]{2}\d{4}[A-Z])$", n): return "SG-UEN:" + n
+    if c == "IL" and re.match(r"5\d{8}$", n): return "IL-RC:" + n
+    if c == "TW" and re.match(r"\d{8}$", n): return "TW-BAN:" + n
+    if c == "PE" and re.match(r"20\d{9}$", n): return "PE-RUC:" + n
+    if c == "CL" and re.match(r"[5-9]\d{7}[0-9K]$", n): return f"CL-RUT:{n[:-1]}-{n[-1]}"
+    if c == "AR" and re.match(r"3\d{10}$", n): return "AR-CUIT:" + n
+    if c == "CO" and re.match(r"[89]\d{8,9}$", n): return "CO-NIT:" + n[:9]
+    if c == "BR" and re.match(r"\d{14}$", n): return "BR-CNPJ:" + n[:8]
+    if c == "JP" and re.match(r"\d{13}$", n): return "JP-CN:" + n
+    return None

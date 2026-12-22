@@ -10,4 +10,4 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: pip install pycountry -q && python3 graph/build_sanctions.py
+      - run: pip install pycountry openpyxl -q && python3 graph/build_sanctions.py
