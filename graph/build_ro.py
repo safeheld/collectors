@@ -4,6 +4,7 @@ only the birth month is kept). Registered individuals and family businesses are 
 import collections, csv, io, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 csv.field_size_limit(10**8); DAY = time.strftime("%Y-%m-%d"); UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
+SIZE = {}
 def fetch(u, f=None, tries=10):
     for t in range(tries):
         try:
@@ -15,7 +16,7 @@ def fetch(u, f=None, tries=10):
                         b = r.read(1 << 22)
                         if not b: break
                         w.write(b); n += len(b)
-                want = int(r.headers.get("Content-Length") or 0)
+                want = max(int(r.headers.get("Content-Length") or 0), int(0.98 * SIZE.get(u, 0)))
                 if want and n < want: raise IOError(f"short read {n} of {want}")
                 print("read", u.rsplit("/", 1)[-1], n, flush=True); return f
         except Exception as e: print("retry", u.rsplit("/", 1)[-1][:60], type(e).__name__, str(e)[:80], flush=True); time.sleep(20 * (t + 1))
@@ -32,7 +33,7 @@ except Exception as e: print("no route from this machine", type(e).__name__, flu
 if store.get(claim): print("another machine has it", flush=True); sys.exit(0)
 store.put(claim, b"{}")
 ds = json.loads(fetch("https://data.gov.ro/api/3/action/package_search?rows=20&sort=metadata_modified%20desc&q=firme"))["result"]["results"]
-ds = next(p for p in ds if any((r.get("name") or "").upper().startswith("OD_FIRME") for r in p["resources"])); R = {(r.get("name") or "").upper().split(".")[0]: r["url"] for r in ds["resources"]}; print("dataset", ds["name"], sorted(R), flush=True)
+ds = next(p for p in ds if any((r.get("name") or "").upper().startswith("OD_FIRME") for r in p["resources"])); R = {(r.get("name") or "").upper().split(".")[0]: r["url"] for r in ds["resources"]}; SIZE.update({r["url"]: int(r.get("size") or 0) for r in ds["resources"]}); print("dataset", ds["name"], sorted(R), flush=True)
 STAT = {"1048": "Active", "1084": "Struck off"}   # the two codes whose meaning is certain; other codes are left without a status until the register publishes its list
 try:   # the register's own list of status codes, when published alongside
     for p in json.loads(fetch("https://data.gov.ro/api/3/action/package_search?rows=10&q=nomenclator%20stare%20firma", tries=2))["result"]["results"]:

@@ -1,0 +1,89 @@
+"""Buckingham graph core (see GRAPH-SCHEMA.md). Permanent IDs, links with provenance, sharded output."""
+import hashlib, json, gzip, os, re, unicodedata, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
+NS = 256
+def h16(s): return hashlib.sha1(s.encode()).hexdigest()[:16]
+def company_bid(scheme, value): return "co_" + h16(f"{scheme}:{value.strip().upper()}")
+def person_bid(key): return "pe_" + h16(key)
+def shard(bid): return int(bid[3:5], 16)
+def norm(s):
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().upper()
+    return re.sub(r"[^A-Z0-9 ]+", " ", s).split()
+class Writer:
+    """Appends records to per-shard temp files, then gzips and uploads them."""
+    def __init__(self, root, kinds):
+        self.root, self.tmp = root, f"/tmp/graph/{root.replace('/', '_')}"
+        os.makedirs(self.tmp, exist_ok=True)
+        self.f = {(k, i): open(f"{self.tmp}/{k}-{i:03d}.jl", "a") for k in kinds for i in range(NS)}
+        self.counts = {k: 0 for k in kinds}
+    def put(self, kind, bid, rec):
+        self.f[(kind, shard(bid))].write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"); self.counts[kind] += 1
+    def close(self, meta):
+        for fh in self.f.values(): fh.close()
+        day = time.strftime("%Y-%m-%d", time.gmtime()); run = time.strftime("%H%M%S", time.gmtime()); sig = {"added": 0, "removed": 0, "changed_entities": 0, "first_build_shards": 0}
+        # if the loader code changed since the last build, differences are our own restatement, not changes in the world
+        code = hashlib.sha1(b"".join(open(f, "rb").read() for f in sorted({os.path.abspath(sys.argv[0]), os.path.abspath(__file__)}))).hexdigest()[:12]
+        try: prev = json.loads(store.get(f"src/graph/{self.root}/meta.json")).get("code")
+        except BaseException: prev = None
+        sig["restatement"] = bool(prev and prev != code) or prev is None
+        meta["code"] = code
+        for (k, i) in self.f:
+            p = f"{self.tmp}/{k}-{i:03d}.jl"
+            new = open(p, "rb").read()
+            if k in ("links", "entities"):
+                try: old = gzip.decompress(store.get(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz")).decode()
+                except BaseException: old = None
+                if old is None: sig["first_build_shards"] += 1
+                else:
+                    out = diff_shard(k, i, old, new.decode(), day, sig)
+                    if out and sig["restatement"]:
+                        out = [x.replace('"signal": "', '"signal": "restated_', 1) for x in out]
+                    if out: store.put(f"src/signals/{self.root}/{day}/{k}-{i:03d}-{run}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
+            if len(new): store.put(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", gzip.compress(new))
+        sig.pop("_new_entities", None); meta["signals"] = sig
+        store.put(f"src/signals/{self.root}/{day}/meta.json", json.dumps(sig).encode())
+        meta.update({"counts": self.counts, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        store.put(f"src/graph/{self.root}/meta.json", json.dumps(meta).encode()); print("graph", self.root, self.counts, flush=True)
+
+# Change engine: compare a shard with the previous build and record what changed as dated signals.
+LINK_KEEP = ("from", "to", "type", "share_band", "role", "status", "control", "to_date", "class", "list")
+def _lkey(l):
+    x = [l.get(k) for k in LINK_KEEP]
+    if l.get("type") == "event": x += [l.get("event"), l.get("from_date"), (l.get("ev") or {}).get("url")]        # each event is its own fact
+    elif l.get("type") == "holds_licence": x += [l.get("licence_type"), l.get("reference")]                        # so is each licence
+    return json.dumps(x, separators=(",", ":"), default=str)
+def diff_shard(kind, i, old_t, new_t, day, sig):
+    out = []
+    if kind == "links":
+        def load(t):
+            m = {}
+            for line in t.strip("\n").split("\n"):
+                if not line: continue
+                l = json.loads(line); a = l.get("from") or l.get("to")
+                if a and shard(a) == i: m[_lkey(l)] = l      # each link counted once, in its first end's shard
+            return m
+        o, n = load(old_t), load(new_t)
+        newe = sig.setdefault("_new_entities", set())
+        for key in n.keys() - o.keys():
+            l = n[key]; sig["added"] += 1
+            cov = l.get("from") in newe or l.get("to") in newe   # an end first seen in this build: new coverage, not a change in the world
+            sig["added_coverage" if cov else "added_change"] = sig.get("added_coverage" if cov else "added_change", 0) + 1
+            out.append(json.dumps({"signal": "coverage_added" if cov else "link_added", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
+        for key in o.keys() - n.keys():
+            l = o[key]; sig["removed"] += 1
+            out.append(json.dumps({"signal": "link_removed", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
+    else:
+        def load(t):
+            m = {}
+            for line in t.strip("\n").split("\n"):
+                if line: e = json.loads(line); m[e["bid"]] = (e.get("name"), e.get("status"))
+            return m
+        o, n = load(old_t), load(new_t)
+        for b in n.keys() & o.keys():
+            if n[b] != o[b]:
+                sig["changed_entities"] += 1
+                out.append(json.dumps({"signal": "entity_changed", "date": day, "bid": b, "before": {"name": o[b][0], "status": o[b][1]}, "after": {"name": n[b][0], "status": n[b][1]}}, ensure_ascii=False))
+        for b in n.keys() - o.keys():
+            sig.setdefault("_new_entities", set()).add(b); sig["new_entities"] = sig.get("new_entities", 0) + 1
+            out.append(json.dumps({"signal": "entity_new", "date": day, "bid": b, "name": n[b][0]}, ensure_ascii=False))
+    return out

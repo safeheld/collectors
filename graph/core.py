@@ -22,9 +22,16 @@ class Writer:
         for fh in self.f.values(): fh.close()
         day = time.strftime("%Y-%m-%d", time.gmtime()); run = time.strftime("%H%M%S", time.gmtime()); sig = {"added": 0, "removed": 0, "changed_entities": 0, "first_build_shards": 0}
         # if the loader code changed since the last build, differences are our own restatement, not changes in the world
-        code = hashlib.sha1(b"".join(open(f, "rb").read() for f in sorted({os.path.abspath(sys.argv[0]), os.path.abspath(__file__)}))).hexdigest()[:12]
-        try: prev = json.loads(store.get(f"src/graph/{self.root}/meta.json")).get("code")
-        except BaseException: prev = None
+        # (core_base.txt stands for this file in the fingerprint: it is refreshed only when a change here alters what the builds write)
+        me = os.path.abspath(__file__); base = os.path.join(os.path.dirname(me), "core_base.txt")
+        code = hashlib.sha1(b"".join(open(base if f == me else f, "rb").read() for f in sorted({os.path.abspath(sys.argv[0]), me}))).hexdigest()[:12]
+        try: pm = json.loads(store.get(f"src/graph/{self.root}/meta.json"))
+        except BaseException: pm = {}
+        prev = pm.get("code")
+        # a source that broke off half way must never replace a good build
+        for k, n in self.counts.items():
+            was = (pm.get("counts") or {}).get(k) or 0
+            if was > 1000 and n < 0.7 * was and not (os.environ.get("ALLOW_SHRINK") or getattr(self, "allow_shrink", False)): raise SystemExit(f"REFUSED {self.root}: {k} fell from {was} to {n}; the last good build stays in place")
         sig["restatement"] = bool(prev and prev != code) or prev is None
         meta["code"] = code
         for (k, i) in self.f:
