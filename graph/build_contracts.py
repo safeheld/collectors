@@ -41,7 +41,7 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "AU" and re.match(r"\d{11}$", n): return "AU-ABN:" + n
     return None
 WI, WN, WU = set(), set(), set()
-BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "es-v1", "ww-v1", "sec-v1")
+BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "sec-v1")
 def scan(t):
     b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
     for line in gzip.decompress(d).decode().split("\n") if d else []:
