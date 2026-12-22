@@ -1,9 +1,12 @@
-import subprocess, functools, re
+import subprocess, functools, csv, collections
 print = functools.partial(print, flush=True)
-UA = "Mozilla/5.0 Buckingham-Intelligence/1.0"; B = "https://www.data.gov.cy"
-def g(u, n=900000, r=None):
-    x = subprocess.run(["curl", "-sSL", "--connect-timeout", "20", "--max-time", "60", "-A", UA] + (["-r", r] if r else []) + [u], capture_output=True).stdout; return x[:n].decode("utf-8", "replace").replace("\0", "")
-for h in ("/en/dataset/1026", "/en/dataset/832", "/en/dataset/753"):
-    b = g(B + h); t = re.search(r"<title>(.*?)</title>", b, re.S); R = list(dict.fromkeys(re.findall(r'(?:href|data-[a-z-]+|value)="([^"]+)"', b))); print("CY", h, t and " ".join(t.group(1).split()), [x for x in R if re.search(r"\.(csv|zip|xlsx?|json|xml|txt)|/files/|download|drcor|resource", x, re.I)][:20])
-    for r in [x for x in R if re.search(r"\.(csv|txt)", x, re.I)][:6]:
-        u = (r if r.startswith("http") else B + r).replace(" ", "%20"); print("CY csv", u[-90:], g(u, 900, "0-900").split("\n")[0][:600])
+UA = "Mozilla/5.0 Buckingham-Intelligence/1.0"; B = "https://www.data.gov.cy/sites/default/files/"
+for f in ("organisations_104.csv", "organisation_officials_90.csv"): subprocess.run(["curl", "-sSL", "--retry", "5", "-A", UA, "-o", "/tmp/" + f, B + f])
+C = collections.defaultdict(collections.Counter); ids = collections.Counter(); st = collections.defaultdict(set)
+for r in csv.DictReader(open("/tmp/organisations_104.csv", encoding="utf-8-sig", errors="replace", newline="")):
+    for k in ("ORGANISATION_TYPE_CODE", "ORGANISATION_TYPE", "ORGANISATION_SUB_TYPE", "NAME_STATUS_CODE", "NAME_STATUS", "ORGANISATION_STATUS"): C[k][r[k]] += 1
+    k = (r["ORGANISATION_TYPE_CODE"], r["REGISTRATION_NO"]); ids[k] += 1; st[k].add(r["NAME_STATUS"])
+    C["date"][(r["REGISTRATION_DATE"] or "")[:3]] += 1
+for k, v in C.items(): print("CY", k, v.most_common(40))
+print("CY several names", sum(1 for v in ids.values() if v > 1), len(ids), collections.Counter(tuple(sorted(st[k])) for k, v in ids.items() if v > 1).most_common(8), "one name", collections.Counter(tuple(sorted(st[k])) for k, v in ids.items() if v == 1).most_common(6))
+print("CY pos", collections.Counter(r["OFFICIAL_POSITION"] for r in csv.DictReader(open("/tmp/organisation_officials_90.csv", encoding="utf-8-sig", errors="replace", newline=""))).most_common(30))
