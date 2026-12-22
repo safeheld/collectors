@@ -16,12 +16,12 @@ def rd(o, head=None):
     d = store.get(o)
     return csv.reader(io.StringIO(gzip.decompress(d).decode("utf-8", "ignore")), delimiter="\t", quoting=csv.QUOTE_NONE) if d else iter(())
 def f(x):
-    try: return float(x)
+    try: v = float(x); return v if abs(v) < 1e13 else 0.0
     except (TypeError, ValueError): return 0.0
 def add(d, k, v, n, a, b):   # total, awards, first date, last date
     o = d.get(k)
     if o is None: d[k] = [v, n, a, b]
-    else: o[0] += v; o[1] += n; o[2] = min(o[2] or a, a or o[2]); o[3] = max(o[3] or b, b or o[3])
+    else: o[0] += v; o[1] += n; o[2] = min(x for x in (o[2], a) if x) if o[2] or a else None; o[3] = max(x for x in (o[3], b) if x) if o[3] or b else None
 def dmy(x):
     m = re.match(r"(\d\d)/(\d\d)/(\d\d)$", x or ""); return f"20{m.group(3)}-{m.group(2)}-{m.group(1)}" if m and m.group(2) <= "12" else None
 WI, WN, WU = set(), set(), set()
