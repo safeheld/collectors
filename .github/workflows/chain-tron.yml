@@ -1,0 +1,15 @@
+name: Tron payments
+on:
+  workflow_dispatch: { inputs: { starts: { default: '["2026-12-19"]', description: "list of first days" }, days: { default: "2" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  days:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { d: "${{ fromJSON(inputs.starts) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q duckdb pyarrow && python3 chain/tron_days.py ${{ matrix.d }} ${{ inputs.days }} /tmp/tron
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "tron-${{ matrix.d }}", path: /tmp/tron, retention-days: 90, compression-level: 0 }
