@@ -25,7 +25,7 @@ def dday(x):   # the day a party was listed, however the publisher writes it
     if m: return m.group(0)
     m = re.match(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", x)
     return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else None
-rows = []
+rows = []; WALLETS, RELATED = {}, []
 # OFAC SDN (CSV with remarks carrying identifiers)
 try:
     sdn = get("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV").decode("latin-1")
@@ -38,7 +38,7 @@ try:
          regs = [(iso(c), re.sub(r"[^A-Za-z0-9]", "", n)) for _, n, c in REG.findall(remarks or "")]
          dob = [int(y) for y in re.findall(r"DOB[^;]*?(\d{4})", remarks or "")]
          ctry = [iso(c) for c in re.findall(r"(?:nationality|citizen|Nationality of Registration)\s+([A-Za-z ,.'-]+?)(?:;|\.|$)", remarks or "")]
-         rows.append({"list": lst, "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": prog, "regs": regs,
+         rows.append({"list": lst, "uid": uid, "name": name, "type": "individual" if typ.lower() == "individual" else "entity", "programs": ", ".join(re.split(r"\]\s*\[", (prog or "").strip("[] "))), "regs": regs,
                       "dob": dob, "countries": [c for c in ctry if c], "aliases": []})
     ofac = {x["uid"]: x for x in rows if x["list"] in ("OFAC-SDN", "OFAC-CONS")}
     for fn, kind in (("ALT.CSV", "alt"), ("ADD.CSV", "add")):
@@ -52,7 +52,19 @@ try:
         import subprocess
         for lst, fn in (("OFAC-SDN", "SDN_ADVANCED.XML"), ("OFAC-CONS", "CONS_ADVANCED.XML")):
             subprocess.run(["curl", "-sSLf", "--retry", "4", "--max-time", "900", "-A", UA["User-Agent"], "-o", "/tmp/adv.xml", "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/" + fn], check=True); nd = 0
+            ftype, rtype = {}, {}
             for _, e in ET.iterparse("/tmp/adv.xml"):
+                tg = e.tag.split("}")[-1]
+                if tg == "FeatureType" and (e.text or "").startswith("Digital Currency Address"): ftype[e.get("ID")] = e.text.split(" - ")[-1].strip()
+                elif tg == "RelationType": rtype[e.get("ID")] = (e.text or "").strip()
+                elif tg == "DistinctParty":   # wallet addresses the Treasury publishes for the party
+                    u = e.get("FixedRef")
+                    for f in e.iter():
+                        if f.tag.split("}")[-1] == "Feature" and f.get("FeatureTypeID") in ftype:
+                            for v in f.iter():
+                                a = (v.text or "").strip()
+                                if v.tag.split("}")[-1] == "VersionDetail" and re.fullmatch(r"[A-Za-z0-9:]{20,120}", a) and u in ofac: WALLETS.setdefault((lst, u), set()).add((ftype[f.get("FeatureTypeID")], a))
+                elif tg == "ProfileRelationship" and e.get("Former") != "true": RELATED.append((lst, e.get("From-ProfileID"), e.get("To-ProfileID"), rtype.get(e.get("RelationTypeID")) or "Linked to"))
                 if e.tag.endswith("}SanctionsEntry") or e.tag == "SanctionsEntry":
                     u = e.get("ProfileID"); ds = []
                     for v in e.iter():
@@ -260,5 +272,24 @@ for r in rows:
             rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "listed_on": r.get("listed"), "new_listing": r["new"] or None, "basis": "source_states", "conf": 1.0, "method": "official_id",
                    "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, rec); W.put("links", b, rec); linked += 1
+# what the list itself says connects one listed party to another ("Owned or controlled by", "Acting for or on behalf of")
+KNOWN = {(x["list"], x["uid"]): x for x in rows}; nr = 0
+for lst, a, b, how in dict.fromkeys(RELATED):
+    A, B = (next(((l, u) for l in (lst, "OFAC-SDN", "OFAC-CONS") if (l, u) in KNOWN), None) for u in (a, b))
+    if not A or not B or A == B: continue
+    A, B = (company_bid("SANCTION", f"{x[0]}:{x[1]}") for x in (A, B)); nr += 1
+    rec = {"from": A, "to": B, "type": "listed_link", "role": how[:1].upper() + how[1:].lower(), "basis": "source_states", "conf": 1.0, "method": "list_states", "ev": {"src": "sanctions-" + lst.lower(), "uid": a, "seen": time.strftime("%Y-%m-%d")}}
+    W.put("links", A, rec); W.put("links", B, rec)
+# connections the Treasury states only in its published notice, not in the list file
+NOTICE = [("58287", "58284", "Owned, controlled or directed by", "sb0598"), ("58285", "58287", "Owned, controlled or directed by", "sb0598"), ("58288", "58284", "Owned by", "sb0598"),
+          ("58258", "58284", "Managed by (sole manager)", "sb0598"), ("58259", "58284", "Managed by (sole manager)", "sb0598")]
+for a, b, how, n in NOTICE:
+    if ("OFAC-SDN", a) not in KNOWN or ("OFAC-SDN", b) not in KNOWN: continue
+    A, B = company_bid("SANCTION", "OFAC-SDN:" + a), company_bid("SANCTION", "OFAC-SDN:" + b); nr += 1
+    rec = {"from": A, "to": B, "type": "listed_link", "role": how, "basis": "source_states", "conf": 1.0, "method": "notice_states", "ev": {"src": "ofac-notice", "url": "https://home.treasury.gov/news/press-releases/" + n, "uid": a, "seen": time.strftime("%Y-%m-%d")}}
+    W.put("links", A, rec); W.put("links", B, rec)
+wal = [{"a": a, "c": c, "b": company_bid("SANCTION", f"{k[0]}:{k[1]}"), "l": k[0], "u": k[1], "n": KNOWN[k]["name"], "t": KNOWN[k]["type"], "p": KNOWN[k]["programs"], "d": KNOWN[k].get("listed")} for k, v in WALLETS.items() if k in KNOWN for c, a in sorted(v)]
+if len(wal) > 300: store.put("src/serve/sanctions/wallets.json", json.dumps({"as_of": time.strftime("%Y-%m-%d"), "wallets": wal}, ensure_ascii=False).encode())
+print("links between listed parties", nr, "wallet addresses", len(wal), flush=True)
 store.put("src/serve/sanctions/index.jl.gz", gzip.compress(("\n".join(idx) + "\n").encode())); print("screening index", len(idx), flush=True)
 W.close({"listings": len(rows), "by_list": {l: sum(1 for x in rows if x["list"] == l) for l in {x["list"] for x in rows}}, "linked_to_registered_companies": linked})
