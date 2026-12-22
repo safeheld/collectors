@@ -1,22 +1,33 @@
-import subprocess, functools, zipfile, io, re, os
+import subprocess, functools, zipfile, io, re, csv, collections
 print = functools.partial(print, flush=True)
-def g(u, f=None, t=200):
-    r = subprocess.run(["curl", "-sSL", "--connect-timeout", "20", "--max-time", str(t), "-A", "Mozilla/5.0 Buckingham-Intelligence/1.0", "-o", f or "/tmp/o", "-w", "%{http_code} %{size_download} %{content_type}", u], capture_output=True); return r.stdout.decode(), r.stderr.decode()[:120]
-def z(name, u, t=280):
-    m = g(u, "/tmp/z.zip", t); print(name, m)
+subprocess.run("pip install -q openpyxl pyxlsb", shell=True); import openpyxl
+def g(u, f, t=280):
+    r = subprocess.run(["curl", "-sSL", "--connect-timeout", "20", "--max-time", str(t), "-A", "Mozilla/5.0 Buckingham-Intelligence/1.0", "-o", f, "-w", "%{http_code} %{size_download}", u], capture_output=True); return r.stdout.decode(), r.stderr.decode()[:120]
+B = "https://climate.ec.europa.eu/document/download/"
+for n, u in (("OPS", B + "ab2c1214-decb-40bc-bb0d-d37f080bdebd_en?filename=policy_ets_registry_operators_ets_en.xlsx"), ("VER", B + "53018483-62b3-499e-9ab9-b4a831cc44f4_en?filename=verified_emissions_2025_en.xlsx"), ("CMP", B + "f7de3320-ca3d-43d1-afd4-bf0b5d3d355f_en?filename=compliance_2025_code_en.xlsx")):
+    print(n, g(u, "/tmp/x.xlsx"))
     try:
-        a = zipfile.ZipFile("/tmp/z.zip")
-        for i in a.infolist()[:14]:
-            print(name, i.filename, i.file_size)
-            if i.filename.lower().endswith((".csv", ".txt")) and i.file_size: print(name, " head", a.open(i).readline().decode("utf-8", "replace").strip()[:900])
-    except Exception as e: print(name, type(e).__name__, open("/tmp/z.zip", "rb").read(200) if os.path.exists("/tmp/z.zip") else "")
-z("ECHOcase", "https://echo.epa.gov/files/echodownloads/case_downloads.zip")
-z("ECHOexp", "https://echo.epa.gov/files/echodownloads/echo_exporter.zip")
-print("OSHA", g("https://enforcedata.dol.gov/views/data_catalogs.php")); print("OSHA", re.findall(r'href="([^"]*(?:osha|whd)[^"]*)"', open("/tmp/o", errors="ignore").read())[:20])
-print("WHD", g("https://enfxfr.dol.gov/data_catalog/WHD/whd_whisard_20261221.csv.zip"))
-print("DOLapi", g("https://enfxfr.dol.gov/data_catalog/")); print("DOLapi", re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", open("/tmp/o", errors="ignore").read()))[:600])
-print("GHGRP", g("https://www.epa.gov/ghgreporting/data-sets")); print("GHGRP", re.findall(r'href="([^"]*(?:parent|zip|xlsx)[^"]*)"', open("/tmp/o", errors="ignore").read())[:15])
-print("ETS", g("https://climate.ec.europa.eu/eu-action/eu-emissions-trading-system-eu-ets/union-registry_en")); print("ETS", re.findall(r'href="([^"]*(?:xlsx|xls|zip|compliance|verified)[^"]*)"', open("/tmp/o", errors="ignore").read())[:25])
-print("EUTL", g("https://www.euets.info/download")); print("EUTL", re.findall(r'href="([^"]*(?:zip|csv)[^"]*)"', open("/tmp/o", errors="ignore").read())[:10])
-print("PRTR", g("https://industry.eea.europa.eu/download")); print("PRTR", re.findall(r'href="([^"]*(?:zip|csv|accdb|datashare)[^"]*)"', open("/tmp/o", errors="ignore").read())[:10])
-print("HSE", g("https://resources.hse.gov.uk/convictions/")); print("EAuk", g("https://environment.data.gov.uk/public-register/enforcement-action/registration?_limit=2&_format=json")); print("EAuk", open("/tmp/o", errors="ignore").read()[:900])
+        w = openpyxl.load_workbook("/tmp/x.xlsx", read_only=True)
+        for s in w.worksheets:
+            k = 0
+            for r in s.iter_rows(values_only=True):
+                v = [str(x)[:40] for x in r if x is not None]
+                if len(v) > 4: print(n, s.title, v[:40]); k += 1
+                if k > 2: break
+            print(n, s.title, "rows", s.max_row)
+    except Exception as e: print(n, repr(e)[:200])
+print("PAR", g("https://www.epa.gov/system/files/other-files/2024-10/ghgp_data_parent_company.xlsb", "/tmp/p.xlsb"))
+from pyxlsb import open_workbook
+with open_workbook("/tmp/p.xlsb") as w:
+    print("PAR", w.sheets)
+    with w.get_sheet(w.sheets[0]) as s:
+        for i, r in enumerate(s.rows()):
+            if i < 3: print("PAR", [str(c.v)[:40] for c in r][:20])
+            else: break
+print("SUM", g("https://www.epa.gov/system/files/other-files/2024-10/2023_data_summary_spreadsheets.zip", "/tmp/s.zip")); a = zipfile.ZipFile("/tmp/s.zip"); print("SUM", [(i.filename, i.file_size) for i in a.infolist()][-6:])
+print("ECHO", g("https://echo.epa.gov/files/echodownloads/case_downloads.zip", "/tmp/z.zip")); a = zipfile.ZipFile("/tmp/z.zip")
+R = lambda f: csv.DictReader(io.TextIOWrapper(a.open(f), encoding="utf-8", errors="replace"))
+c = collections.Counter(); y = collections.Counter(); p = 0
+for r in R("CASE_ENFORCEMENT_CONCLUSIONS.csv"): c[r["ENF_CONCLUSION_ACTION_CODE"]] += 1; y[r["SETTLEMENT_FY"]] += 1; p += float(r["FED_PENALTY_ASSESSED_AMT"] or 0) > 0
+print("ECHO conclusions", c.most_common(8), sorted(y.items())[-12:], "with penalty", p); d = [r["DEFENDANT_NAME"] for r in R("CASE_DEFENDANTS.csv")]; print("ECHO defendants", len(d), len(set(d)))
+print("ECHO types", collections.Counter(r["ACTIVITY_TYPE_DESC"] for r in R("CASE_ENFORCEMENTS.csv")).most_common(8), collections.Counter(r["PRIMARY_LAW"] for r in R("CASE_ENFORCEMENT_CONCLUSIONS.csv")).most_common(12))
