@@ -32,6 +32,8 @@ def name_out(e):
         for f in e["former_names"][:3]:
             f = f.get("name") if isinstance(f, dict) else f
             if f and f != e.get("name"): name_out({"bid": e["bid"], "kind": "company", "name": f, "country": e.get("country"), "alias": "former", "legal": e.get("name_en") or e.get("name")})
+    if e.get("kind") == "company" and not e.get("alias"):   # and the brand or short name the register itself gives
+        for f in {e.get("short_name"), e.get("trading_name")} - {None, "", e.get("name")}: name_out({"bid": e["bid"], "kind": "company", "name": f, "country": e.get("country"), "alias": "trading", "legal": e.get("name_en") or e.get("name")})
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
     if e.get("kind") == "person" and len(w) > 2 and w[0] in TITLES: w = w[1:]   # the UK register files people under "Mr" and "Mrs"

@@ -25,9 +25,13 @@ while True:
     print(off, len(best), flush=True)
     if len(rows) < PAGE: break
 W = Writer("co-v1", ["entities", "ids", "links"])
+import re
+SIG = re.compile(r"[\s,.;:()-]+((Y|E|O|PERO|QUE|QUIEN|LA CUAL|TAMBIEN|ADEMAS)\s+)?(SE\s+)?(PUDIENDO|PODR[AÁ]N?|PODR\b|PUEDE)\b.*$|[\s,;:()-]+(CON\s+|Y\s+|O\s+|CUYA\s+|BAJO\s+)?(LAS?\s+)?SIGLAS?\b\s*(ES\b|SER[AÁ]\b)?[\s:.\"-]*.*$", re.I)
+def named(x):   # "X S.A. PUDIENDO UTILIZAR LA SIGLA Y": the name is X S.A.
+    x = " ".join(x.split()); y = SIG.sub("", x).strip(" ,;:-\"("); return y if len(y) >= 4 else x
 for n, (_, s, r) in best.items():
     b = company_bid("CO-NIT", n)
-    e = {"bid": b, "kind": "company", "name": r["razon_social"].strip(), "short_name": (r["sigla"] or "").strip() or None, "ids": ["CO-NIT:" + n], "country": "CO", "legal_form": (r["organizacion_juridica"] or "").capitalize() or None, "status": s, "founded": d8(r["fecha_matricula"]), "dissolved": d8(r["fecha_cancelacion"]),
+    e = {"bid": b, "kind": "company", "name": named(r["razon_social"]), "name_local": " ".join(r["razon_social"].split()) if named(r["razon_social"]) != " ".join(r["razon_social"].split()) else None, "short_name": (r["sigla"] or "").strip() or None, "ids": ["CO-NIT:" + n], "country": "CO", "legal_form": (r["organizacion_juridica"] or "").capitalize() or None, "status": s, "founded": d8(r["fecha_matricula"]), "dissolved": d8(r["fecha_cancelacion"]),
          "last_renewed": r["ultimo_ano_renovado"] if (r["ultimo_ano_renovado"] or "0") > "1900" else None, "activity_code": r["cod_ciiu_act_econ_pri"] or None, "region": (r["camara_comercio"] or "").title() or None, "ev": {"src": "co-rues", "seen": DAY}}
     W.put("entities", b, {k: v for k, v in e.items() if v}); W.put("ids", b, {"id": "CO-NIT:" + n, "bid": b, "method": "official_id"}); st["companies"] += 1; st["active"] += s == "Active"
     p = " ".join((r["representante_legal"] or "").split())
