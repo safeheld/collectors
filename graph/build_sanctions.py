@@ -20,6 +20,11 @@ def iso(c):
         try: return pycountry.countries.search_fuzzy(c)[0].alpha_2
         except Exception: return None
 REG = re.compile(r"(Registration ID|Registration Number|Company Number|Tax ID No\.|Business Registration Number|Business Number|Registration No\.|SIREN|NIT #|Government Gazette Number)\s*:?\s*([A-Za-z0-9\-/]+)\s*\(([^)]+)\)", re.I)
+def dday(x):   # the day a party was listed, however the publisher writes it
+    x = str(x or "").strip(); m = re.match(r"(\d{4})-(\d\d)-(\d\d)", x)
+    if m: return m.group(0)
+    m = re.match(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", x)
+    return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else None
 rows = []
 # OFAC SDN (CSV with remarks carrying identifiers)
 try:
@@ -43,6 +48,22 @@ try:
                 if kind == "alt" and r[3].strip() and r[3].strip() != "-0-": ofac[r[0]]["aliases"].append(r[3].strip())
                 if kind == "add" and len(r) > 4 and iso(r[4]): ofac[r[0]]["countries"].append(iso(r[4]))
         except Exception as e: print("OFAC", fn, type(e).__name__, flush=True)
+    try:   # the advanced file gives the day each party was listed
+        import subprocess
+        for lst, fn in (("OFAC-SDN", "SDN_ADVANCED.XML"), ("OFAC-CONS", "CONS_ADVANCED.XML")):
+            subprocess.run(["curl", "-sSLf", "--retry", "4", "--max-time", "900", "-A", UA["User-Agent"], "-o", "/tmp/adv.xml", "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/" + fn], check=True); nd = 0
+            for _, e in ET.iterparse("/tmp/adv.xml"):
+                if e.tag.endswith("}SanctionsEntry") or e.tag == "SanctionsEntry":
+                    u = e.get("ProfileID"); ds = []
+                    for v in e.iter():
+                        if v.tag.split("}")[-1] == "Date":
+                            q = {k.tag.split("}")[-1]: k.text for k in v}
+                            if q.get("Year"): ds.append(f"{int(q['Year']):04d}-{int(q.get('Month') or 1):02d}-{int(q.get('Day') or 1):02d}")
+                    if u in ofac and ds: ofac[u]["listed"] = min(ds + [ofac[u]["listed"]] if ofac[u].get("listed") else ds); nd += 1
+                    e.clear()
+                elif e.tag.split("}")[-1] in ("DistinctParty", "Location", "IDRegDocument"): e.clear()
+            print("OFAC listing days", lst, nd, flush=True)
+    except Exception as e: print("OFAC listing days", type(e).__name__, str(e)[:120], flush=True)
     print("OFAC", len(ofac), flush=True)
 except Exception as e: print("OFAC error", type(e).__name__, flush=True)
 # UK Sanctions List (FCDO), the single UK list since 28 Jan 2026. Header row found by its "Unique ID" column.
@@ -53,13 +74,14 @@ try:
     uidc = col("unique id")[0]; namec = [hdr.index(f"Name {n}") for n in (1, 2, 3, 4, 5, 6) if f"Name {n}" in hdr]   # forenames 1-5, then surname or entity name (6)
     typec = (col("designation type") or col("entity type") or col("group type") or col("type"))[:1]
     regc = col("registration") + col("company number"); ctryc = (col("country of registration") or col("address country") or col("country"))[:1]
-    progc = (col("regime") or [None])[:1]; seen = {}
+    progc = (col("regime") or [None])[:1]; seen = {}; dayc = (col("date designated") or col("date listed") or col("listed"))[:1]
     for r in t[hi + 1:]:
         if len(r) <= uidc or not r[uidc].strip(): continue
         uid = r[uidc].strip(); typ = (r[typec[0]] if typec else "").lower()
         rec = seen.setdefault(uid, {"list": "UK-FCDO", "uid": uid, "name": " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip()),
                                     "type": "individual" if "individual" in typ else "entity", "programs": r[progc[0]] if progc and progc[0] is not None else "", "regs": []})
         rec.setdefault("aliases", []); rec.setdefault("dob", []); rec.setdefault("countries", [])
+        if dayc and dayc[0] < len(r) and dday(r[dayc[0]]): rec["listed"] = min(dday(r[dayc[0]]), rec.get("listed") or "9999")
         nm = " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip())
         if nm and nm != rec["name"]: rec["aliases"].append(nm)
         for i in col("d.o.b") + col("dob"):
@@ -84,7 +106,7 @@ try:
         regs = [(iso(i.get("country")), re.sub(r"[^A-Za-z0-9]", "", i.get("number") or "")) for i in r.get("ids") or []
                 if i.get("number") and re.search(r"regist|tax|business|company", (i.get("type") or ""), re.I)]
         rows.append({"list": short, "uid": r.get("id") or r.get("entity_number") or r.get("name"), "name": r.get("name") or "",
-                     "type": "individual" if (r.get("type") or "").lower() == "individual" else "entity", "programs": src,
+                     "type": "individual" if (r.get("type") or "").lower() == "individual" else "entity", "programs": src, "listed": dday(r.get("start_date")),
                      "regs": [x for x in regs if x[0] and x[1]], "aliases": [a for a in (r.get("alt_names") or []) if a][:30],
                      "dob": [int(y) for d in (r.get("dates_of_birth") or "").split(";") for y in re.findall(r"(19\d{2}|20\d{2})", d)] if isinstance(r.get("dates_of_birth"), str) else [],
                      "countries": [c for c in (iso(a.get("country")) for a in r.get("addresses") or []) if c]})
@@ -97,7 +119,7 @@ try:
         for e in x.iter(tag):
             f = lambda k: (e.findtext(k) or "").strip()
             rows.append({"list": "UN", "uid": f("REFERENCE_NUMBER") or f("DATAID"), "name": " ".join(v for v in (f("FIRST_NAME"), f("SECOND_NAME"), f("THIRD_NAME")) if v),
-                         "type": typ, "programs": f("UN_LIST_TYPE"), "regs": [],
+                         "type": typ, "programs": f("UN_LIST_TYPE"), "regs": [], "listed": dday(f("LISTED_ON")),
                          "dob": [int(y) for d in e.iter("INDIVIDUAL_DATE_OF_BIRTH") for y in re.findall(r"(19\d{2}|20\d{2})", " ".join(x.text or "" for x in d))],
                          "countries": [c for c in (iso(v.text) for v in list(e.iter("NATIONALITY")) + list(e.iter("COUNTRY")) for v in ([v] if v.tag == "COUNTRY" else v.iter("VALUE"))) if c],
                          "aliases": [a.findtext("ALIAS_NAME").strip() for a in list(e.iter("INDIVIDUAL_ALIAS")) + list(e.iter("ENTITY_ALIAS")) if (a.findtext("ALIAS_NAME") or "").strip()]}); n += 1
@@ -111,6 +133,8 @@ try:
         if not uid: continue
         nm = " ".join((r.get("NameAlias_WholeName") or "").split())
         rec = seen.setdefault(uid, {"list": "EU", "uid": uid, "name": nm, "type": "individual" if (r.get("Entity_SubjectType") or r.get("Entity_SubjectType_ClassificationCode") or "").lower().startswith("p") else "entity", "programs": r.get("Entity_Regulation_Programme") or "", "regs": [], "aliases": [], "dob": [], "countries": []})
+        q = dday(r.get("Entity_DesignationDate"))
+        if q: rec["listed"] = min(q, rec.get("listed") or "9999")
         if nm and not rec["name"]: rec["name"] = nm
         elif nm and nm != rec["name"] and nm not in rec["aliases"]: rec["aliases"].append(nm)
         if (r.get("BirthDate_Year") or "").isdigit(): rec["dob"].append(int(r["BirthDate_Year"]))
@@ -136,6 +160,7 @@ try:
         for q in p.findall("sanctions-set"): prog[q.get("ssid")] = nm
     for t in x.iter("target"):
         ms = sorted(t.findall("modification"), key=lambda m: m.get("effective-date") or m.get("enactment-date") or m.get("publication-date") or ""); state = ms[-1].get("modification-type") if ms else None; last[state] += 1
+        since = min((dday(m.get("effective-date") or m.get("publication-date") or m.get("enactment-date")) or "9999" for m in ms if m.get("modification-type") == "listed"), default=None)
         if state not in ("listed", "amended"): continue   # the file also keeps parties since removed and entries with no listing act of their own
         for kind, typ in (("individual", "individual"), ("entity", "entity"), ("object", "vessel")):
             for e in t.findall(kind):
@@ -144,7 +169,7 @@ try:
                     ps = sorted(w.findall("name-part"), key=lambda q: int(q.get("order") or 0)); nm.append(((w.get("name-type") != "primary-name"), " ".join((q.findtext("value") or "").strip() for q in ps).strip()))
                 nm = [v for _, v in sorted(nm, key=lambda q: q[0]) if v]
                 if not nm: continue
-                rows.append({"list": "CH-SECO", "uid": t.get("ssid"), "name": nm[0], "type": typ, "programs": prog.get(t.findtext("sanctions-set-id")) or "Swiss sanctions", "regs": [], "aliases": nm[1:31],
+                rows.append({"list": "CH-SECO", "uid": t.get("ssid"), "name": nm[0], "type": typ, "programs": prog.get(t.findtext("sanctions-set-id")) or "Swiss sanctions", "regs": [], "listed": since if since != "9999" else None, "aliases": nm[1:31],
                              "dob": [int(q.get("year")) for q in e.iter("day-month-year") if (q.get("year") or "").isdigit()], "countries": [c for c in [iso(place.get(q.get("place-id"))) for q in e.iter("address")] + [iso(q.findtext("country")) for q in e.iter("nationality")] if c]}); n += 1
     print("CH-SECO", n, dict(last), flush=True)
 except Exception as e: print("CH-SECO error", type(e).__name__, str(e)[:120], flush=True)
@@ -155,7 +180,7 @@ try:
         f = {k.tag.split("-")[0]: (k.text or "").strip() for k in r}; ent = f.get("EntityOrShip") or f.get("Entity") or ""; nm = ent or " ".join(v for v in (f.get("GivenName"), f.get("LastName")) if v)
         if not nm: continue
         rows.append({"list": "CA-SEMA", "uid": f"{f.get('Country', '')[:40]}|{f.get('Schedule', '')}|{f.get('Item', '')}|{nm[:60]}", "name": nm, "type": "vessel" if f.get("ShipIMONumber") else "entity" if ent else "individual", "programs": "Canada, " + (f.get("Country") or "sanctions").split("/")[0].strip(), "regs": [],
-                     "aliases": [a.strip() for a in re.split(r"[;,]", f.get("Aliases") or "") if len(a.strip()) > 3][:20], "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", f.get("DateOfBirthOrShipBuildDate") or f.get("DateOfBirth") or "")], "countries": [c for c in [iso((f.get("Country") or "").split("/")[0].strip())] if c]}); n += 1
+                     "aliases": [a.strip() for a in re.split(r"[;,]", f.get("Aliases") or "") if len(a.strip()) > 3][:20], "listed": dday(f.get("DateOfListing")), "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", f.get("DateOfBirthOrShipBuildDate") or f.get("DateOfBirth") or "")], "countries": [c for c in [iso((f.get("Country") or "").split("/")[0].strip())] if c]}); n += 1
     print("CA-SEMA", n, flush=True)
 except Exception as e: print("CA-SEMA error", type(e).__name__, str(e)[:120], flush=True)
 # Australia (DFAT consolidated list)
@@ -169,7 +194,7 @@ try:
         ref = re.sub(r"[a-z]+$", "", g(r, "reference")); nm = g(r, "name of")
         if not ref or not nm: continue
         if ref in S: S[ref]["aliases"].append(nm); continue
-        S[ref] = {"list": "AU-DFAT", "uid": ref, "name": nm, "type": "individual" if "individual" in g(r, "type").lower() else "vessel" if "vessel" in g(r, "type").lower() else "entity", "programs": g(r, "committees", "instrument")[:120] or "Australian sanctions", "regs": [], "aliases": [],
+        S[ref] = {"list": "AU-DFAT", "uid": ref, "name": nm, "type": "individual" if "individual" in g(r, "type").lower() else "vessel" if "vessel" in g(r, "type").lower() else "entity", "programs": g(r, "committees", "instrument")[:120] or "Australian sanctions", "regs": [], "listed": dday(g(r, "control date", "listing")), "aliases": [],
                   "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", g(r, "date of birth"))], "countries": [c for c in (iso(v) for v in re.split(r"[;,/]", g(r, "citizenship"))) if c]}
     rows += list(S.values()); print("AU-DFAT", len(S), flush=True)
 except Exception as e: print("AU-DFAT error", type(e).__name__, str(e)[:120], flush=True)
@@ -186,16 +211,23 @@ for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "
         if now[l]: store.put(o, gzip.compress(json.dumps({"day": used[l], "rows": now[l]}, ensure_ascii=False).encode()))
 print("lists", {l: (sum(1 for r in rows if fam(r["list"]) == l), d) for l, d in used.items()}, flush=True)
 store.put("src/serve/sanctions/lists.json", json.dumps({l: {"entries": sum(1 for r in rows if fam(r["list"]) == l), "checked": d} for l, d in used.items()}).encode())
+# the first day we read each listing: a listing not seen before, on a list we already held, is a new designation
 import foreign as foreign_ids
+DAY = time.strftime("%Y-%m-%d"); d = store.get("src/sanctions/first_seen.json.gz"); FS = json.loads(gzip.decompress(d)) if d else {}
+known = {fam(k.split("|", 1)[0]) for k in FS}
+for r in rows:
+    k = f"{r['list']}|{r['uid']}"; r["new"] = k not in FS and fam(r["list"]) in known and (r.get("listed") or DAY) >= time.strftime("%Y-%m-%d", time.gmtime(time.time() - 21 * 86400)); FS.setdefault(k, DAY)
+store.put("src/sanctions/first_seen.json.gz", gzip.compress(json.dumps(FS).encode()))
+print("listing days", collections.Counter((fam(r["list"]), bool(r.get("listed"))) for r in rows), "new today", collections.Counter(fam(r["list"]) for r in rows if r["new"]), flush=True)
 FOREIGN = foreign_ids.index()
 W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
 for r in rows:
     b = company_bid("SANCTION", f"{r['list']}:{r['uid']}")
-    W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"],
+    W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"], "listed_on": r.get("listed"),
                           "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []))[:30], "dob_years": sorted(set(r.get("dob") or [])),
                           "countries": sorted(set(c for c in (r.get("countries") or []) if c)), "regs": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n}),
                           "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
-    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30], "t": r["type"], "p": r["programs"],
+    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30], "t": r["type"], "p": r["programs"], **({"d": r["listed"]} if r.get("listed") else {}),
                            "y": sorted(set(r.get("dob") or [])), "c": sorted(set(c for c in (r.get("countries") or []) if c)),
                            "r": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n})}, ensure_ascii=False))
     for c, num in set(r["regs"]):
@@ -209,9 +241,9 @@ for r in rows:
                 hits = [x for k in foreign_ids.keys(c, foreign_ids.num(num)) for x, w in FOREIGN.get((c, k), {}).items() if w in said]
                 cb = hits[0] if hits else company_bid("FOREIGN-REG", f"{c}|{num.upper()}")
                 for x in hits[1:]:
-                    rec = {"from": x, "to": b, "type": "sanctioned_as", "list": r["list"], "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
+                    rec = {"from": x, "to": b, "type": "sanctioned_as", "list": r["list"], "listed_on": r.get("listed"), "new_listing": r["new"] or None, "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
                     W.put("links", x, rec); W.put("links", b, rec); linked += 1
-            rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "basis": "source_states", "conf": 1.0, "method": "official_id",
+            rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "listed_on": r.get("listed"), "new_listing": r["new"] or None, "basis": "source_states", "conf": 1.0, "method": "official_id",
                    "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, rec); W.put("links", b, rec); linked += 1
 store.put("src/serve/sanctions/index.jl.gz", gzip.compress(("\n".join(idx) + "\n").encode())); print("screening index", len(idx), flush=True)

@@ -76,7 +76,7 @@ def diff_shard(kind, i, old_t, new_t, day, sig):
         newe = sig.setdefault("_new_entities", set())
         for key in n.keys() - o.keys():
             l = n[key]; sig["added"] += 1
-            cov = l.get("from") in newe or l.get("to") in newe   # an end first seen in this build: new coverage, not a change in the world
+            cov = l.get("type") != "sanctioned_as" and (l.get("from") in newe or l.get("to") in newe)   # (a new sanctions listing is the change itself); an end first seen in this build: new coverage, not a change in the world
             sig["added_coverage" if cov else "added_change"] = sig.get("added_coverage" if cov else "added_change", 0) + 1
             out.append(json.dumps({"signal": "coverage_added" if cov else "link_added", "date": day, "type": l.get("type"), "from": l.get("from"), "to": l.get("to"), "link": l}, ensure_ascii=False, default=str))
         for key in o.keys() - n.keys():

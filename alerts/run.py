@@ -3,7 +3,7 @@ A watchlist is src/watchlists/<client>.json: {"client": ..., "ids": ["GB-CH:0229
 Each day every signal written by the change engine (src/signals/<build>/<date>/) is matched against the watched companies
 and, with depth 1, every company or person directly linked to them (owners, subsidiaries, officers, buyers, suppliers).
 Alerts go to src/alerts/<client>/<date>.jl.gz with the reason: direct, or through which linked party."""
-import concurrent.futures, gzip, json, os, sys, time, datetime, urllib.request, zlib
+import concurrent.futures, gzip, json, os, re, sys, time, datetime, urllib.request, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from core import *
 import store, groups
 day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d", time.gmtime())
@@ -109,6 +109,33 @@ def settle(alerts):   # one relationship removed and added again on one day is a
         if diff: g["link_added"][0]["signal"] = {**g["link_added"][0]["signal"], "signal": "link_changed", "changed": diff}
         else: drop.add(id(g["link_added"][0]))
     return [a for a in alerts if id(a) not in drop]
+LISTN = {"OFAC-SDN": "US Treasury, Specially Designated Nationals", "OFAC-CONS": "US Treasury, other sanctions lists", "UK-FCDO": "UK Sanctions List", "UN": "United Nations", "EU": "European Union", "CH-SECO": "Switzerland", "CA-SEMA": "Canada", "AU-DFAT": "Australia"}
+def record(b):   # the name and country a reader knows a party by
+    best = None
+    for l in lines(f"src/serve/entities4/{b[3:7]}.jl.gz"):
+        if l.get("bid") == b and l.get("name") and not l.get("alias"): best = l if not best or best.get("identity") == "unresolved" else best
+    return b, {k: v for k, v in {"id": b, "name": best.get("name_en") or best["name"], "country": best.get("country")}.items() if v} if best else None
+def weight(a):   # what a compliance officer must read first
+    s = a["signal"]; l = s.get("link") or {}; t = l.get("type") or s.get("type"); k = s.get("signal")
+    if t in ("sanctioned_as", "sanctions_exposure_via_ownership"): return 1 if k != "link_removed" else 2
+    if k == "risk_changed": return 2 if s["after"]["score"] > s["before"]["score"] else 4
+    if t == "holds_licence" and (k == "link_removed" or re.search("(?i)warn|revok|cancel|suspend|withdraw", f"{l.get('licence_type')} {l.get('status')}")): return 2
+    if t == "event" and l.get("event") not in ("adverse_media",) or k == "entity_changed" and s["before"].get("status") != s["after"].get("status"): return 2
+    if t in ("controls", "beneficial_owner_of", "parent_of", "ultimate_parent_of", "holds_licence", "supervised_by", "political_exposure"): return 3
+    return 4 if t == "event" else 5
+def tell(alerts, watched):   # every alert carries the names of its parties, so it reads without another call
+    want = {x for a in alerts for x in (a.get("linked_party"), a["signal"].get("from"), a["signal"].get("to"), a["signal"].get("bid"), next((b for b, l in watched.items() if l == a["watched"]), None)) if x}
+    with concurrent.futures.ThreadPoolExecutor(12) as ex: who = dict(ex.map(record, want))
+    for a in alerts:
+        s = a["signal"]; l = s.get("link") or {}; a["priority"] = weight(a)
+        a["company"] = who.get(next((b for b, x in watched.items() if x == a["watched"]), None))
+        if a.get("linked_party"): a["party"] = {**(who.get(a["linked_party"]) or {"id": a["linked_party"]}), "relation": (re.search(r"\((.+)\)", a["reason"]) or [None, None])[1]}
+        other = next((x for x in (s.get("from"), s.get("to")) if x and x != a.get("linked_party") and x not in watched), None)
+        if other and other != a.get("linked_party") and l.get("type") not in ("event", "sanctioned_as", "accounts"): a["other_party"] = who.get(other)
+        if l.get("type") == "sanctioned_as":
+            day0 = l.get("listed_on"); a["listing"] = {k: v for k, v in {"list": LISTN.get(l.get("list"), "US export-control and State Department lists" if str(l.get("list")).startswith("US-") else l.get("list")), "listed_on": day0, "new_listing": bool(l.get("new_listing")), "listed_name": l.get("listed_name"),
+                "url": f"https://sanctionssearch.ofac.treas.gov/Details.aspx?id={l['ev']['uid']}" if str(l.get("list")).startswith("OFAC") and str((l.get("ev") or {}).get("uid") or "").isdigit() else None}.items() if v not in (None, "")}
+    alerts.sort(key=lambda a: (a["priority"], a["reason"] != "direct"))
 for client, w, watched, via, alerts in W:
     alerts[:] = settle(alerts); first = {}
     for a in alerts:
@@ -131,6 +158,12 @@ for client, w, watched, via, alerts in W:
         if p and p.get("model") == rk.get("method") and (p["band"] != rk["band"] or abs(p["score"] - rk["score"]) >= 15):
             alerts.append({"client": client, "date": day, "reason": "risk change", "watched": label, "signal": {"signal": "risk_changed", "bid": b,
                            "before": p, "after": now[b], "new_factors": [f for f in now[b]["factors"] if f not in p.get("factors", [])]}})
+    # one party on several lists, or filed under several numbers, is one alert per list
+    seen, keep = set(), []
+    for a in alerts:
+        l = a["signal"].get("link") or {}; k = (a["watched"], a["signal"].get("signal"), l.get("list"), l.get("to")) if l.get("type") == "sanctioned_as" else id(a)
+        if k not in seen: seen.add(k); keep.append(a)
+    alerts[:] = keep; tell(alerts, watched)
     store.put(f"src/alerts/{client}/scores.json", json.dumps({**prev, **now}).encode())
     store.put(f"src/alerts/{client}/{day}.jl.gz", gzip.compress(("\n".join(json.dumps(a, ensure_ascii=False, default=str) for a in alerts) + "\n").encode()))
     print("client", client, "watched", len(watched), "linked parties", len(via), "alerts", len(alerts), flush=True)
