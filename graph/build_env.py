@@ -110,7 +110,7 @@ def scan(t):
     return out
 if __name__ == "__main__":
     canon = groups.load(); lead = lambda b: canon.get(b, b); hit = collections.defaultdict(dict)
-    NAT = ("uk-v1", "fr-v1", "no-v1", "fi-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "es-v1", "ee-v1", "lv-v1", "ro-v1", "ww-v1")
+    NAT = ("uk-v1", "fr-v1", "no-v1", "fi-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "es-v1", "ee-v1", "lv-v1", "ro-v1", "ww-v1", "pl-v1")
     with get_context("fork").Pool(4, maxtasksperchild=64) as pool:
         for res in pool.imap_unordered(scan, [(b, "ids", i) for b in NAT for i in range(NS)] + [(b, "entities", i) for b in NAT + ("us-v1", "sec-v1") for i in range(NS)], chunksize=4):
             for k, b, live in res: hit[k][lead(b)] = hit[k].get(lead(b), False) or live

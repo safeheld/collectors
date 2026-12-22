@@ -44,6 +44,8 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "IE" and re.match(r"\d{5,6}$", n): return "IE-CRO:" + n
     if c == "AU" and re.match(r"\d{11}$", n): return "AU-ABN:" + n
     if c == "RO" and re.match(r"\d{4,10}$", n): return "RO-CUI:" + n.lstrip("0")
+    if c == "PL" and re.match(r"0000\d{6}$", n): return "PL-KRS:" + n
+    if c == "PL" and re.match(r"\d{10}$", n): return "PL-NIP:" + n
     if c == "SG" and re.match(r"(\d{8,9}[A-Z]|[TSR]\d{2}[A-Z]{2}\d{4}[A-Z])$", n): return "SG-UEN:" + n
     if c == "IL" and re.match(r"5\d{8}$", n): return "IL-RC:" + n
     if c == "TW" and re.match(r"\d{8}$", n): return "TW-BAN:" + n
