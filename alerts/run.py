@@ -21,7 +21,7 @@ def lines(path):
     return out
 def neighbours(b):
     out = {}
-    for l in lines(f"src/serve/links/{b[3:6]}.jl.gz"):
+    for l in lines(f"src/serve/links4/{b[3:7]}.jl.gz"):
         for o in ([l.get("to")] if l.get("from") == b else [l.get("from")] if l.get("to") == b else []):
             if o: out[o] = l.get("type")
     return out

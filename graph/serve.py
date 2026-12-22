@@ -1,49 +1,63 @@
-"""Serving layer: re-partitions every graph build into 4,096 small files (by the first three hex characters of the
-permanent ID) so one entity and its links can be read quickly. Output: src/serve/{entities|links}/{xyz}.jl.gz"""
-import gzip, os, sys, time, json
+"""Serving layer: re-partitions every graph build into 65,536 small files (by the first four hex characters of the permanent
+ID) so one company and its links are read in a fraction of a second, and writes the name index with each record's company
+group. Output: src/serve/{entities4|links4}/{wxyz}.jl.gz and src/serve/names3/{first 3 characters}.{job}.jl.gz
+Usage: serve.py <job> <jobs>"""
+import gzip, os, sys, time, json, threading
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
+import groups
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
-print("builds", builds, flush=True)
-def up(a): store.put(*a)
-# optional split across parallel jobs: serve.py <job> <jobs>
+have = {k for k, _ in store.ls("src/graph/")}
 JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
-n = 0
-NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nfh = {}
+print("builds", builds, flush=True)
+canon = groups.load()
+SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING"}
+fails, n = [], 0; gate = threading.Semaphore(64)   # bounded queue: a slow upload never piles the graph up in memory
+def up(o, lines):
+    try: store.put(o, gzip.compress(("\n".join(lines) + "\n").encode(), 6))
+    except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, flush=True)
+    finally: gate.release()
+NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nbuf, nsize = {}, 0
+def flush_names():
+    global nsize
+    for k, v in nbuf.items():
+        with open(f"{NAMEDIR}/{k}.jl", "a") as f: f.write("".join(v))
+    nbuf.clear(); nsize = 0
 def name_out(e):
-    if e.get("name_en") and e.get("name_en") != e.get("name"):   # also index the English name (e.g. Japanese companies)
-        name_out({**e, "name": e["name_en"], "name_en": None})
+    global nsize
+    if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None})   # also the English name (e.g. Japanese companies)
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
-    k = "".join(ch for ch in " ".join(w) if ch.isalnum())[:3]
-    if len(k) < 2: return
-    if k not in nfh: nfh[k] = open(f"{NAMEDIR}/{k}.jl", "a")
-    nfh[k].write(json.dumps({"b": e["bid"], "n": e.get("name"), "c": e.get("country"), "k": e.get("kind")}, ensure_ascii=False) + "\n")
-with ThreadPoolExecutor(8) as ex:
+    j = "".join(w); keys = {j[:3]} if len(j) >= 3 else {j} if len(j) == 2 else set()
+    short = "".join(x for x in w if x not in SUF)
+    if len(short) == 2: keys.add(short)                       # "BP" finds BP PLC
+    if not keys: return
+    r = {"b": e["bid"], "n": e.get("name"), "c": e.get("country"), "k": e.get("kind")}
+    if e["bid"] in canon: r["g"] = canon[e["bid"]]
+    line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
+    for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
+    if nsize > 400_000_000: flush_names()
+with ThreadPoolExecutor(24) as ex:
     for i in range(JOB, NS, JOBS):
         for kind in ("entities", "links"):
             buckets = {}
             for b in builds:
-                try: t = gzip.decompress(store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz")).decode()
-                except BaseException: continue
-                for line in t.strip("\n").split("\n"):
+                p = f"src/graph/{b}/{kind}/{i:03d}.jl.gz"
+                if p not in have: continue
+                d = store.get(p)
+                if d is None: raise SystemExit("listed but missing: " + p)
+                for line in gzip.decompress(d).decode().split("\n"):
                     if not line: continue
-                    # a link is stored in the shard of each end; place it under every end that falls in this shard
                     try: obj = json.loads(line)
                     except ValueError: continue
-                    if kind == "entities":
-                        bid = obj["bid"]; keys = {bid[3:6]}; name_out(obj)
-                    else:
-                        l = obj; keys = {x[3:6] for x in (l.get("from"), l.get("to"), *(l.get("candidates") or [])) if x and shard(x) == i}
+                    if kind == "entities": keys = {obj["bid"][3:7]}; name_out(obj)
+                    else: keys = {x[3:7] for x in (obj.get("from"), obj.get("to"), *(obj.get("candidates") or [])) if x and shard(x) == i}   # under every end in this shard
                     for k in keys: buckets.setdefault(k, []).append(line)
-            for k, lines in buckets.items():
-                ex.submit(up, (f"src/serve/{kind}/{k}.jl.gz", gzip.compress(("\n".join(lines) + "\n").encode())))
-                n += 1
-        if i % 32 == 31: print("shards", i + 1, "files", n, flush=True)
-for f in nfh.values(): f.close()
-names = sorted(os.listdir(NAMEDIR))
-with ThreadPoolExecutor(8) as ex2:
-    for fn in names: ex2.submit(up, ((f"src/serve/names/{fn[:-3]}.jl.gz" if JOBS == 1 else f"src/serve/names/{fn[:-3]}.{JOB}.jl.gz"), gzip.compress(open(f"{NAMEDIR}/{fn}", "rb").read())))
-print("name files", len(names), flush=True)
-store.put(f"src/serve/meta{'' if JOBS == 1 else '.' + str(JOB)}.json", json.dumps({"builds": builds, "files": n, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
-print("serve files", n, flush=True)
+            for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
+        if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
+flush_names(); names = sorted(os.listdir(NAMEDIR))
+with ThreadPoolExecutor(16) as ex:
+    for fn in names: gate.acquire(); ex.submit(up, f"src/serve/names3/{fn[:-3]}.{JOB}.jl.gz", open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n"))
+print("serve files", n, "name files", len(names), "failed", len(fails), flush=True)
+if fails: raise SystemExit(f"{len(fails)} files failed to upload")
+store.put(f"src/serve/meta4.{JOB}.json", json.dumps({"builds": builds, "files": n, "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())

@@ -1,0 +1,33 @@
+"""Which records are the same company: union of the same_as links made on official numbers, plus partial owner records whose
+legal name belongs to exactly one registered company in that country. Returns {record id: leading record id}."""
+import gzip, json, collections
+from core import store, NS
+STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref"}
+STUB = {"country+exact_legal_name_unique"}
+BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1")   # the only builds that write same_as
+def load():
+    par, score, seen, n = {}, collections.Counter(), set(), 0
+    def find(x):
+        while par.get(x, x) != x: par[x] = par.get(par[x], par[x]); x = par[x]
+        return x
+    for b in BUILDS:
+        for i in range(NS):
+            d = store.get(f"src/graph/{b}/links/{i:03d}.jl.gz")
+            if not d: continue
+            for line in gzip.decompress(d).decode().split("\n"):
+                if '"same_as"' not in line: continue
+                try: l = json.loads(line)
+                except ValueError: continue
+                f, t, m = l.get("from"), l.get("to"), l.get("method")
+                if not f or not t or m not in STRONG and m not in STUB: continue
+                a, c = find(f), find(t)
+                if a != c: par[a] = c
+                seen.update((f, t)); n += 1; score[t] += 3 if m in STUB else 2 if m in ("lei_registry_number", "country+registration_number") else 1   # the "to" end is the register's own record
+    g = collections.defaultdict(list)
+    for x in seen: g[find(x)].append(x)
+    canon = {}
+    for ms in g.values():
+        lead = max(ms, key=lambda x: (score[x], x))
+        for x in ms: canon[x] = lead
+    print("groups", len(g), "records", len(canon), "links", n, "largest", max(map(len, g.values()), default=0), flush=True)
+    return canon

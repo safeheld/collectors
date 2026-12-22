@@ -7,12 +7,12 @@ import gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=1024)
 def shard_text(pre):
-    try: return gzip.decompress(store.get(f"src/serve/links/{pre}.jl.gz")).decode()
+    try: return gzip.decompress(store.get(f"src/serve/links4/{pre}.jl.gz")).decode()
     except BaseException: return ""
 def links_of(b):
-    t = shard_text(b[3:6])
+    t = shard_text(b[3:7])
     if not t: return []
     out = []
     for line in t.strip("\n").split("\n"):
@@ -32,7 +32,7 @@ for i in range(NS):
         if l.get("type") == "sanctioned_as" and l.get("from"): seeds[l["from"]] = {"list": l.get("list"), "listing": l.get("to")}
 print("sanctioned registered companies", len(seeds), flush=True)
 W = Writer("exposure-v1", ["links"]); st = collections.Counter(); seen = set(seeds)
-frontier = sorted([(b, [b], 0) for b in seeds], key=lambda x: x[0][3:6], reverse=True)   # pop() walks seeds grouped by file
+frontier = sorted([(b, [b], 0) for b in seeds], key=lambda x: x[0][3:7], reverse=True)   # pop() walks seeds grouped by file
 LOW = {"25-to-50": 25, "50-to-75": 50, "75-to-100": 75}
 agg = collections.defaultdict(dict)   # company -> {sanctioned or flagged owner: lowest share held}
 def share_low(l):
