@@ -11,6 +11,7 @@ have = {k for k, _ in store.ls("src/graph/")}
 JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 print("builds", builds, flush=True)
 canon = groups.load()
+TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "PROF", "PROFESSOR", "REV", "BARONESS"}
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING", "GMBH", "MBH", "KG", "SL", "SLU", "SAU", "SRL", "SARL", "SAS", "SASU", "LTDA", "PTY", "PTE", "SAB", "CV", "KK", "BVBA", "SPRL", "APS", "DOO", "SRO", "AD", "EOOD", "OU", "UAB", "SIA", "KFT", "SCA", "EIRL", "SPZOO", "OOO", "TOV", "LP", "LLP", "PLLC", "PC", "DAC", "PUBL", "INCORPORATED"}
 LEAD = {"THE", "AKTIEBOLAGET", "AKTIEBOLAG", "AB", "AS", "SOCIETE", "SA", "SAS", "SARL", "PT", "OOO", "OAO", "ZAO", "AO", "PAO", "PJSC", "JSC", "KABUSHIKI", "KAISHA", "KK", "GMBH", "NV", "BV", "OY", "FIRMA", "STE", "ETS"}
 fails, n = [], 0; gate = threading.Semaphore(64)   # bounded queue: a slow upload never piles the graph up in memory
@@ -33,6 +34,7 @@ def name_out(e):
             if f and f != e.get("name"): name_out({"bid": e["bid"], "kind": "company", "name": f, "country": e.get("country"), "alias": "former", "legal": e.get("name_en") or e.get("name")})
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
+    if e.get("kind") == "person" and len(w) > 2 and w[0] in TITLES: w = w[1:]   # the UK register files people under "Mr" and "Mrs"
     if w[-3:] == ["P", "L", "C"] or w[-3:] == ["PUBLIC", "LIMITED", "COMPANY"]: w = w[:-3] + ["PLC"]
     if len(w) > 2 and len(w[-1]) == 1 and len(w[-2]) == 1: w = w[:-2] + [w[-2] + w[-1]]   # "S A" is one word
     while len(w) > 1 and w[-1] in SUF and len("".join(w[:-1])) >= 2: w = w[:-1]   # filed without its legal form, so "Vale" finds Vale S.A. however crowded its start is
