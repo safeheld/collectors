@@ -1,6 +1,6 @@
 """Every company whose shares are admitted to trading in the EU or the UK, from the regulators' own reference data (ESMA and FCA FIRDS):
 issuer by LEI, share ISINs and the markets that admitted them at the issuer's request or that are regulated markets. Prints counts only."""
-import collections, csv, datetime, io, json, os, re, subprocess, sys, time, urllib.parse, zipfile
+import collections, csv, datetime, gzip, io, json, os, re, subprocess, sys, time, urllib.parse, zipfile
 from xml.etree.ElementTree import iterparse
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 DAY = time.strftime("%Y-%m-%d"); UA = "Mozilla/5.0 Buckingham-Intelligence/1.0"; st = collections.Counter()
@@ -44,7 +44,13 @@ for n, u, reg in F:
     print(n, dict(st), len(ISS), flush=True)
 if len(ISS) < 5000: raise SystemExit("too few issuers")
 W = Writer("listings-v1", ["links"]); nice = lambda s: " ".join(w if len(w) <= 3 or not w.isupper() else w.title() for w in s.split())
+BID = {}   # British and French LEI holders are filed under their national number
+for i in range(NS):
+    d = store.get(f"src/graph/uk-v1/ids/{i:03d}.jl.gz")
+    for line in gzip.decompress(d).decode().split("\n") if d else []:
+        if '"LEI:' in line: r = json.loads(line); BID[r["id"][4:]] = r["bid"]
+st["national_number"] = sum(1 for lei in ISS if BID.get(lei, company_bid("LEI", lei)) != company_bid("LEI", lei)); W.allow_shrink = True
 for lei, x in ISS.items():
-    asked = {k: v for k, v in x["mk"].items() if v[1]}; mk = asked or x["mk"]; b = company_bid("LEI", lei); st["issuers"] += 1; st["asked_for_admission"] += bool(asked)
+    asked = {k: v for k, v in x["mk"].items() if v[1]}; mk = asked or x["mk"]; b = BID.get(lei) or company_bid("LEI", lei); st["issuers"] += 1; st["asked_for_admission"] += bool(asked)
     W.put("links", b, {"from": b, "to": b, "type": "listed_on", "exchanges": [nice(v[0]) for v in sorted(mk.values(), key=lambda v: v[2])][:6], "isins": sorted(x["isins"], key=lambda i: x["isins"][i] != "ES")[:6], "from_date": min((v[2] for v in mk.values() if v[2] != "9999"), default=None), "at_issuer_request": bool(asked), "status": "active", "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "firds", "seen": DAY, "url": "https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds"}})
 print("listings", dict(st), flush=True); W.close(dict(st))

@@ -20,10 +20,11 @@ if which == "fi":
         bid_ = ((e.get("businessId") or {}).get("value") or "").strip()
         if not bid_: continue
         names = [n for n in (e.get("names") or []) if not n.get("endDate")] or (e.get("names") or [])
+        if not names or not names[0].get("name"): st["without_a_name"] += 1; continue
         b = company_bid("FI-YTUNNUS", bid_); adr = (e.get("addresses") or [{}])[0]
         form = ((e.get("companyForms") or [{}])[0].get("descriptions") or [{}])
         W.put("entities", b, {"bid": b, "kind": "company", "name": names[0].get("name") if names else None, "ids": [f"FI-YTUNNUS:{bid_}"], "country": "FI",
-                              "status": e.get("status"), "founded": (e.get("businessId") or {}).get("registrationDate"),
+                              "status": {"1": "Being registered", "2": "Active", "5": "Removed"}.get(str(e.get("status")), "Registered"), "founded": (e.get("businessId") or {}).get("registrationDate"),
                               "legal_form": next((d.get("description") for d in form if d.get("languageCode") in ("3", 3, "en")), None),
                               "postcode": adr.get("postCode"), "ev": {"src": "fi-prh", "seen": day}})
         W.put("ids", b, {"id": f"FI-YTUNNUS:{bid_}", "bid": b, "method": "official_id"}); st["companies"] += 1
