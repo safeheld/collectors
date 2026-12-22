@@ -1,24 +1,14 @@
-import subprocess, functools, bz2, json, collections, zipfile, csv, io
+import subprocess, functools, collections, zipfile, csv, io
 print = functools.partial(print, flush=True); UA = "Mozilla/5.0 Buckingham-Intelligence/1.0"
 subprocess.run(["curl", "-sSL", "-A", UA, "-o", "/tmp/ic.zip", "https://offshoreleaks-data.icij.org/offshoreleaks/csv/full-oldb.LATEST.zip"])
-z = zipfile.ZipFile("/tmp/ic.zip")
-for n in z.namelist():
-    if not n.endswith(".csv"): print("IC", n); continue
-    r = csv.DictReader(io.TextIOWrapper(z.open(n), "utf-8", errors="replace")); c = collections.defaultdict(collections.Counter); k = 0
-    for x in r:
-        k += 1
-        for f in ("sourceID", "status", "rel_type", "link", "jurisdiction", "company_type", "valid_until", "node_type"):
-            if f in x: c[f][(x[f] or "")[:70]] += 1
-    print("IC", n, k, r.fieldnames)
-    for f, v in c.items(): print("IC   ", f, len(v), v.most_common(45 if f in ("link", "rel_type") else 14))
-subprocess.run("curl -sSL -A 'Mozilla/5.0' https://daten.offeneregister.de/de_companies_ocdata.jsonl.bz2 -o /tmp/de.bz2", shell=True)
-C = collections.defaultdict(collections.Counter); n = 0; shown = 0
-for line in bz2.open("/tmp/de.bz2", "rt", encoding="utf-8"):
-    x = json.loads(line); n += 1
-    if n > 600000: break
-    a = x.get("all_attributes") or {}
-    C["keys"].update(x.keys()); C["attr"].update(a.keys()); C["add"].update((a.get("additional_data") or {}).keys()); C["status"][x.get("current_status")] += 1; C["art"][a.get("_registerArt")] += 1; C["ret"][str(x.get("retrieved_at"))[:7]] += 1
-    C["prevnames"][bool(x.get("previous_names"))] += 1; C["addr"][bool(x.get("registered_address"))] += 1
-    for o in x.get("officers") or []: C["okeys"].update(o.keys()); C["oattr"].update((o.get("other_attributes") or {}).keys()); C["pos"][o.get("position")] += 1; C["otype"][o.get("type")] += 1; C["oend"][bool(o.get("end_date"))] += 1
-print("DE", n)
-for k, v in C.items(): print("DE", k, v.most_common(40))
+z = zipfile.ZipFile("/tmp/ic.zip"); R = lambda n: csv.DictReader(io.TextIOWrapper(z.open(n), "utf-8", errors="replace"))
+J = collections.Counter(); X = collections.Counter(); S = collections.Counter(); ruc = collections.Counter(); D = collections.Counter(); import re
+for x in R("nodes-entities.csv"):
+    J[(x["jurisdiction"], x["jurisdiction_description"])] += 1; S[x["status"]] += 1; ruc[(x["jurisdiction"], bool(x["ibcRUC"]))] += 1; X[(bool(x["original_name"]), bool(x["former_name"]), bool(x["address"]))] += 1; D[re.sub(r"\d", "9", x["incorporation_date"])] += 1
+    if x["country_codes"]: X["cc"] += 1
+print("IC J", J.most_common(130)); print("IC S", S.most_common(90)); print("IC R", ruc.most_common(30)); print("IC X", X.most_common(12)); print("IC D", D.most_common(9))
+L = collections.Counter(); B = collections.Counter()
+for x in R("relationships.csv"):
+    if x["rel_type"] == "officer_of": L[(x["link"], x["status"])] += 1
+    else: B[(x["rel_type"], x["link"])] += 1
+print("IC L", [(a[0], a[1], n) for a, n in L.most_common(110)]); print("IC B", B.most_common(40))
