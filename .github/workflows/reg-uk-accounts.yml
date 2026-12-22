@@ -1,0 +1,29 @@
+name: UK accounts
+on:
+  workflow_dispatch: { inputs: { months: { default: "no", description: "yes = the last twelve monthly files" } } }
+  schedule: [{ cron: "41 5 * * 2-6" }]
+permissions: { contents: read, id-token: write }
+jobs:
+  list:
+    if: inputs.months == 'yes'
+    runs-on: ubuntu-latest
+    outputs: { z: "${{ steps.l.outputs.z }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: z=$(python3 registers/uk_accounts.py list); echo "$z"; echo "z=$z" >> $GITHUB_OUTPUT
+  month:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { z: "${{ fromJSON(needs.list.outputs.z) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/uk_accounts.py ${{ matrix.z }}
+  daily:
+    if: inputs.months != 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/uk_accounts.py daily
