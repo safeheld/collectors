@@ -33,7 +33,7 @@ if store.get(claim): print("another machine has it", flush=True); sys.exit(0)
 store.put(claim, b"{}")
 ds = json.loads(fetch("https://data.gov.ro/api/3/action/package_search?rows=20&sort=metadata_modified%20desc&q=firme"))["result"]["results"]
 ds = next(p for p in ds if any((r.get("name") or "").upper().startswith("OD_FIRME") for r in p["resources"])); R = {(r.get("name") or "").upper().split(".")[0]: r["url"] for r in ds["resources"]}; print("dataset", ds["name"], sorted(R), flush=True)
-STAT = {"1048": "Active", "1084": "Struck off", "1070": "In dissolution", "1072": "In liquidation", "1075": "In insolvency", "1096": "Suspended", "1050": "Dissolved"}
+STAT = {"1048": "Active", "1084": "Struck off"}   # the two codes whose meaning is certain; other codes are left without a status until the register publishes its list
 try:   # the register's own list of status codes, when published alongside
     for p in json.loads(fetch("https://data.gov.ro/api/3/action/package_search?rows=10&q=nomenclator%20stare%20firma", tries=2))["result"]["results"]:
         for r in p["resources"]:
@@ -51,7 +51,7 @@ for r in rows(fetch(R["OD_FIRME"], "/tmp/f.csv")):
     reg, cui, nm, form = r["COD_INMATRICULARE"].strip(), (r["CUI"] or "").strip().lstrip("0"), r["DENUMIRE"].strip(), (r["FORMA_JURIDICA"] or "").strip().upper()
     if not reg or not nm: continue
     if form in SKIP or reg[:1] == "F": st["individuals_left_out"] += 1; continue
-    b = company_bid("RO-CUI", cui) if len(cui) >= 2 else company_bid("RO-ONRC", reg); c = codes.get(reg, set()); s = next((STAT[k] for k in ("1084", "1075", "1072", "1070", "1050", "1096", "1048") if k in c), None)
+    b = company_bid("RO-CUI", cui) if len(cui) >= 2 else company_bid("RO-ONRC", reg); c = codes.get(reg, set()); s = next((STAT[k] for k in ("1084", "1048") if k in c), None)
     keep[reg] = (b, s != "Struck off"); ids = ([f"RO-CUI:{cui}"] if len(cui) >= 2 else []) + [f"RO-ONRC:{reg}"]
     addr = " ".join(x.strip() for x in (r.get("ADR_DEN_STRADA"), r.get("ADR_NR_STRADA")) if x and x.strip())
     e = {"bid": b, "kind": "company", "name": nm, "ids": ids, "country": "RO", "legal_form": FORMS.get(form, form) or None, "status": s, "founded": ymd(r["DATA_INMATRICULARE"]), "city": r["ADR_LOCALITATE"].strip() or None, "region": r["ADR_JUDET"].strip() or None, "address": addr or None,
