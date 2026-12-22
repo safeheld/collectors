@@ -1,0 +1,11 @@
+name: graph-notices
+on:
+  workflow_dispatch:
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_notices.py
