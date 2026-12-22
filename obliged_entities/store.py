@@ -9,7 +9,7 @@ def token():
         _tok[0] = json.load(urllib.request.urlopen(r, timeout=30))["value"]; _tok[1] = time.time()
     return _tok[0]
 def why(e, o):
-    print("storage retry", o, type(e).__name__, getattr(e, "code", ""), str(getattr(e, "reason", ""))[:80], flush=True)
+    print("storage retry", o, type(e).__name__, getattr(e, "code", ""), (e.read()[:160] if hasattr(e, "read") else str(e)[:120]), flush=True)
 def put(o, data):
     for t in range(9):
         try:
