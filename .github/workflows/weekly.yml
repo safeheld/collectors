@@ -1,0 +1,50 @@
+name: Weekly refresh
+# Once a week every national register and source is rebuilt from its latest files, then every record is joined again. The nightly run serves the result.
+on:
+  workflow_dispatch: { inputs: { from: { default: "registers", description: "registers | join | match" } } }
+  schedule: [{ cron: "23 9 * * 0" }]
+permissions: { contents: read, id-token: write }
+concurrency: { group: weekly, cancel-in-progress: false }
+jobs:
+  registers:
+    if: (inputs.from || 'registers') == 'registers'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: { b: ["uk", "fr", "ee_no ee", "ee_no no", "fi_lv fi", "fi_lv lv", "cz", "se", "ch", "sk", "au", "ca", "us", "ww", "corg", "cysi", "hmrc", "br 0 4", "br 1 4", "br 2 4", "br 3 4", "sec", "sechold", "listings", "usx", "icij", "env"] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pycountry openpyxl numpy ijson
+      - run: set -- ${{ matrix.b }}; f=$1; shift; python3 graph/build_$f.py "$@"
+  join:
+    needs: registers
+    if: ${{ !cancelled() && contains(fromJSON('["registers","join"]'), inputs.from || 'registers') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy
+      - run: python3 graph/resolve.py 3
+      - run: python3 graph/resolve_us.py
+      - run: python3 graph/resolve_lei.py
+  names:
+    needs: join
+    if: ${{ !cancelled() && contains(fromJSON('["registers","join"]'), inputs.from || 'registers') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { p: ["1", "2"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/resolve.py ${{ matrix.p }}
+  match:
+    needs: names
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { b: [licences, contracts, pep] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pycountry openpyxl
+      - run: python3 graph/build_${{ matrix.b }}.py
