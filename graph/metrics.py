@@ -1,68 +1,100 @@
-"""Graph health metrics for the CEO report: entities, links, provenance share, cross-border connections.
+"""Graph metrics for the CEO report: coverage (unique entities) and depth (how many companies carry ownership, officers,
+licences, trade, risk or group links). Compact sorted tables and 4 worker processes, so it fits one runner at 150m+ entities.
 Prints counts only. Writes src/graph/metrics.json."""
 import gzip, json, os, sys, collections, time
+from multiprocessing import get_context
+import numpy as np
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
-print("builds", builds, flush=True)
+present = {k for k, _ in store.ls("src/graph/")}
 CC = {"FRANCE": "FR", "UNITED KINGDOM": "GB", "ENGLAND": "GB", "SCOTLAND": "GB", "WALES": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UK": "GB"}
 def cc(e):
-    c = (e.get("country") or "").strip().upper()
+    c = str(e.get("country") or "").strip().upper()
     return CC.get(c, c[:2] if len(c) == 2 else c) or None
-country, kinds = {}, collections.Counter()
-for b in builds:
-    for i in range(NS):
-        try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
-        except BaseException: continue
-        for line in t.strip("\n").split("\n"):
+PRE = {"co_": 0, "pe_": 1}
+def key(b):   # 62 bits of the ID plus 2 bits for its prefix
+    try: return (int(b[3:19], 16) & ~3) | PRE.get(b[:3], 2)
+    except (ValueError, TypeError): return None
+def read(b, kind, i):
+    p = f"src/graph/{b}/{kind}/{i:03d}.jl.gz"
+    if p not in present: return
+    d = store.get(p)
+    if d is None: raise RuntimeError("listed but missing: " + p)
+    for line in gzip.decompress(d).decode().split("\n"):
+        if line: yield line
+def ents(i):   # one shard over every build: an entity always lives in the shard of its ID
+    kind, ctry, bad = {}, {}, 0
+    for b in builds:
+        for line in read(b, "entities", i):
             try: e = json.loads(line)
-            except ValueError: continue
-            bid = e["bid"]
-            if bid not in country: kinds[e.get("kind")] += 1
-            c = cc(e)
-            if c: country[bid] = c
-    print("entities read", b, len(country), flush=True)
-# depth: which companies carry intelligence beyond a name (bit per dimension, in a hashed byte table)
-import hashlib
-DS = 1 << 30; depth = bytearray(DS)
-def mark(b, bit): depth[int(b[3:11], 16) & (DS - 1) if b.startswith("co_") else int(hashlib.md5(b.encode()).hexdigest()[:8], 16) & (DS - 1)] |= bit
+            except ValueError: bad += 1; continue
+            k = key(e.get("bid"))
+            if k is None: bad += 1; continue
+            kind.setdefault(k, e.get("kind")); c = cc(e)
+            if c: ctry[k] = c
+    ks = np.fromiter(kind.keys(), dtype=np.uint64, count=len(kind)); o = np.argsort(ks); ks = ks[o]
+    kn = sorted({str(x) for x in kind.values()}); cn = sorted(set(ctry.values())); ki = {x: n for n, x in enumerate(kn)}; ci = {x: n + 1 for n, x in enumerate(cn)}
+    return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad)
 DIM = {"controls": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
        "buys_from": (8, "both"), "shipped_to": (8, "both"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
        "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from")}
-m = collections.Counter(); xb_ent = set(); types = collections.Counter(); xb_types = collections.Counter()
-for b in builds:
-    for i in range(NS):
-        try: t = gzip.decompress(store.get(f"src/graph/{b}/links/{i:03d}.jl.gz")).decode()
-        except BaseException: continue
-        for line in t.strip("\n").split("\n"):
-            try: l = json.loads(line)
-            except ValueError: m["bad_lines"] += 1; continue
-            f, to = l.get("from"), l.get("to")
-            if not f or shard(f) != i: continue          # count each link once (stored under its 'from' shard)
-            m["links"] += 1; types[l.get("type")] += 1
-            dd = DIM.get(l.get("type"))
-            if dd:
-                for side in (("from", "to") if dd[1] == "both" else (dd[1],)):
-                    x = l.get(side)
-                    if x and x.startswith("co_"): mark(x, dd[0])
-            ev = l.get("ev") or {}
-            if ev.get("src"): m["with_source"] += 1
-            if ev.get("src") and (ev.get("seen") or ev.get("file") or l.get("valid_from") or l.get("first_seen")): m["with_source_and_date"] += 1
-            m["basis_" + str(l.get("basis"))] += 1
-            if to and to in country and f in country and country[to] != country[f] and l.get("type") != "holds_licence":
-                m["cross_border_links"] += 1; xb_types[l.get("type")] += 1; xb_ent.add(f); xb_ent.add(to)
-    print("links read", b, m["links"], flush=True)
-import numpy as np
-a = np.frombuffer(bytes(depth), dtype=np.uint8); nz = a[a > 0]
-dims = lambda v: sum(((v >> k) & 1) for k in (0, 1, 2, 3, 4, 5))
+def pos(a):   # position in the entity table, or -1
+    a = np.array(a, dtype=np.uint64); p = np.searchsorted(KEYS, a); p[p == len(KEYS)] = 0
+    return np.where(KEYS[p] == a, p, -1)
+def links(t):
+    b, i = t; m, types, xt = collections.Counter(), collections.Counter(), collections.Counter()
+    F, T, X, marks = [], [], [], collections.defaultdict(list)
+    for line in read(b, "links", i):
+        try: l = json.loads(line)
+        except ValueError: m["bad_lines"] += 1; continue
+        f, to = l.get("from"), l.get("to")
+        try:
+            if not f or shard(f) != i: continue      # count each link once (stored under its 'from' shard)
+        except ValueError: m["bad_lines"] += 1; continue
+        ty = l.get("type"); m["links"] += 1; types[ty] += 1; ev = l.get("ev") or {}
+        if ev.get("src"): m["with_source"] += 1
+        if ev.get("src") and (ev.get("seen") or ev.get("file") or l.get("valid_from") or l.get("first_seen")): m["with_source_and_date"] += 1
+        m["basis_" + str(l.get("basis"))] += 1
+        kf, kt = key(f), key(to) if to else None
+        d = DIM.get(ty)
+        if d:
+            if d[1] != "to" and kf is not None: marks[d[0]].append(kf)
+            if d[1] != "from" and kt is not None: marks[d[0]].append(kt)
+        if kf is not None and kt is not None and ty != "holds_licence": F.append(kf); T.append(kt); X.append(ty)
+    xp = np.zeros(0, dtype=np.int64)
+    if F:
+        pf, pt = pos(F), pos(T); ok = (pf >= 0) & (pt >= 0); ok &= (CT[pf] > 0) & (CT[pt] > 0) & (CT[pf] != CT[pt])
+        for n in np.nonzero(ok)[0]: xt[X[n]] += 1
+        m["cross_border_links"] += int(ok.sum()); xp = np.unique(np.concatenate([pf[ok], pt[ok]]))
+    mk = {}
+    for bit, a in marks.items(): p = pos(a); mk[bit] = np.unique(p[p >= 0])
+    return b, m, types, xt, xp, mk
+ctx = get_context("fork"); W = 4
+print("builds", builds, flush=True)
+parts = [None] * NS; bad = 0; kinds, ctrys = {}, {}
+with ctx.Pool(W, maxtasksperchild=8) as pool:
+    for i, ks, kn, kc, cn, cc_, bd in pool.imap_unordered(ents, range(NS)):
+        km = np.array([kinds.setdefault(x, len(kinds)) for x in kn] or [0], dtype=np.uint8); cm = np.array([0] + [ctrys.setdefault(x, len(ctrys) + 1) for x in cn], dtype=np.uint16)
+        parts[i] = (ks, km[kc] if len(ks) else np.zeros(0, np.uint8), cm[cc_]); bad += bd
+KEYS = np.concatenate([p[0] for p in parts]); KD = np.concatenate([p[1] for p in parts]); CT = np.concatenate([p[2] for p in parts]); del parts
+assert (KEYS[1:] > KEYS[:-1]).all()
+print("entities", len(KEYS), "bad", bad, flush=True)
+m, types, xb = collections.Counter(), collections.Counter(), collections.Counter(); depth = np.zeros(len(KEYS), dtype=np.uint8); xe = np.zeros(len(KEYS), dtype=bool)
+with ctx.Pool(W, maxtasksperchild=32) as pool:
+    for n, (b, a, ty, xt, xp, mk) in enumerate(pool.imap_unordered(links, [(b, i) for b in builds for i in range(NS)])):
+        m.update(a); types.update(ty); xb.update(xt); xe[xp] = True
+        for bit, p in mk.items(): depth[p] |= bit
+        if n % 1000 == 0: print("link files", n, m["links"], flush=True)
+co = KD == kinds.get("company", 255); nz = depth[co]; total = int(co.sum()); has = lambda k: int(((nz & k) > 0).sum())
 cnt = np.zeros(len(nz), dtype=np.uint8)
 for k in range(6): cnt += (nz >> k) & 1
-depth_out = {"companies_with_any_intelligence": int(len(nz)), "with_ownership": int(((nz & 1) > 0).sum()), "with_officers": int(((nz & 2) > 0).sum()),
-             "with_licence_or_supervision": int(((nz & 4) > 0).sum()), "with_trade_relationships": int(((nz & 8) > 0).sum()),
-             "with_risk_events_news_or_sanctions": int(((nz & 16) > 0).sum()), "with_group_structure": int(((nz & 32) > 0).sum()),
-             "with_two_or_more_dimensions": int((cnt >= 2).sum()), "with_three_or_more_dimensions": int((cnt >= 3).sum())}
-print("depth", depth_out, flush=True)
-out = {"depth": depth_out, "builds": builds, "entities": sum(kinds.values()), "entity_kinds": dict(kinds), "entities_with_country": len(country),
-       **dict(m), "link_types": dict(types), "cross_border_link_types": dict(xb_types), "entities_with_cross_border_link": len(xb_ent),
+D = {"companies": total, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
+     "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
+print("depth", D, flush=True)
+kc = np.bincount(KD, minlength=len(kinds)); cc_n = np.bincount(CT[co], minlength=len(ctrys) + 1)
+out = {"depth": D, "builds": builds, "entities": len(KEYS), "entity_kinds": {k: int(kc[v]) for k, v in kinds.items()}, "entities_with_country": int((CT > 0).sum()),
+       "companies_by_country": dict(sorted(((c, int(cc_n[v])) for c, v in ctrys.items()), key=lambda x: -x[1])[:60]), "bad_entity_lines": bad,
+       **dict(m), "link_types": dict(types), "cross_border_link_types": dict(xb), "entities_with_cross_border_link": int(xe.sum()),
        "pct_with_source_and_date": round(100 * m["with_source_and_date"] / max(m["links"], 1), 2),
        "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 store.put("src/graph/metrics.json", json.dumps(out).encode())
