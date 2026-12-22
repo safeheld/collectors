@@ -8,7 +8,9 @@ sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreig
 import ijson, pycountry
 keys = [k for k, _ in store.ls("src/reg/")]; day = sorted({k.split("/")[2] for k in keys})[-1]
 def blob(name):
-    parts = sorted(k for k in keys if k.startswith(f"src/reg/{day}/{name}.part"))
+    hold = sorted({k.split("/")[2] for k in keys if f"/{name}.part" in k})   # the newest day that holds this file: each country is collected on its own day
+    if not hold: raise SystemExit("no file " + name)
+    parts = sorted(k for k in keys if k.startswith(f"src/reg/{hold[-1]}/{name}.part"))
     return b"".join(store.get(p) for p in parts)
 def iso(c):
     c = (c or "").strip().upper()

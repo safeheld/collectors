@@ -26,6 +26,7 @@ def number_bids(r):
         return [company_bid(NUM[c], v)]
     j = json.loads(r["detail"]).get("jcn") if r.get("detail") else None
     return [company_bid("JP-CN", re.sub(r"\D", "", j))] if j and re.sub(r"\D", "", j) else []
+DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed", re.I)
 want = {b for r in rows for b in number_bids(r)}; have_num = set()
 US = {"PENNSYLVANIA": "PA", "NEW YORK": "NY", "TEXAS": "TX", "COLORADO": "CO", "CONNECTICUT": "CT", "OREGON": "OR"}
 num = lambda c, x: (c, re.sub(r"[^A-Z0-9]", "", str(x).upper()).lstrip("0C" if c == "IE" else "0"))
@@ -46,7 +47,10 @@ for b in ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1"
                         lei_num[num(c, r["ids"][1].partition(":")[2])] = (r["bid"], k)
                     if not (k and k in need): continue
                     if b == "us-v1":   # a US name only counts inside its own state: the same name can be another firm elsewhere
-                        ks = (k, r.get("region")); names_us[ks] = None if (ks in names_us and names_us[ks] != lead(r["bid"])) else lead(r["bid"]); continue
+                        ks = (k, r.get("region")); live = not DEAD.search(str(r.get("status") or "")); old = names_us.get(ks); b2 = lead(r["bid"])
+                        if old is None or live and not old[1]: names_us[ks] = (b2, live)               # a live company takes the name from a dissolved one
+                        elif live == old[1] and old[0] != b2: names_us[ks] = (None, live)              # two equal claimants: no match
+                        continue
                     d = names_lei if (r.get("ev") or {}).get("src") == "gleif" else names   # national register first, LEI record only as fallback
                     d[k] = None if (k in d and d[k] != lead(r["bid"])) else lead(r["bid"])
     print("index", b, "LEIs", len(lei_bid), "names", len(names), flush=True)
@@ -62,7 +66,7 @@ for r in rows:
     elif c == "FR" and re.fullmatch(r"\d{9}", ref): holder, method, conf = company_bid("FR-SIREN", ref), "siren", 1.0
     elif any(b in have_num for b in number_bids(r)): holder, method, conf = next(b for b in number_bids(r) if b in have_num), "registration_number", 1.0
     else:
-        k = key(c, r.get("name")); t = names_us.get((k, US.get((r.get("state") or "").upper(), (r.get("state") or "").upper()))) if c == "US" and k else None
+        k = key(c, r.get("name")); t = names_us.get((k, US.get((r.get("state") or "").upper(), (r.get("state") or "").upper())), (None,))[0] if c == "US" and k else None
         if t: holder, method, conf = t, "state+exact_legal_name_unique", 0.85
         x = lei_num.get(num(c, ref)) if ref and not t and not (k and names.get(k)) else None   # same number and same leading name word as an LEI holder
         if x and x[1] and k and x[1].split("|")[1].split()[0] == k.split("|")[1].split()[0]: holder, method, conf, t = x[0], "lei_registry_number", 0.97, x[0]
