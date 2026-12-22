@@ -49,6 +49,10 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "CY" and re.match(r"(HE|C)?\d{3,7}$", n): return "CY-HE:" + re.sub(r"^(HE|C)", "", n)
     if c == "SI" and re.match(r"\d{7}(000)?$", n): return "SI-MAT:" + n[:7]
     if c == "UA" and re.match(r"\d{8}$", n): return "UA-EDR:" + n
+    if c == "MD" and re.match(r"1\d{12}$", n): return "MD-IDNO:" + n
+    if c == "EC" and re.match(r"\d{13}$", n): return "EC-RUC:" + n
+    if c == "DO" and re.match(r"[1-4]\d{8}$", n): return "DO-RNC:" + n
+    if c == "PY" and re.match(r"8\d{7}\d?$", n): return "PY-RUC:" + n[:8]
     if c == "SG" and re.match(r"(\d{8,9}[A-Z]|[TSR]\d{2}[A-Z]{2}\d{4}[A-Z])$", n): return "SG-UEN:" + n
     if c == "IL" and re.match(r"5\d{8}$", n): return "IL-RC:" + n
     if c == "TW" and re.match(r"\d{8}$", n): return "TW-BAN:" + n
