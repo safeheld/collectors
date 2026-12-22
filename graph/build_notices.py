@@ -12,6 +12,7 @@ UK = {"2431": "solvent_liquidation", "2432": "solvent_liquidation", "2433": "sol
       "2410": "administration", "2411": "administration", "2412": "administration", "2421": "receivership"}
 FINAL = {"2435", "2445", "2458"}
 LIQ = ("solvent_liquidation", "insolvent_liquidation", "compulsory_liquidation")
+NAME = {}   # UK companies as named in their latest notice: most have since left the live register
 def years(n): return TODAY - datetime.timedelta(days=365 * n)
 def gb():   # {number: [(date, code, notice id)]}
     by, st = collections.defaultdict(list), collections.Counter(); blank = []; near = collections.defaultdict(list)
@@ -22,7 +23,7 @@ def gb():   # {number: [(date, code, notice id)]}
             n = re.sub(r"[^A-Z0-9]", "", x[5].upper()); st["notices"] += 1; nm = " ".join(norm(x[4]))
             if n.isdigit() and len(n) < 8: n = n.zfill(8)
             if not re.match(r"(\d{8}|[A-Z]{2}\d{6}|[A-Z]\d{7})$", n): blank.append((nm, x[1], x[2], x[0])); continue
-            by[n].append((x[1], x[2], x[0])); near[nm].append((x[1], n))
+            by[n].append((x[1], x[2], x[0])); near[nm].append((x[1], n)); NAME[company_bid("GB-CH", n)] = (n, x[4].strip())
     for nm, d, c, i in blank:   # a notice without a number belongs to the company of the same name whose numbered notice appeared within 60 days
         s = {n for e, n in near.get(nm, ()) if abs((D(e) - D(d)).days) <= 60}
         if len(s) == 1: by[s.pop()].append((d, c, i)); st["number_from_paired_notice"] += 1
@@ -101,12 +102,16 @@ def known(t):   # which of the companies in the notices are companies in the gra
         if p >= 0 and x in WANT and '"kind":"company"' in line: out.add(x)
     return out
 if __name__ == "__main__":
-    W = Writer("notices-v1", ["links"]); st = collections.Counter(); seen = time.strftime("%Y-%m-%d")
+    W = Writer("notices-v1", ["entities", "ids", "links"]); st = collections.Counter(); seen = time.strftime("%Y-%m-%d")
     G, F = gb(), fr(); WANT.update(G); WANT.update(F)
     with get_context("fork").Pool(4) as pool: have = set().union(*pool.imap_unordered(known, [(b, i) for b in ("uk-v1", "fr-v1") for i in range(NS)]))
     for src, M in (("GB", G), ("FR", F)):
         for b, ep in M.items():
-            if b not in have: st[src + "_company_not_in_graph"] += 1; continue
+            if b not in have:
+                st[src + "_company_not_in_graph"] += 1
+                if src == "FR" or not NAME.get(b): continue   # French notices also cover sole traders, so an unknown number is left out
+                n, nm = NAME[b]; W.put("ids", b, {"id": "GB-CH:" + n, "bid": b, "method": "official_id"}); st["GB_past_companies"] += 1
+                W.put("entities", b, {"bid": b, "kind": "company", "name": nm.upper(), "ids": ["GB-CH:" + n], "country": "GB", "status": "Dissolved, no longer on the live register", "ev": {"src": "gb-the-gazette", "seen": seen, "url": M[b][-1]["url"]}})
             st[src + "_companies"] += 1
             for e in ep:
                 op = not e["end"]; st[f"{src}_{e['t']}" + ("_open" if op else "")] += 1

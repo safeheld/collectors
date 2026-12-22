@@ -12,6 +12,7 @@ JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1
 print("builds", builds, flush=True)
 canon = groups.load()
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING"}
+LEAD = {"THE", "AKTIEBOLAGET", "AKTIEBOLAG", "AB", "AS", "SOCIETE", "SA", "SAS", "SARL", "PT", "OOO", "OAO", "ZAO", "AO", "PAO", "PJSC", "JSC", "KABUSHIKI", "KAISHA", "KK", "GMBH", "NV", "BV", "OY", "FIRMA", "STE", "ETS"}
 fails, n = [], 0; gate = threading.Semaphore(64)   # bounded queue: a slow upload never piles the graph up in memory
 def up(o, lines):
     try: store.put(o, gzip.compress(("\n".join(lines) + "\n").encode(), 6))
@@ -32,10 +33,14 @@ def name_out(e):
     j = "".join(w); keys = {j[:3]} if len(j) >= 3 else {j} if len(j) == 2 else set()
     short = "".join(x for x in w if x not in SUF)
     if len(short) == 2: keys.add(short)                       # "BP" finds BP PLC
+    k = 0
+    while k < len(w) - 1 and w[k] in LEAD: k += 1
+    if k and len("".join(w[k:])) >= 3: keys.add("".join(w[k:])[:3])   # "Volvo" finds Aktiebolaget Volvo, "Boeing" finds The Boeing Company
     if not keys: return
     r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
-    if groups.KIDS[e["bid"]]: r["w"] = groups.KIDS[e["bid"]]
+    w = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)   # group size, and a stock market listing, put the main company first
+    if w: r["w"] = w
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
     for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
