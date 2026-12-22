@@ -86,7 +86,9 @@ def run(z):
     store.put(f"src/fin/uk/{z.rsplit('/', 1)[-1][:-4]}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode())); print("accounts", z, dict(st), flush=True); os.unlink(PATH)
 if __name__ == "__main__":
     a = sys.argv[1] if len(sys.argv) > 1 else "list"
-    if a == "list": print(json.dumps(zips("en_monthlyaccountsdata.html")[:12]))
+    if a == "list":
+        z = zips("en_monthlyaccountsdata.html"); print("monthly files", len(z), re.findall(r"[^\"'<> ]*onthly[^\"'<> ]*", page("en_monthlyaccountsdata.html"))[:12], file=sys.stderr)
+        print(json.dumps(z[:12]))
     elif a == "daily":
         have = {k.rsplit("/", 1)[-1][:-6] for k, _ in store.ls("src/fin/uk/")}
         for z in zips("en_accountsdata.html"):
