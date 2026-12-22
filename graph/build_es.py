@@ -26,8 +26,13 @@ def lines(y):
     seen = set()   # the year's history, then the daily files, which overlap by a few days
     for k in [f"src/notices/es/{y}.tsv.gz"] + sorted(k for k, _ in store.ls("src/notices/es/d") if k.startswith(f"src/notices/es/d{y}")):
         d = store.get(k)
+        block = None; cut = False
         for line in gzip.decompress(d).decode("utf-8", "ignore").split("\n") if d else []:
             x = line.split("\t")
+            if len(x) >= 6:   # after a page break inside an entry the next company's acts were read as this one's: leave the rest of the block out
+                if (x[0], x[2]) != block: block = (x[0], x[2]); cut = False
+                elif cut: continue
+                if "Verificable en" in x[4] or "cve:" in x[5] or "boe.es" in x[5]: cut = True; continue
             if len(x) < 6 or not re.match(r"\d{4}-\d\d-\d\d$", x[0]): continue
             if x[0] >= f"{y}-12-01" or "/d" in k:   # only the overlap needs checking
                 h = hash((x[0], x[2], x[3], x[4], x[5][:150]))
