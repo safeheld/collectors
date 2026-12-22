@@ -5,7 +5,7 @@ from core import store, NS, shard
 KIDS = collections.Counter()
 STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref", "us_legal_name+formation_state", "us_legal_name+zip", "country+legal_name+postcode", "country+unique_legal_name"}
 STUB = {"country+exact_legal_name_unique"}
-BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1", "es-v1", "sec-v1", "contracts-v1")   # the only builds that write same_as
+BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1", "es-v1", "sec-v1", "contracts-v1", "de-v1")   # the only builds that write same_as
 def load(skip=()):
     par, score, seen, stubs, n = {}, collections.Counter(), set(), [], 0
     def find(x):
