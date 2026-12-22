@@ -1,5 +1,5 @@
 name: Graph build news
-on: { workflow_dispatch: {}, workflow_run: { workflows: ["News GDELT"], types: [completed], branches: [main] } }
+on: { workflow_dispatch: { inputs: { last: { default: "" } } }, workflow_run: { workflows: ["News GDELT"], types: [completed], branches: [main] } }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
@@ -8,4 +8,4 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/build_news.py
+      - run: python3 graph/build_news.py ${{ inputs.last }}

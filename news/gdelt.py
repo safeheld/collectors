@@ -1,7 +1,7 @@
 """News risk signals from the GDELT 2.0 Global Knowledge Graph (worldwide news monitored every 15 minutes, many languages
 machine-translated). Keeps articles carrying financial-crime or ESG risk themes, with the organisations they name, the
 countries they mention, tone and source URL. Output: src/news/<day>.jl.gz. Prints counts only."""
-import csv, io, json, gzip, os, re, sys, time, zipfile, datetime, urllib.request, collections
+import csv, html, io, json, gzip, os, re, sys, time, zipfile, datetime, urllib.request, collections
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
 csv.field_size_limit(10**8)
 UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
@@ -14,8 +14,8 @@ def get(u, t=300):
 # risk themes, grouped into the categories clients see
 THEMES = {
   "financial_crime": ("CORRUPTION", "MONEY_LAUNDERING", "FRAUD", "TAX_EVASION", "BRIBERY", "EMBEZZLEMENT", "WB_2076_FINANCIAL_CRIME", "ECON_BANKRUPTCY", "EPU_POLICY_SANCTIONS", "SANCTIONS", "ORGANIZED_CRIME", "CYBER_ATTACK", "SCAM"),
-  "environment": ("ENV_", "POLLUTION", "OIL_SPILL", "ENV_DEFORESTATION", "WATER_SECURITY", "TOXIC", "UNGP_CLIMATE"),
-  "labour_and_human_rights": ("FORCED_LABOR", "CHILD_LABOR", "HUMAN_TRAFFICKING", "SLAVERY", "LABOR_STRIKE", "UNGP_FORCED_LABOUR", "WORKPLACE_DEATH", "HUMAN_RIGHTS_ABUSES", "UNGP_"),
+  "environment": ("POLLUTION", "OIL_SPILL", "ENV_DEFORESTATION", "WATER_SECURITY", "TOXIC", "UNGP_CLIMATE"),
+  "labour_and_human_rights": ("FORCED_LABOR", "CHILD_LABOR", "HUMAN_TRAFFICKING", "SLAVERY", "LABOR_STRIKE", "UNGP_FORCED_LABOUR", "WORKPLACE_DEATH", "HUMAN_RIGHTS_ABUSES", "UNREST_", "STRIKE", "UNGP_CRIME_VIOLENCE", "UNGP_CHILD"),
   "governance_and_legal": ("ARREST", "LEGISLATION_FINES", "CRIME_ILLEGAL", "LAWSUIT", "PROSECUTION", "INVESTIGATION", "SEIZE", "RESIGNATION"),
 }
 def cats(themes):
@@ -42,7 +42,10 @@ for u in urls:
         if not orgs: continue
         locs = sorted({x.split("#")[2] for x in (r[10] or r[9]).split(";") if x.count("#") >= 3 and len(x.split("#")[2]) == 2})
         tone = (r[15] or "").split(",")[0]
-        out.append(json.dumps({"date": r[1][:8], "url": r[4], "source": r[3], "categories": sorted(c), "themes": sorted({t for t in themes if cats([t])})[:20],
+        ti = re.search(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", r[26], re.S) if len(r) > 26 else None
+        title = html.unescape(ti.group(1)).strip()[:300] if ti else None
+        st["with_title"] += bool(title)
+        out.append(json.dumps({"date": r[1][:8], "url": r[4], "title": title, "source": r[3], "categories": sorted(c), "themes": sorted({t for t in themes if cats([t])})[:20],
                                "orgs": orgs[:30], "countries_fips": locs[:20], "tone": float(tone) if re.fullmatch(r"-?\d+(\.\d+)?", tone or "") else None}, ensure_ascii=False))
         st["risk_articles"] += 1
 store.put(f"src/news/{day}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
