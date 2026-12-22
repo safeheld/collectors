@@ -27,6 +27,8 @@ def pass1():
                 if e.get("identity") == "unresolved" and e.get("kind") == "company": todo.append((e["bid"], e.get("country"), e.get("name"), b))
     need = {k for k in (key((c or "")[:2].upper(), n) for _, c, n, _ in todo) if k}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
+    import groups
+    canon = groups.load(); lead = lambda b: canon.get(b, b)   # records already joined as one company are not rivals for its name
     # 2) registered companies in every national register (official ID present), kept only where a name is wanted
     for b in REG_BUILDS:
         for t in shards(b):
@@ -38,7 +40,7 @@ def pass1():
                 if k not in need: continue
                 # national register records first; an LEI record only fills a name no national record holds
                 d = reg_lei if (e.get("ev") or {}).get("src") == "gleif" else reg
-                d[k] = None if (k in d and d[k] != e["bid"]) else e["bid"]
+                d[k] = None if (k in d and d[k] != lead(e["bid"])) else lead(e["bid"])
         print("registered names found", b, len(reg), flush=True)
     W = Writer("resolve-v1", ["links"]); st = collections.Counter()
     for bid, c, n, src in todo:

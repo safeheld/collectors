@@ -32,7 +32,7 @@ def name_out(e):
     short = "".join(x for x in w if x not in SUF)
     if len(short) == 2: keys.add(short)                       # "BP" finds BP PLC
     if not keys: return
-    r = {"b": e["bid"], "n": e.get("name"), "c": e.get("country"), "k": e.get("kind")}
+    r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
     for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
