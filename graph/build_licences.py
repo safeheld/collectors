@@ -14,7 +14,8 @@ for k, _ in store.ls("src/lic/extra/"):   # further registers collected by regis
         rep = REPLACES.get(k.split("/")[-1][:-7])
         if rep: rows = [r for r in rows if r.get("register") != rep]
         extra = list(csv.DictReader(io.StringIO(gzip.decompress(store.get(k)).decode()))); rows += extra; print("extra", k.split("/")[-1], len(extra), flush=True)
-print("licences", len(rows), flush=True)
+INTERNAL = ("VARA",)   # read for our own analysis only until the regulator permits republication: never enters the product
+held = len(rows); rows = [r for r in rows if not (r.get("register") or "").startswith(INTERNAL)]; print("licences", len(rows), "kept internal", held - len(rows), flush=True)
 need = {x for x in (key((r.get("country") or "")[:2].upper(), r.get("name")) for r in rows) if x}
 lei_bid, names, names_lei, names_us, lei_num = {}, {}, {}, {}, {}
 # registers whose reference is the company's own registration number: join on the number itself
