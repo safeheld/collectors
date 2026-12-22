@@ -47,7 +47,7 @@ def name_out(e):
 with ThreadPoolExecutor(24) as ex:
     for i in range(JOB, NS, JOBS):
         for kind in ("entities", "links"):
-            buckets = {}
+            buckets, cnt = {}, {}
             for b in builds:
                 p = f"src/graph/{b}/{kind}/{i:03d}.jl.gz"
                 if p not in have: continue
@@ -58,7 +58,12 @@ with ThreadPoolExecutor(24) as ex:
                     try: obj = json.loads(line)
                     except ValueError: continue
                     if kind == "entities": keys = {obj["bid"][3:7]}; name_out(obj)
-                    else: keys = {x[3:7] for x in (obj.get("from"), obj.get("to"), *(obj.get("candidates") or [])) if x and shard(x) == i}   # under every end in this shard
+                    else:   # under every end in this shard; a hub (a formation agent, a nominee owner) keeps its first 4,000 so one record never slows its neighbours
+                        keys = set()
+                        for x in {obj.get("from"), obj.get("to"), *(obj.get("candidates") or [])} - {None}:
+                            if shard(x) != i: continue
+                            cnt[x] = cnt.get(x, 0) + 1
+                            if cnt[x] <= 4000 or obj.get("type") in ("same_as", "sanctioned_as", "accounts", "ultimate_parent_of"): keys.add(x[3:7])
                     for k in keys: buckets.setdefault(k, []).append(line)
             for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)

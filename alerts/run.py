@@ -42,7 +42,7 @@ for src, wk in [("store", k) for k in lists] + local:
     if int(w.get("depth", 1)) >= 1:
         for b in watched:
             for o, t in neighbours(b).items():
-                if o not in watched and t != "same company": via.setdefault(o, (b, t))
+                if o not in watched and t not in ("same company", "holds_licence", "supervised_by", "government_contract"): via.setdefault(o, (b, t))   # a regulator's other firms are not this company's business
     W.append((client, w, watched, via, []))
 anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
 COVER = any(x[1].get("include_coverage") for x in W); n = 0
@@ -69,7 +69,15 @@ for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of m
                 root, rel = via[hit]
                 alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
 print("signals today", n + n_all[0], "real changes", n, flush=True)
+def story(a):   # headlines about one company, one theme and one day are one alert, with the number of stories
+    l = a["signal"].get("link") or {}
+    return (a["watched"], a.get("linked_party"), l.get("from"), l.get("from_date"), tuple(l.get("categories") or ())) if l.get("event") == "adverse_media" else id(a)
 for client, w, watched, via, alerts in W:
+    first = {}
+    for a in alerts:
+        x = first.setdefault(story(a), a)
+        if x is not a: x["stories"] = x.get("stories", 1) + 1
+    alerts[:] = first.values()
     # risk movement: today's score for every watched company against the last one stored for this client
     prev = json.loads(store.get(f"src/alerts/{client}/scores.json") or b"{}"); now = {}
     for b, label in watched.items():

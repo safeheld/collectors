@@ -92,5 +92,5 @@ for r in rows:
          "status": r.get("status"), "state": r.get("state") or None, "basis": "source_states", "conf": conf, "method": method,
          "identity_basis": "buckingham_infers" if conf < 1 else "official_id", "detail": json.loads(r["detail"]) if r.get("detail") else None,
          "ev": {"src": "buckingham-licence-register", "register": r["register"], "url": r.get("source_url"), "seen": time.strftime("%Y-%m-%d")}}
-    W.put("links", holder, l); W.put("links", reg, l)
+    W.put("links", holder, l)   # kept with the firm only: one regulator can have tens of thousands
 W.close({"licences": len(rows), "regulators": len(regs), **dict(st)})
