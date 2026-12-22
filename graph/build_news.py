@@ -40,7 +40,7 @@ for f in files:
             w = words(o)
             if len(w) == 1 and len(w[0]) >= 3: brand_need.add(w[0])
 print("days", len(files), files[-1:] , "articles", n_art, "organisation names", len(need), flush=True)
-lei_bids, kids, parent = set(), collections.Counter(), {}
+lei_bids, kids, parent, direct = set(), collections.Counter(), {}, collections.Counter()
 for i in range(NS):
     try: t = gzip.decompress(store.get(f"src/graph/uk-v1/ids/{i:03d}.jl.gz")).decode()
     except BaseException: t = ""
@@ -54,6 +54,9 @@ for i in range(NS):
         if '"type":"ultimate_parent_of"' in line:
             l = json.loads(line)
             if shard(l["from"]) == i and l["from"] != l["to"]: kids[l["from"]] += 1; parent[l["to"]] = l["from"]
+        elif '"type":"parent_of"' in line:
+            l = json.loads(line)
+            if shard(l["from"]) == i and l["from"] != l["to"]: direct[l["from"]] += 1
 print("LEI holders", len(lei_bids), "group parents", len(kids), flush=True)
 cand, lic, first, fam, face = collections.defaultdict(set), {}, collections.Counter(), collections.Counter(), {}
 for b in ("uk-v1", "licences-v1"):
@@ -70,7 +73,7 @@ for b in ("uk-v1", "licences-v1"):
             if b == "uk-v1" and w[0] in brand_need:
                 first[w[0]] += 1; p = parent.get(bid) or (bid if bid in kids else None)
                 if p:
-                    fam[(w[0], p)] += 1; m = (0 if bid == p else 1, len(w), len(" ".join(w)), bid)   # who speaks for the brand in this group: the parent if it carries the name, else its shortest-named company
+                    fam[(w[0], p)] += 1; m = (0 if bid == p else 1, -direct[bid], len(w), len(" ".join(w)), bid)   # who speaks for the brand in this group: the parent if it carries the name, else the company of that name with the most companies under it
                     if m < face.get((w[0], p), (9,)): face[(w[0], p)] = m
             k = gkey(e.get("name"))
             if k not in need: continue
@@ -79,7 +82,9 @@ for b in ("uk-v1", "licences-v1"):
             else: cand[k].add(bid)
 names, st = {}, collections.Counter()
 for k, c in cand.items():
-    if len(c) == 1: names[k] = (next(iter(c)), "unique_distinctive_name", 0.7); st["names_unique"] += 1; continue
+    if len(c) == 1:
+        x = next(iter(c)); p = parent.get(x); top = face.get((k, p)) if p else None   # "Iveco" is Iveco Group N.V., not Iveco Limited in Watford
+        names[k] = (top[-1] if top else x, "unique_distinctive_name", 0.7); st["names_unique"] += 1; st["names_lifted_to_group"] += bool(top and top[-1] != x); continue
     r = sorted(c, key=lambda x: -kids[x]); ps = {parent.get(x, x) for x in c}
     if len(ps) == 1: pp = next(iter(ps)); names[k] = (pp if pp in c else r[0], "group_parent_of_all_holders", 0.65); st["names_group"] += 1
     elif kids[r[0]] >= 5 and kids[r[0]] >= 3 * kids[r[1]]: names[k] = (r[0], "leading_group_parent", 0.6); st["names_group"] += 1
@@ -91,7 +96,7 @@ for (w, p), n in sorted(fam.items(), key=lambda x: -x[1]):
     if w not in best: best[w] = (n, p)
     elif not second[w]: second[w] = n
 for w, (n, p) in best.items():   # one-word brands: mostly one group's companies carry the word, or that group dwarfs the next one using it
-    if (n >= 8 and n >= 0.5 * first[w] or n >= 20 and n >= 4 * second[w] and n >= 0.15 * first[w]) and w not in GENERIC and w not in FORM: names[w] = (face[(w, p)][3], "brand_of_group", 0.65); st["names_brand"] += 1
+    if (n >= 8 and n >= 0.5 * first[w] or n >= 20 and n >= 4 * second[w] and n >= 0.15 * first[w]) and w not in GENERIC and w not in FORM: names[w] = (face[(w, p)][-1], "brand_of_group", 0.65); st["names_brand"] += 1
 print("names", dict(st), flush=True)
 def hit(k, hw, t):   # the company's own words, in order, in the headline
     core = [x for x in k.split() if x not in FORM] or k.split()
