@@ -1,6 +1,7 @@
 """Insolvency and court proceedings into the graph, from official gazettes: The Gazette (UK, 2008 on) and BODACC (France, 2008 on).
 Notices about one company are read in order and become one event per proceeding: what it is, when it opened, whether it is still
-open, when it closed and how many notices back it. Joined on the official company number only, never on a name.
+open, when it closed and how many notices back it. Joined on the official company number; a UK
+notice printed without a number goes to the one company that carries, or carried, that legal name, which is unique by law.
 Only companies already in the graph are kept, so sole traders in the French notices are left out."""
 import collections, datetime, gzip, os, re, sys
 from multiprocessing import get_context
@@ -14,8 +15,22 @@ FINAL = {"2435", "2445", "2458"}
 LIQ = ("solvent_liquidation", "insolvent_liquidation", "compulsory_liquidation")
 NAME = {}   # UK companies as named in their latest notice: most have since left the live register
 def years(n): return TODAY - datetime.timedelta(days=365 * n)
+LONE = set()
+def canon(n):
+    s = " ".join(norm(str(n or "").replace("&", " and "))); s = re.sub(r"\bP L C\b", "PLC", s); s = re.sub(r"\bL L P\b", "LLP", s); return re.sub(r"\bLTD$", "LIMITED", re.sub(r"\bPUBLIC LIMITED COMPANY$", "PLC", s))
+def byname(i):   # companies on the UK register whose present or past legal name appears in a notice that gives no number
+    d = store.get(f"src/graph/uk-v1/entities/{i:03d}.jl.gz"); out = []
+    for line in gzip.decompress(d).decode().split("\n") if d else []:
+        if '"GB-CH:' not in line: continue
+        e = json.loads(line); n = next((x[6:] for x in e.get("ids") or () if x.startswith("GB-CH:")), None)
+        if not n: continue
+        f = str(e.get("founded") or ""); f = "-".join(reversed(f.split("/"))) if "/" in f else f
+        for j, nm in enumerate([e.get("name"), *[f.get("name") if isinstance(f, dict) else f for f in e.get("former_names") or []]]):
+            k = canon(nm)
+            if k in LONE: out.append((k, n, f, j > 0))
+    return out
 def gb():   # {number: [(date, code, notice id)]}
-    by, st = collections.defaultdict(list), collections.Counter(); blank = []; near = collections.defaultdict(list)
+    by, st = collections.defaultdict(list), collections.Counter(); blank, left = [], []; near = collections.defaultdict(list)
     for k, _ in sorted(store.ls("src/notices/gb/")):
         for line in gzip.decompress(store.get(k)).decode("utf-8", "ignore").split("\n"):
             x = line.split("\t")
@@ -27,7 +42,17 @@ def gb():   # {number: [(date, code, notice id)]}
     for nm, d, c, i in blank:   # a notice without a number belongs to the company of the same name whose numbered notice appeared within 60 days
         s = {n for e, n in near.get(nm, ()) if abs((D(e) - D(d)).days) <= 60}
         if len(s) == 1: by[s.pop()].append((d, c, i)); st["number_from_paired_notice"] += 1
-        else: st["no_number"] += 1
+        else: left.append((canon(nm), d, c, i))
+    # a UK company name is unique by law: the one company that carried the name, and existed when the notice was published, is the company meant
+    LONE.update(x[0] for x in left); reg = collections.defaultdict(set); past = collections.defaultdict(set)
+    for b, (n, nm) in NAME.items(): past[canon(nm)].add(n)
+    with get_context("fork").Pool(4) as pool:
+        for r in pool.imap_unordered(byname, range(NS)):
+            for k, n, f, old in r: reg[k].add((n, f))
+    for k, d, c, i in left:
+        s = {n for n, f in reg.get(k, ()) if f <= d} | past.get(k, set())
+        if len(s) == 1 and len(k.split()) >= 2: by[s.pop()].append((d, c, i)); st["number_from_unique_name"] += 1
+        else: st["no_number_two_companies" if s else "no_number"] += 1
     out = {}
     for n, L in by.items():
         ep = []

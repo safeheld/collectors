@@ -52,7 +52,7 @@ def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("S
     rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3"
     def part(pre, rows):
         n = STEPS.get(len(pre))
-        if len(rows) < 60_000 or not n: yield f"src/serve/{d}/{pre}.{JOB}.jl.gz", [l for _, l in rows]; return
+        if len(rows) < 12_000 or not n: yield f"src/serve/{d}/{pre}.{JOB}.jl.gz", [l for _, l in rows]; return
         parts = collections.defaultdict(list)
         for q, l in rows:
             if len(q) >= n: parts[q[:n]].append((q, l))
