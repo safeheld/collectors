@@ -103,46 +103,40 @@ try:
                          "aliases": [a.findtext("ALIAS_NAME").strip() for a in list(e.iter("INDIVIDUAL_ALIAS")) + list(e.iter("ENTITY_ALIAS")) if (a.findtext("ALIAS_NAME") or "").strip()]}); n += 1
     print("UN", n, flush=True)
 except Exception as e: print("UN error", type(e).__name__, flush=True)
-# EU consolidated financial sanctions list
+# EU consolidated financial sanctions list (European Commission), one row per name, address, birth date or number of each listed party
 try:
-    t = None
-    for u in ("https://webgate.ec.europa.eu/europeaid/fsd/fsf/public/files/csvFullSentencesList_1_1/content?token=dG9rZW4tMjAxNw",
-              "https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSentencesList_1_1/content?token=dG9rZW4tMjAxNw"):
-        try: t = get(u).decode("utf-8-sig"); break
-        except Exception as e: print("EU try", type(e).__name__, flush=True)
-    if t is None: raise RuntimeError("EU list unreachable")
-    rd = csv.DictReader(io.StringIO(t), delimiter=";"); seen = {}
+    rd = csv.DictReader(io.StringIO(get("https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw").decode("utf-8-sig")), delimiter=";"); seen = {}
     for r in rd:
-        uid = r.get("Entity_LogicalId") or r.get("Entity_EU_ReferenceNumber");
+        uid = (r.get("Entity_EU_ReferenceNumber") or r.get("Entity_LogicalId") or "").strip()
         if not uid: continue
-        rec = seen.setdefault(uid, {"list": "EU", "uid": uid, "name": r.get("NameAlias_WholeName") or "", "type": "individual" if (r.get("Entity_SubjectType") or "").lower().startswith("p") else "entity", "programs": r.get("Entity_Regulation_Programme") or "", "regs": []})
-        num, ctry = (r.get("Identification_Number") or "").strip(), r.get("Identification_CountryIso2Code") or iso(r.get("Identification_CountryDescription"))
-        if num and ctry and "regist" in (r.get("Identification_TypeDescription") or "").lower(): rec["regs"].append((ctry, re.sub(r"[^A-Za-z0-9]", "", num)))
-    rows += list(seen.values()); print("EU", len(seen), flush=True)
-except Exception as e: print("EU error", type(e).__name__, flush=True)
-# France's national register of asset freezes: every UN and EU freeze plus France's own, published by the Treasury in one file
-try:
-    j = json.loads(get("https://gels-avoirs.dgtresor.gouv.fr/ApiPublic/api/v1/publication/derniere-publication-fichier-json"))["Publications"]; n = 0
-    for r in j["PublicationDetail"]:
-        d = collections.defaultdict(list)
-        for x in r.get("RegistreDetail") or []: d[x.get("TypeChamp")] += x.get("Valeur") or []
-        person = "physique" in (r.get("Nature") or "").lower(); first = next((v.get("Prenom") for v in d["PRENOM"] if v.get("Prenom")), "") if person else ""
-        base = " ".join(str(v.get("FondementJuridiqueLabel") or v.get("FondementJuridique") or "") for v in d["FONDEMENT_JURIDIQUE"])
-        ids = [(iso(v.get("Pays")) , re.sub(r"[^A-Za-z0-9]", "", str(v.get("Identification") or ""))) for v in d["IDENTIFICATION"] if re.search(r"enregistrement|registration|company|INN|OGRN|registre|fiscal", str(v), re.I)]
-        rows.append({"list": "EU-FR", "uid": str(r.get("IdRegistre")), "name": " ".join(x for x in (first, r.get("Nom")) if x), "type": "individual" if person else "vessel" if "navire" in (r.get("Nature") or "").lower() else "entity", "programs": base[:160] or "EU, UN and French asset freezes",
-                     "regs": [x for x in ids if x[0] and x[1]], "aliases": [v.get("Alias") for v in d["ALIAS"] if v.get("Alias")][:30], "dob": [int(v["Annee"]) for v in d["DATE_DE_NAISSANCE"] if str(v.get("Annee") or "").isdigit()],
-                     "countries": [c for c in (iso(v.get("Pays")) for k in ("NATIONALITE", "ADRESSE_PP", "ADRESSE_PM", "LIEU_DE_NAISSANCE") for v in d[k]) if c]}); n += 1
-    print("EU-FR", n, j.get("DatePublication"), flush=True)
-except Exception as e: print("EU-FR error", type(e).__name__, str(e)[:120], flush=True)
+        nm = " ".join((r.get("NameAlias_WholeName") or "").split())
+        rec = seen.setdefault(uid, {"list": "EU", "uid": uid, "name": nm, "type": "individual" if (r.get("Entity_SubjectType") or r.get("Entity_SubjectType_ClassificationCode") or "").lower().startswith("p") else "entity", "programs": r.get("Entity_Regulation_Programme") or "", "regs": [], "aliases": [], "dob": [], "countries": []})
+        if nm and not rec["name"]: rec["name"] = nm
+        elif nm and nm != rec["name"] and nm not in rec["aliases"]: rec["aliases"].append(nm)
+        if (r.get("BirthDate_Year") or "").isdigit(): rec["dob"].append(int(r["BirthDate_Year"]))
+        elif (r.get("BirthDate_BirthDate") or "")[:4].isdigit(): rec["dob"].append(int(r["BirthDate_BirthDate"][:4]))
+        for k in ("Citizenship_CountryIso2Code", "Address_CountryIso2Code"):
+            c = (r.get(k) or "").strip().upper()
+            if len(c) == 2 and c != "00": rec["countries"].append(c)
+        num, ctry = (r.get("Identification_Number") or "").strip(), (r.get("Identification_CountryIso2Code") or "").strip().upper()
+        if num and len(ctry) == 2 and re.search(r"regist|tax|fiscal", (r.get("Identification_TypeDescription") or r.get("Identification_TypeCode") or "").lower()): rec["regs"].append((ctry, re.sub(r"[^A-Za-z0-9]", "", num)))
+    seen = {k: v for k, v in seen.items() if v["name"]}; rows += list(seen.values()); print("EU", len(seen), "fields", len(rd.fieldnames or []), collections.Counter(v["type"] for v in seen.values()), flush=True)
+except Exception as e: print("EU error", type(e).__name__, str(e)[:120], flush=True)
 # Switzerland (SECO)
 try:
-    x = ET.fromstring(get("https://www.sesam.search.admin.ch/sesam-search-web/pages/downloadXmlGesamtliste.xhtml?lang=en&action=downloadXmlGesamtlisteAction")); n = 0
+    import subprocess
+    for t in range(8):   # the server often breaks off: only a file with its closing tag counts
+        b = subprocess.run(["curl", "-sS", "--max-time", "280", "-A", UA["User-Agent"], "https://www.sesam.search.admin.ch/sesam-search-web/pages/downloadXmlGesamtliste.xhtml?lang=en&action=downloadXmlGesamtlisteAction"], capture_output=True).stdout
+        if b.rstrip().endswith(b"</swiss-sanctions-list>"): break
+        print("CH-SECO broken off at", len(b), flush=True)
+    x = ET.fromstring(b); n = 0; last = collections.Counter()
     place = {p.get("ssid"): p.findtext("country") for p in x.iter("place")}; prog = {}
     for p in x.iter("sanctions-program"):
         nm = next((k.text for k in p.findall("program-name") if k.get("lang") == "eng"), None) or p.findtext("program-name")
         for q in p.findall("sanctions-set"): prog[q.get("ssid")] = nm
     for t in x.iter("target"):
-        if any(m.get("modification-type") == "de-listed" for m in t.findall("modification")[:1]): continue
+        ms = sorted(t.findall("modification"), key=lambda m: m.get("effective-date") or m.get("enactment-date") or m.get("publication-date") or ""); state = ms[-1].get("modification-type") if ms else None; last[state] += 1
+        if state == "de-listed": continue   # the file also keeps parties that have since been removed
         for kind, typ in (("individual", "individual"), ("entity", "entity"), ("object", "vessel")):
             for e in t.findall(kind):
                 nm = []
@@ -152,15 +146,15 @@ try:
                 if not nm: continue
                 rows.append({"list": "CH-SECO", "uid": t.get("ssid"), "name": nm[0], "type": typ, "programs": prog.get(t.findtext("sanctions-set-id")) or "Swiss sanctions", "regs": [], "aliases": nm[1:31],
                              "dob": [int(q.get("year")) for q in e.iter("day-month-year") if (q.get("year") or "").isdigit()], "countries": [c for c in [iso(place.get(q.get("place-id"))) for q in e.iter("address")] + [iso(q.findtext("country")) for q in e.iter("nationality")] if c]}); n += 1
-    print("CH-SECO", n, flush=True)
+    print("CH-SECO", n, dict(last), flush=True)
 except Exception as e: print("CH-SECO error", type(e).__name__, str(e)[:120], flush=True)
 # Canada (Special Economic Measures Act and Magnitsky list)
 try:
     x = ET.fromstring(get("https://www.international.gc.ca/world-monde/assets/office_docs/international_relations-relations_internationales/sanctions/sema-lmes.xml")); n = 0
     for r in x.iter("record"):
-        f = {k.tag: (k.text or "").strip() for k in r}; ent = f.get("EntityOrShip") or f.get("Entity") or ""; nm = ent or " ".join(v for v in (f.get("GivenName"), f.get("LastName")) if v)
+        f = {k.tag.split("-")[0]: (k.text or "").strip() for k in r}; ent = f.get("EntityOrShip") or f.get("Entity") or ""; nm = ent or " ".join(v for v in (f.get("GivenName"), f.get("LastName")) if v)
         if not nm: continue
-        rows.append({"list": "CA-SEMA", "uid": f"{f.get('Country', '')[:40]}|{f.get('Schedule', '')}|{f.get('Item', '')}|{nm[:60]}", "name": nm, "type": "entity" if ent else "individual", "programs": f.get("Country") or "Canadian sanctions", "regs": [],
+        rows.append({"list": "CA-SEMA", "uid": f"{f.get('Country', '')[:40]}|{f.get('Schedule', '')}|{f.get('Item', '')}|{nm[:60]}", "name": nm, "type": "vessel" if f.get("ShipIMONumber") else "entity" if ent else "individual", "programs": "Canada, " + (f.get("Country") or "sanctions").split("/")[0].strip(), "regs": [],
                      "aliases": [a.strip() for a in re.split(r"[;,]", f.get("Aliases") or "") if len(a.strip()) > 3][:20], "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", f.get("DateOfBirthOrShipBuildDate") or f.get("DateOfBirth") or "")], "countries": [c for c in [iso((f.get("Country") or "").split("/")[0].strip())] if c]}); n += 1
     print("CA-SEMA", n, flush=True)
 except Exception as e: print("CA-SEMA error", type(e).__name__, str(e)[:120], flush=True)
