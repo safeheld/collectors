@@ -1,13 +1,13 @@
 name: World accounts
 on:
-  workflow_dispatch:
+  workflow_dispatch: { inputs: { cc: { default: '["fr","lv","ee","us"]' } } }
   schedule: [{ cron: "23 3 * * 0" }]
 permissions: { contents: read, id-token: write }
 jobs:
   accounts:
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy: { fail-fast: false, matrix: { cc: [fr, lv, ee, us] } }
+    strategy: { fail-fast: false, matrix: { cc: "${{ fromJSON(inputs.cc || '[\"fr\",\"lv\",\"ee\",\"us\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 registers/world_accounts.py ${{ matrix.cc }}

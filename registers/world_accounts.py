@@ -125,6 +125,8 @@ def sec(nm):
     r = {"id": "SEC-CIK:" + str(int(m["cik"])), "name": m.get("name"), "lei": m.get("lei"), "ein": None if set(m.get("ein") or "0") <= {"0"} else m.get("ein"), "tickers": m.get("tickers") or [], "exchanges": [x for x in (m.get("exchanges") or []) if x], "sector": m.get("sicDescription"),
          "formed_in": m.get("stateOfIncorporationDescription") or m.get("stateOfIncorporation"), "address": ", ".join(str(a[k]) for k in ("street1", "street2", "city", "stateOrCountryDescription", "zipCode") if a.get(k)), "city": a.get("city"), "region": a.get("stateOrCountry"), "postcode": a.get("zipCode"),
          "former_names": [x.get("name") for x in m.get("formerNames") or []][:6], "last_filing": max(((m.get("filings") or {}).get("recent") or {}).get("filingDate") or [""])}
+    so = [x for u in f.get("dei", {}).get("EntityCommonStockSharesOutstanding", {}).get("units", {}).values() for x in u]   # latest count on a filing's cover
+    if so: x = max(so, key=lambda x: (x.get("filed") or "", x.get("end") or "")); r["shares"], r["shares_as_of"] = x["val"], x.get("end")
     r = {k: v for k, v in r.items() if v}
     if ends and ends[0] >= "2021":
         at = lambda e: {k: s[k][e][0] for k in s if e in s[k]}
