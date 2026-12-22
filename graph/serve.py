@@ -44,6 +44,7 @@ def name_out(e):
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
     for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
+alias = {}
 with ThreadPoolExecutor(16) as ex:
     for i in range(JOB, NS, JOBS):
         for kind in ("entities", "links"):
@@ -66,10 +67,22 @@ with ThreadPoolExecutor(16) as ex:
                             if cnt[x] <= 4000 or obj.get("type") in ("same_as", "sanctioned_as", "accounts", "ultimate_parent_of"): keys.add(x[3:7])
                     for k in keys: buckets.setdefault(k, []).append(line)
             for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
+        for b in builds:   # official numbers that lead to a record filed under another number (an LEI to the UK company that holds it)
+            p = f"src/graph/{b}/ids/{i:03d}.jl.gz"
+            if p not in have: continue
+            for line in gzip.decompress(store.get(p)).decode().split("\n"):
+                if not line: continue
+                try: r = json.loads(line)
+                except ValueError: continue
+                sch, _, v = str(r.get("id") or "").partition(":")
+                if not v or "PERSON" in sch or company_bid(sch, v) == r["bid"]: continue
+                h = h16(f"{sch}:{v.strip().upper()}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {r['bid']}")
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
 flush_names(); names = sorted(os.listdir(NAMEDIR))
 with ThreadPoolExecutor(10) as ex:
     for fn in names: gate.acquire(); ex.submit(up, f"src/serve/names3/{fn[:-3]}.{JOB}.jl.gz", open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n"))
-print("serve files", n, "name files", len(names), "failed", len(fails), flush=True)
+with ThreadPoolExecutor(10) as ex:
+    for k, v in alias.items(): gate.acquire(); ex.submit(up, f"src/serve/ids/{k}.{JOB}.gz", v)
+print("aliases", sum(map(len, alias.values())), "serve files", n, "name files", len(names), "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
 store.put(f"src/serve/meta4.{JOB}.json", json.dumps({"builds": builds, "files": n, "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
