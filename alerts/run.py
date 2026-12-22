@@ -41,6 +41,7 @@ for src, wk in [("store", k) for k in lists] + local:
     W.append((client, w, watched, via, []))
 anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
 n = 0
+recent = (datetime.date.fromisoformat(day) - datetime.timedelta(days=5)).isoformat()
 for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of millions of signals
     build = k.split("/")[2]
     for s in lines(k):
@@ -51,6 +52,8 @@ for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of m
             if s.get("signal") in ("coverage_added", "entity_new") and not w.get("include_coverage"): continue
             if str(s.get("signal", "")).startswith("restated_"): continue
             if build.startswith("resolve") and not w.get("include_matching"): continue
+            lk = s.get("link") or {}
+            if lk.get("type") == "event" and (lk.get("event") == "news_mention" or str(lk.get("from_date") or "") < recent or s.get("signal") == "link_removed"): continue   # only fresh adverse events alert
             hit = next((x for x in ends if x in watched), None)
             if hit: alerts.append({"client": client, "date": day, "reason": "direct", "watched": watched[hit], "build": build, "signal": s}); continue
             hit = next((x for x in ends if x in via), None)
