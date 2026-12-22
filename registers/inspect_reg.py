@@ -1,6 +1,6 @@
 import subprocess, functools, zipfile, io, re, csv, collections
 print = functools.partial(print, flush=True)
-subprocess.run("pip install -q openpyxl pyxlsb", shell=True); import openpyxl
+subprocess.run("pip install -q openpyxl pyxlsb", shell=True); import site, sys; sys.path.append(site.getusersitepackages()); import openpyxl
 def g(u, f, t=280):
     r = subprocess.run(["curl", "-sSL", "--connect-timeout", "20", "--max-time", str(t), "-A", "Mozilla/5.0 Buckingham-Intelligence/1.0", "-o", f, "-w", "%{http_code} %{size_download}", u], capture_output=True); return r.stdout.decode(), r.stderr.decode()[:120]
 B = "https://climate.ec.europa.eu/document/download/"
