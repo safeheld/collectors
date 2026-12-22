@@ -37,7 +37,11 @@ def subs(text):   # (name, place, percent) for each line or line pair that reads
             m = re.match(r"(.{4,130}?)\s*[(,–-]\s*(?:an?\s+)?([A-Z][A-Za-z .]{3,28}?)\s*(?:corporation|limited liability company|company|limited partnership|partnership)?\)?$", line)
             if m and place(m.group(2)) and ORG.search(" ".join(norm(m.group(1)))): out.setdefault(m.group(1).strip(" ,"), (place(m.group(2)), None))
     return [(re.sub(r"\s*\(?\d?\)?\*+$|\s*\(\d+\)$", "", re.sub(r"^[>*•·\-–\s]+", "", n)).strip(), p, pc) for n, (p, pc) in out.items()]
-REG = {"GB": "uk-v1", "FR": "fr-v1", "NO": "no-v1", "FI": "fi-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "CA": "ca-v1", "MX": "mx-v1", "ES": "es-v1", "EE": "ee-v1", "LV": "lv-v1", "BR": "br-v1-0"}
+REG = {"GB": "uk-v1", "FR": "fr-v1", "NO": "no-v1", "FI": "fi-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "CA": "ca-v1", "MX": "mx-v1", "ES": "es-v1", "EE": "ee-v1", "LV": "lv-v1", "BR": "br-v1-0", "BR1": "br-v1-1", "BR2": "br-v1-2", "BR3": "br-v1-3", "JP": "jp-v1", "WW": "ww-v1", "CO": "co-v1", "DE": "de-v1"}
+FORM = {"PLC", "SA", "SAB", "SABDECV", "DE", "CV", "CORP", "CORPORATION", "CO", "COMPANY", "LTD", "LIMITED", "INC", "INCORPORATED", "AG", "NV", "BV", "SE", "SPA", "ASA", "AB", "AS", "PUBL", "KK", "KABUSHIKI", "KAISHA", "THE", "AND", "Y", "OYJ", "OY", "SAS", "LTDA", "SCA", "ADR", "ADS", "AKTIENGESELLSCHAFT", "AKTIEBOLAGET", "AKTIEBOLAG", "SOCIETE", "ANONYME", "SOCIEDAD", "ANONIMA", "NAAMLOZE", "VENNOOTSCHAP"}
+def words(c, n):   # the distinctive words in any order: "Petrobras - Petroleo Brasileiro SA" is "Petroleo Brasileiro S.A. Petrobras"; for the UK a public company stays apart from a private one
+    s = re.sub(r"\b([A-Z0-9]) (?=[A-Z0-9]\b)", r"\1", " ".join(norm(n))); w = s.split(); k = sorted({x for x in w if x not in FORM})
+    return f"{'PLC ' if c == 'GB' and 'PLC' in w else ''}{' '.join(k)}" if len("".join(k)) >= (2 if c == "GB" and "PLC" in w else 4) else None
 NEED = set()   # ("US", name, state) | ("Z", name, zip) | ("N", name) | ("C", country, exact name)
 def scan(t):   # US names from the state registers and every country's names from LEI holders and national registers
     b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
@@ -54,6 +58,9 @@ def scan(t):   # US names from the state registers and every country's names fro
         else:
             k = ("C", c[:2], " ".join(norm(e.get("name"))))
             if k in NEED: out.append((k, 0 if not gl else 1, e["bid"], live))
+            for nm in {e.get("name"), e.get("name_en")} - {None}:
+                k = ("K", c[:2], words(c[:2], nm))
+                if k[2] and k in NEED: out.append((k, 0 if not gl else 1, e["bid"], live))
     return out
 def main():
     rows = [json.loads(x) for x in gzip.decompress(store.get("src/fin/us/latest.jl.gz")).decode().split("\n") if x]; by = {r["id"][8:]: r for r in rows}
@@ -64,12 +71,12 @@ def main():
             if c not in ex or r["date"] > ex[c]["date"]: ex[c] = r
     S = {c: (r, subs(r["text"])) for c, r in ex.items()}; st = collections.Counter(filers=len(rows), exhibits=len(S), exhibits_read=sum(1 for _, s in S.values() if s), subsidiaries=sum(len(s) for _, s in S.values()))
     print(dict(st), flush=True)
-    clean = lambda n: re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", (n or "").strip(), flags=re.I)
-    def cand(n, pl, z=None, single=False):
+    clean = lambda n: re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", (n or "").strip(), flags=re.I).rstrip(" /")
+    def cand(n, pl, z=None, single=False, listed=False):
         u = usname(n)
-        if pl and pl[0] != "US": return [("C", pl[0], " ".join(norm(n)))]
+        if pl and pl[0] != "US": return [("C", pl[0], " ".join(norm(n)))] + ([("K", pl[0], words(pl[0], n))] if listed and words(pl[0], n) else [])
         return ([("US", u, pl[1])] if pl and pl[1] else []) + ([("Z", u, z[:5])] if z and re.match(r"\d{5}", z) else []) + ([("N", u)] if single else [])
-    F = {c: cand(clean(r["name"]), place(r.get("formed_in")), r.get("postcode"), bool(r.get("exchanges"))) for c, r in by.items()}
+    F = {c: cand(clean(r["name"]), place(r.get("formed_in")), r.get("postcode"), bool(r.get("exchanges")), bool(r.get("exchanges") or r.get("tickers"))) for c, r in by.items()}
     for ks in F.values(): NEED.update(ks)
     for _, s in S.values():
         for n, p, _ in s: NEED.update(cand(n, p))
@@ -82,7 +89,7 @@ def main():
         if not x: return None
         best = min(x.values()); w = [b for b, v in x.items() if v == best] if len(x) > 1 and best[0] == 0 and len([1 for v in x.values() if v[0] == 0]) == 1 else list(x) if len(x) == 1 else [b for b, v in x.items() if v[0] == 0]
         return w[0] if len(w) == 1 else None
-    METH = {"US": ("us_legal_name+formation_state", 0.93), "Z": ("us_legal_name+zip", 0.9), "N": ("us_legal_name+formation_state", 0.88), "C": ("country+unique_legal_name", 0.9)}
+    METH = {"US": ("us_legal_name+formation_state", 0.93), "Z": ("us_legal_name+zip", 0.9), "N": ("us_legal_name+formation_state", 0.88), "C": ("country+unique_legal_name", 0.9), "K": ("country+unique_legal_name", 0.88)}
     W = Writer("sec-v1", ["entities", "ids", "links"]); seen = set()
     def both(l): W.put("links", l["from"], l); (l["to"] != l["from"] and W.put("links", l["to"], l))
     BID = {}

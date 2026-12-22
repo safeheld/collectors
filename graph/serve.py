@@ -63,6 +63,18 @@ COMMON = {"BANCO", "BANK", "BANQUE", "GRUPO", "GROUPE", "GRUPPE", "COMPANIA", "C
 alias = {}
 with ThreadPoolExecutor(16) as ex:
     for i in range(JOB, NS, JOBS):
+        also = {}   # official numbers filed under another number (the LEI of a UK company): shown on the company, and they lead to it
+        for b in builds:
+            p = f"src/graph/{b}/ids/{i:03d}.jl.gz"
+            if p not in have: continue
+            for line in gzip.decompress(store.get(p)).decode().split("\n"):
+                if not line: continue
+                try: r = json.loads(line)
+                except ValueError: continue
+                sch, _, v = str(r.get("id") or "").partition(":")
+                if not v or "PERSON" in sch or company_bid(sch, v) == r["bid"]: continue
+                h = h16(f"{sch}:{v.strip().upper()}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {r['bid']}")
+                if re.match(r"LEI|[A-Z]{2}-[A-Z]", sch): also.setdefault(r["bid"], {})[r["id"]] = 1
         for kind in ("entities", "links"):
             buckets, cnt = {}, {}
             for b in builds:
@@ -75,7 +87,9 @@ with ThreadPoolExecutor(16) as ex:
                     try: obj = json.loads(line)
                     except ValueError: continue
                     if b == "ro-v1" and kind == "entities" and obj.get("status") not in (None, "Active", "Struck off"): obj.pop("status"); line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))   # status codes whose meaning is not confirmed are not shown
-                    if kind == "entities": keys = {obj["bid"][3:7]}; name_out(obj)
+                    if kind == "entities":
+                        keys = {obj["bid"][3:7]}; name_out(obj); more = [x for x in also.get(obj["bid"], ()) if x not in (obj.get("ids") or ())] if obj.get("ids") else None
+                        if more: obj["ids"] = obj["ids"] + more[:8]; line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
                     else:   # under every end in this shard; a hub (a formation agent, a nominee owner) keeps its first 4,000 so one record never slows its neighbours
                         keys = set()
                         for x in {obj.get("from"), obj.get("to"), *(obj.get("candidates") or [])} - {None}:
@@ -84,16 +98,6 @@ with ThreadPoolExecutor(16) as ex:
                             if cnt[x] <= 4000 or obj.get("type") in ("same_as", "sanctioned_as", "accounts", "ultimate_parent_of"): keys.add(x[3:7])
                     for k in keys: buckets.setdefault(k, []).append(line)
             for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
-        for b in builds:   # official numbers that lead to a record filed under another number (an LEI to the UK company that holds it)
-            p = f"src/graph/{b}/ids/{i:03d}.jl.gz"
-            if p not in have: continue
-            for line in gzip.decompress(store.get(p)).decode().split("\n"):
-                if not line: continue
-                try: r = json.loads(line)
-                except ValueError: continue
-                sch, _, v = str(r.get("id") or "").partition(":")
-                if not v or "PERSON" in sch or company_bid(sch, v) == r["bid"]: continue
-                h = h16(f"{sch}:{v.strip().upper()}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {r['bid']}")
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
 flush_names(); names = sorted(os.listdir(NAMEDIR)); nf = 0
 with ThreadPoolExecutor(10) as ex:
