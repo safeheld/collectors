@@ -13,10 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: 12
-      matrix: { b: ["uk", "fr", "ee_no ee", "ee_no no", "fi_lv fi", "fi_lv lv", "cz", "se", "ch", "sk", "au", "ca", "us", "ww", "corg", "cysi", "hmrc", "br 0 4", "br 1 4", "br 2 4", "br 3 4", "sec", "sechold", "listings", "usx", "icij", "env", "znames", "ecmd", "ny"] }
+      matrix: { b: ["uk", "fr", "ee_no ee", "ee_no no", "fi_lv fi", "fi_lv lv", "cz", "se", "ch", "sk", "au", "ca", "us", "ww", "corg", "cysi", "hmrc", "br 0 4", "br 1 4", "br 2 4", "br 3 4", "sec", "sechold", "listings", "usx", "icij", "env", "znames", "ecmd", "ny", "hk"] }
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q pycountry openpyxl numpy ijson
+      - run: pip install -q pycountry openpyxl numpy ijson xlrd
       - run: set -- ${{ matrix.b }}; f=$1; shift; python3 graph/build_$f.py "$@"
   trade:   # customs records: who imports, exports and ships to whom
     if: (inputs.from || 'registers') == 'registers'

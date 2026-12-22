@@ -1,0 +1,11 @@
+name: Graph build HK
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q xlrd
+      - run: python3 graph/build_hk.py
