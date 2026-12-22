@@ -1,0 +1,29 @@
+"""Identity of foreign company owners named in ownership registers. The filer types the registration number by hand, so it can be
+junk ("N/A", "Delaware", ".") or repeat across courts and states (a German HRB number). A record is therefore country + usable
+number + first distinctive name word; without a usable number it is country + name. Different companies are never folded together."""
+import gzip, json, re, collections
+from core import store, NS, company_bid, norm
+from resolve_keys import SUF
+def num(x): return re.sub(r"[^A-Z0-9]", "", str(x or "").upper()).lstrip("0")
+def usable(x): n = num(x); return len(n) >= 4 and sum(ch.isdigit() for ch in n) >= 3
+def word(name): return next((w for w in norm(name) if w not in SUF), "")
+def bid(c, reg, name):
+    if usable(reg): return company_bid("FOREIGN-REG2", f"{c}|{num(reg)}|{word(name)}"), "country+reg_no"
+    return company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(name))}"), "country+name"
+def keys(c, n):   # how one number may be written on either side
+    out = {n}
+    if c == "BR" and len(n) >= 12: out.add(n.zfill(14)[:8].lstrip("0"))      # branch number -> company root
+    if c == "JP" and len(n) == 13: out.add(n[1:].lstrip("0"))                # 13-digit corporate number = check digit + registry number
+    return out
+def index(builds=("uk-v1", "ee-v1", "cz-v1")):
+    ix = collections.defaultdict(dict)
+    for b in builds:
+        for i in range(NS):
+            d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
+            for line in gzip.decompress(d).decode().split("\n") if d else []:
+                if '"country+reg_no"' not in line: continue
+                e = json.loads(line)
+                if e.get("identity") != "unresolved" or not usable(e.get("reg_no")): continue
+                for k in keys(e.get("country"), num(e["reg_no"])): ix[(e.get("country"), k)][e["bid"]] = word(e.get("name"))
+    print("foreign owners with usable numbers", len(ix), flush=True)
+    return ix

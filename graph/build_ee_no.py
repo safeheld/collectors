@@ -4,7 +4,7 @@ register's own hashed personal code, so the same person is one ID across every E
 NO: all entities (organisation number) and all roles (board, CEO, auditors, owners of sole proprietorships). People keyed by
 name and birth month (name+dob). Company role-holders keyed by organisation number."""
 import gzip, io, json, os, sys, zipfile, csv, collections
-sys.path.insert(0, os.path.dirname(__file__)); from core import *
+sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreign as foreign_ids
 import ijson, pycountry
 keys = [k for k, _ in store.ls("src/reg/")]; day = sorted({k.split("/")[2] for k in keys})[-1]
 def blob(name):
@@ -39,8 +39,8 @@ if which == "ee":
                 nm = " ".join(x for x in (p.get("eesnimi"), p.get("nimi_arinimi") or p.get("nimi")) if x)
                 if legal and regc: ob, meth, conf = company_bid("EE-REG", str(regc)), "official_id", 1.0
                 elif legal and fc and fcc:
-                    ob, meth, conf = company_bid("FOREIGN-REG", f"{fcc}|{str(fc).replace(' ', '').upper()}"), "country+reg_no", 0.9
-                    W.put("entities", ob, {"bid": ob, "kind": "company", "name": nm, "country": fcc, "identity": "unresolved", "method": meth, "ev": ev})
+                    (ob, meth), conf = foreign_ids.bid(fcc, fc, nm), 0.9
+                    W.put("entities", ob, {"bid": ob, "kind": "company", "name": nm, "country": fcc, "reg_no": str(fc), "identity": "unresolved", "method": meth, "ev": ev})
                 elif not legal and p.get("isikukood_hash"):
                     ob, meth, conf = person_bid(f"EE-PID:{p['isikukood_hash']}"), "official_id", 1.0
                     W.put("entities", ob, {"bid": ob, "kind": "person", "name": nm, "country": iso(p.get("aadress_riik")) or "EE", "method": meth})

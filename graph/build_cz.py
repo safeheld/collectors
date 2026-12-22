@@ -4,7 +4,7 @@ Companies (ICO, name, legal form, seat), officers (statutory body, supervisory b
 foreign corporate owners by country + registration number."""
 import gzip, io, os, sys, collections
 import xml.etree.ElementTree as ET
-sys.path.insert(0, os.path.dirname(__file__)); from core import *
+sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreign as foreign_ids
 keys = [k for k, _ in store.ls("src/reg/")]
 day = sorted({k.split("/")[2] for k in keys if k.split("/")[3] == "cz"})[-1]
 files = sorted({k.rsplit(".part", 1)[0] for k in keys if k.startswith(f"src/reg/{day}/cz/")})
@@ -71,8 +71,7 @@ for f in files:
 for item in pending:
     if len(item) < 5: continue
     nm, reg, cn, cb, l = item; c = cmap.get(cn or "")
-    if reg and c: ob, meth = company_bid("FOREIGN-REG", f"{c}|{reg.upper()}"), "country+reg_no"
-    else: ob, meth = company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(nm))}"), "name_only"
+    ob, meth = foreign_ids.bid(c, reg if c else None, nm)
     W.put("entities", ob, {"bid": ob, "kind": "company", "name": nm, "country": c, "reg_no": reg, "method": meth, "identity": "unresolved"})
     W.put("links", ob, dict(l, **{"from": ob, "to": cb})); st["foreign_owner_links"] += 1; st["foreign_with_reg"] += meth == "country+reg_no"
 W.close(dict(st))

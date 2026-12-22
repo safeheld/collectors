@@ -119,6 +119,8 @@ try:
     rows += list(seen.values()); print("EU", len(seen), flush=True)
 except Exception as e: print("EU error", type(e).__name__, flush=True)
 SCHEME = {"GB": "GB-CH", "FR": "FR-SIREN", "CO": "CO-NIT"}
+import foreign as foreign_ids
+FOREIGN = foreign_ids.index()
 W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
 for r in rows:
     b = company_bid("SANCTION", f"{r['list']}:{r['uid']}")
@@ -137,7 +139,12 @@ for r in rows:
             else:
                 # any other country: the same ID the UK ownership register uses for a foreign owner (country + registration number),
                 # so a sanctioned Russian or other foreign company that owns a UK company is joined directly
-                cb = company_bid("FOREIGN-REG", f"{c}|{num.upper()}")
+                said = {foreign_ids.word(x) for x in [r["name"], *(r.get("aliases") or [])]}
+                hits = [x for k in foreign_ids.keys(c, foreign_ids.num(num)) for x, w in FOREIGN.get((c, k), {}).items() if w in said]
+                cb = hits[0] if hits else company_bid("FOREIGN-REG", f"{c}|{num.upper()}")
+                for x in hits[1:]:
+                    rec = {"from": x, "to": b, "type": "sanctioned_as", "list": r["list"], "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
+                    W.put("links", x, rec); W.put("links", b, rec); linked += 1
             rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "basis": "source_states", "conf": 1.0, "method": "official_id",
                    "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, rec); W.put("links", b, rec); linked += 1

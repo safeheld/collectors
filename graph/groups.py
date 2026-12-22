@@ -5,12 +5,13 @@ from core import store, NS
 STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref", "us_legal_name+formation_state", "us_legal_name+zip", "country+legal_name+postcode"}
 STUB = {"country+exact_legal_name_unique"}
 BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1")   # the only builds that write same_as
-def load():
+def load(skip=()):
     par, score, seen, n = {}, collections.Counter(), set(), 0
     def find(x):
         while par.get(x, x) != x: par[x] = par.get(par[x], par[x]); x = par[x]
         return x
     for b in BUILDS:
+        if b in skip: continue
         for i in range(NS):
             d = store.get(f"src/graph/{b}/links/{i:03d}.jl.gz")
             if not d: continue
@@ -29,5 +30,5 @@ def load():
     for ms in g.values():
         lead = max(ms, key=lambda x: (score[x], x))
         for x in ms: canon[x] = lead
-    print("groups", len(g), "records", len(canon), "links", n, "largest", max(map(len, g.values()), default=0), flush=True)
+    print("groups", len(g), "records", len(canon), "links", n, "largest", [(len(x), canon[x[0]]) for x in sorted(g.values(), key=len, reverse=True)[:12]], flush=True)
     return canon

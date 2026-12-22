@@ -1,7 +1,7 @@
 """Load UK companies (Companies House), their controllers (PSC, ownership bands as reported) and GLEIF entities
 and parent links into the graph. Official numbers are the keys; GLEIF adds LEIs and parents, never replaces the UK number."""
 import gzip, json, sys, os, re
-sys.path.insert(0, os.path.dirname(__file__)); from core import *
+sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreign as foreign_ids
 import pycountry
 ISO_FIX = {"ENGLAND": "GB", "WALES": "GB", "SCOTLAND": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UNITED KINGDOM": "GB", "UK": "GB", "GREAT BRITAIN": "GB",
   "USA": "US", "UNITED STATES": "US", "DELAWARE": "US", "NEW YORK": "US", "CALIFORNIA": "US", "BRITISH VIRGIN ISLANDS": "VG", "BVI": "VG", "JERSEY": "JE", "GUERNSEY": "GG",
@@ -45,7 +45,7 @@ for k, r in records(ch_keys):
 print("UK companies", n, flush=True)
 # 2. PSC controllers
 BAND = re.compile(r"ownership-of-shares-(\d+)-to-(\d+)-percent|ownership-of-shares-(more-than-25|75-to-100)")
-psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0; foreign = set()
+psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0; foreign = collections.defaultdict(dict)
 for k, r in records(psc_keys):
     num = (r.get("num") or "").strip().upper(); cb = company_bid("GB-CH", num)
     kind = r.get("kind") or ""; ctrl = [c for c in (r.get("control") or []) if isinstance(c, str)]
@@ -68,11 +68,12 @@ for k, r in records(psc_keys):
                 rec.update({"from": company_bid("FR-SIREN", reg[:9]), "conf": 1.0, "method": "official_id_crossref"})
             elif c and (reg or r.get("name")):
                 # foreign corporate owner: identity minted from its home country + registration number (or name if none given)
-                fb = company_bid("FOREIGN-REG", f"{c}|{reg}") if reg else company_bid("FOREIGN-NAME", f"{c}|{' '.join(norm(r.get('name')))}")
+                fb, how = foreign_ids.bid(c, reg, r.get("name"))
                 W.put("entities", fb, {"bid": fb, "kind": "company", "name": r.get("name"), "country": c, "reg_no": r.get("reg_no") or None,
-                                       "identity": "unresolved", "method": "country+reg_no" if reg else "country+name", "ev": ev})
-                foreign.add(fb)
-                rec.update({"from": fb, "conf": 0.9 if reg else 0.6, "method": "country+reg_no" if reg else "country+name"})
+                                       "identity": "unresolved", "method": how, "ev": ev})
+                if how == "country+reg_no":
+                    for x in foreign_ids.keys(c, foreign_ids.num(reg)): foreign[(c, x)][fb] = foreign_ids.word(r.get("name"))
+                rec.update({"from": fb, "conf": 0.9 if how == "country+reg_no" else 0.6, "method": how})
             else:
                 rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "reg_no": r.get("reg_no"), "reg_country": r.get("reg_country")})
     elif "individual" in kind:
@@ -111,8 +112,8 @@ for k, r in records(lei_keys):
     # join a foreign owner named in the UK ownership register to its LEI record when country and registry number agree
     c2 = (r.get("country") or "").upper()
     if ra_id and c2 and c2 not in ("GB", "FR"):
-        fb = company_bid("FOREIGN-REG", f"{c2}|{ra_id}")
-        if fb in foreign:
+        for fb, w in {x: w for k2 in foreign_ids.keys(c2, foreign_ids.num(ra_id)) for x, w in foreign.get((c2, k2), {}).items()}.items():
+            if w != foreign_ids.word(r.get("name")): continue   # same number, another company (German courts reuse numbers)
             m = {"from": fb, "to": b, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95,
                  "method": "country+registry_number", "ev": {"src": "gleif", "file": k, "as_of": g_stamp, "lei": lei}}
             W.put("links", fb, m); W.put("links", b, m); same += 1

@@ -1,7 +1,11 @@
 """Shared legal-name key: country + cleaned legal name without company-type words."""
+import unicodedata
 from core import norm
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "SAS", "SL", "GMBH", "BV", "CO", "CORP", "CORPORATION", "SRL", "SPA", "AG", "NV", "DE", "CV",
        "THE", "PLC", "LLP", "AB", "AS", "OY", "SARL", "LTDA", "PTY", "KG", "SE", "BVBA", "SPRL", "SOCIEDAD", "ANONIMA", "COMPANY", "INCORPORATED"}
+def other_script(n):
+    return any(ch.isalpha() and ord(ch) > 0x24F and not 0x1E00 <= ord(ch) <= 0x1EFF for ch in unicodedata.normalize("NFKC", str(n or "")))
 def key(c, n):
+    if other_script(n): return None   # the Latin letters inside a Japanese, Greek or Cyrillic name are not the name
     w = [x for x in norm(n) if x not in SUF]
     return f"{c}|{' '.join(w)}" if c and len(w) >= 1 and len(" ".join(w)) >= 4 else None
