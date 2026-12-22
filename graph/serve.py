@@ -2,7 +2,7 @@
 ID) so one company and its links are read in a fraction of a second, and writes the name index with each record's company
 group. Output: src/serve/{entities4|links4}/{wxyz}.jl.gz and src/serve/names3/{first 3 characters}.{job}.jl.gz
 Usage: serve.py <job> <jobs>"""
-import gzip, os, sys, time, json, threading
+import collections, gzip, os, sys, time, json, threading
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import groups
@@ -30,20 +30,36 @@ def name_out(e):
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
     if w[-3:] == ["P", "L", "C"]: w = w[:-3] + ["PLC"]
-    j = "".join(w); keys = {j[:3]} if len(j) >= 3 else {j} if len(j) == 2 else set()
+    j = "".join(w); keys = {j} if len(j) >= 2 else set()      # each key is the name from one starting point; the file is its first three characters
     short = "".join(x for x in w if x not in SUF)
     if len(short) == 2: keys.add(short)                       # "BP" finds BP PLC
     k = 0
     while k < len(w) - 1 and w[k] in LEAD: k += 1
-    if k and len("".join(w[k:])) >= 3: keys.add("".join(w[k:])[:3])   # "Volvo" finds Aktiebolaget Volvo, "Boeing" finds The Boeing Company
+    if k and len("".join(w[k:])) >= 3: keys.add("".join(w[k:]))   # "Volvo" finds Aktiebolaget Volvo, "Boeing" finds The Boeing Company
     if not keys: return
     r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
-    w = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)   # group size, and a stock market listing, put the main company first
-    if w: r["w"] = w
-    line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
-    for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
+    wt = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)   # group size, and a stock market listing, put the main company first
+    if wt:
+        r["w"] = wt
+        for n, x in enumerate(w[1:4], 1):   # group parents and listed companies are found by any leading word: "Santander" finds Banco Santander
+            if len(x) >= 4 and x not in SUF and x not in LEAD and x not in COMMON: keys.add("".join(w[n:]))
+    line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; fam = "p-" if r["k"] == "person" else ""   # people are kept apart, so a company search reads companies only
+    for q in {(x[:3], x[:15]) for x in keys}: nbuf.setdefault(fam + q[0], []).append(q[1] + "\t" + line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
+STEPS = {3: 5, 5: 8, 8: 12, 12: 15}
+def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("SOCIEDAD", "INVERSIONES") is split again by more characters
+    rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3"
+    def part(pre, rows):
+        n = STEPS.get(len(pre))
+        if len(rows) < 60_000 or not n: yield f"src/serve/{d}/{pre}.{JOB}.jl.gz", [l for _, l in rows]; return
+        parts = collections.defaultdict(list)
+        for q, l in rows:
+            if len(q) >= n: parts[q[:n]].append((q, l))
+        yield f"src/serve/{d}/{pre}.{JOB}.jl.gz", [f'{{"split":{n}}}'] + [l for q, l in rows if len(q) < n or '"w":' in l]
+        for q, r in parts.items(): yield from part(q, r)
+    yield from part(pre.removeprefix("p-"), rows)
+COMMON = {"BANCO", "BANK", "BANQUE", "GRUPO", "GROUPE", "GRUPPE", "COMPANIA", "COMPAGNIE", "GENERAL", "INTERNATIONAL", "INTERNACIONAL", "NATIONAL", "NACIONAL", "GLOBAL", "CAPITAL", "FINANCE", "FINANCIAL", "INVESTMENT", "INVESTMENTS", "INSURANCE", "ENERGY", "TECHNOLOGY", "TECHNOLOGIES", "SERVICES", "SYSTEMS", "INDUSTRIES", "PARTNERS", "TRUST", "FUND", "HOLDINGS", "MANAGEMENT", "PROPERTIES", "REAL", "ESTATE", "UNITED", "AMERICAN", "FIRST", "WITH", "PARA", "VON", "PRIVATE", "PUBLIC", "RESOURCES", "SOLUTIONS"}
 alias = {}
 with ThreadPoolExecutor(16) as ex:
     for i in range(JOB, NS, JOBS):
@@ -79,11 +95,12 @@ with ThreadPoolExecutor(16) as ex:
                 if not v or "PERSON" in sch or company_bid(sch, v) == r["bid"]: continue
                 h = h16(f"{sch}:{v.strip().upper()}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {r['bid']}")
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
-flush_names(); names = sorted(os.listdir(NAMEDIR))
+flush_names(); names = sorted(os.listdir(NAMEDIR)); nf = 0
 with ThreadPoolExecutor(10) as ex:
-    for fn in names: gate.acquire(); ex.submit(up, f"src/serve/names3/{fn[:-3]}.{JOB}.jl.gz", open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n"))
+    for fn in names:
+        for o, ls in name_files(fn): gate.acquire(); ex.submit(up, o, ls); nf += 1
 with ThreadPoolExecutor(10) as ex:
     for k, v in alias.items(): gate.acquire(); ex.submit(up, f"src/serve/ids/{k}.{JOB}.gz", v)
-print("aliases", sum(map(len, alias.values())), "serve files", n, "name files", len(names), "failed", len(fails), flush=True)
+print("aliases", sum(map(len, alias.values())), "serve files", n, "name files", nf, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
 store.put(f"src/serve/meta4.{JOB}.json", json.dumps({"builds": builds, "files": n, "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
