@@ -5,7 +5,7 @@ import gzip, json, os, re, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key
 import groups
-canon = groups.load()
+canon = groups.load(skip=("resolve-lei-v1", "resolve-v1"))   # never treat our own last output as already joined
 BUILDS = {"GB": "uk-v1", "FR": "fr-v1", "EE": "ee-v1", "NO": "no-v1", "FI": "fi-v1", "LV": "lv-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "MX": "mx-v1"}
 pc = lambda x: re.sub(r"[^A-Z0-9]", "", str(x or "").upper())
 def scan(b):
