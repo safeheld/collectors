@@ -1,6 +1,6 @@
 name: News GDELT
 on:
-  workflow_dispatch: { inputs: { day: { default: "" } } }
+  workflow_dispatch: { inputs: { day: { default: "" }, back: { default: "", description: "reprocess this many days back from yesterday" } } }
   schedule: [{ cron: "23 2 * * *" }]
 permissions: { contents: read, id-token: write }
 jobs:
@@ -9,4 +9,5 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - run: python3 news/gdelt.py ${{ inputs.day }}
+      - run: |
+          if [ -n "${{ inputs.back }}" ]; then for i in $(seq 2 ${{ inputs.back }}); do echo $(date -u -d "-$i day" +%Y%m%d); done | xargs -P 3 -n 1 python3 news/gdelt.py; else python3 news/gdelt.py ${{ inputs.day }}; fi
