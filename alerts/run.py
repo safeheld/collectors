@@ -3,7 +3,7 @@ A watchlist is src/watchlists/<client>.json: {"client": ..., "ids": ["GB-CH:0229
 Each day every signal written by the change engine (src/signals/<build>/<date>/) is matched against the watched companies
 and, with depth 1, every company or person directly linked to them (owners, subsidiaries, officers, buyers, suppliers).
 Alerts go to src/alerts/<client>/<date>.jl.gz with the reason: direct, or through which linked party."""
-import gzip, json, os, sys, time, datetime, urllib.request
+import concurrent.futures, gzip, json, os, sys, time, datetime, urllib.request, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from core import *
 import store, groups
 day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d", time.gmtime())
@@ -18,8 +18,8 @@ def bid_of(x):
             if l.startswith(h[3:] + " "): return l.split(" ")[1]
     return company_bid(sch, v)
 n_all = [0]; COVER = False   # set when any watchlist also wants newly covered companies
-def lines(path):
-    try: t = gzip.decompress(store.get(path)).decode()
+def lines(path, d=None):
+    try: t = gzip.decompress(d or store.get(path)).decode()
     except BaseException: return []
     out = []; skip = ('{"signal": "restated_',) + (() if COVER else ('{"signal": "coverage_added', '{"signal": "entity_new'))
     for l in t.strip("\n").split("\n"):
@@ -47,7 +47,7 @@ local = [("local", f) for f in glob.glob(os.path.join(os.path.dirname(__file__),
 W = []   # (client, settings, watched, via, alerts)
 for src, wk in [("store", k) for k in lists] + local:
     w = json.loads(store.get(wk) if src == "store" else open(wk).read()); client = w.get("client") or wk.split("/")[-1][:-5]
-    watched = {bid_of(x): x for x in w.get("ids", [])}; via = {}
+    watched = {bid_of(x): x for x in w.get("ids", [])}; via = {}; w["roots"] = dict(watched)
     for b, label in list(watched.items()):   # every other record of the same company is watched too
         for o, t in neighbours(b).items():
             if t == "same company": watched.setdefault(o, label)
@@ -60,9 +60,20 @@ anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
 COVER = any(x[1].get("include_coverage") for x in W); n = 0
 recent = (datetime.date.fromisoformat(day) - datetime.timedelta(days=5)).isoformat()
 gazette = (datetime.date.fromisoformat(day) - datetime.timedelta(days=45)).isoformat()   # official gazettes publish court proceedings weeks after they open
-for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of millions of signals
+def fetch(k):   # a file written after we changed how a source is read holds only our own re-modelling: seen from its first line and left
+    d = store.get(k)
+    if not d: return k, []
+    head = zlib.decompressobj(31).decompress(d, 4096)
+    if head.startswith(b'{"signal": "restated_'): return k, None
+    return k, lines(None, d)
+def batches():   # 48 files at a time: a heavy rebuild day writes tens of millions of signals
+    with concurrent.futures.ThreadPoolExecutor(12) as ex:
+        for a in range(0, len(sig_files), 48): yield from ex.map(fetch, sig_files[a:a + 48])
+skipped = 0
+for k, L in batches():
     build = k.split("/")[2]
-    for s in lines(k):
+    if L is None: skipped += 1; continue
+    for s in L:
         n += 1
         ends = [x for x in (s.get("from"), s.get("to"), s.get("bid")) if x]
         if not any(x in anyw for x in ends): continue
@@ -80,7 +91,7 @@ for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of m
             if hit:
                 root, rel = via[hit]
                 alerts.append({"client": client, "date": day, "reason": f"linked party ({rel})", "watched": watched[root], "linked_party": hit, "build": build, "signal": s})
-print("signals today", n + n_all[0], "real changes", n, flush=True)
+print("signals read", n + n_all[0], "real changes", n, "files of our own re-modelling left", skipped, flush=True)
 def story(a):   # headlines about one company, one theme and one day are one alert, with the number of stories
     l = a["signal"].get("link") or {}
     return (a["watched"], a.get("linked_party"), l.get("from"), l.get("from_date"), tuple(l.get("categories") or ())) if l.get("event") == "adverse_media" else id(a)
@@ -106,11 +117,15 @@ for client, w, watched, via, alerts in W:
     alerts[:] = first.values()
     # risk movement: today's score for every watched company against the last one stored for this client
     prev = json.loads(store.get(f"src/alerts/{client}/scores.json") or b"{}"); now = {}
-    for b, label in watched.items():
-        try:
-            r = urllib.request.Request(f"{store.STORE}/gh/risk?bid={b}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"})
-            rk = json.load(urllib.request.urlopen(r, timeout=120))
-        except Exception: continue
+    def risk(b):
+        for t in range(3):
+            try: return b, json.load(urllib.request.urlopen(urllib.request.Request(f"{store.STORE}/gh/risk?bid={b}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"}), timeout=120))
+            except Exception: time.sleep(3 * (t + 1))
+        return b, None
+    with concurrent.futures.ThreadPoolExecutor(6) as ex: scored = dict(ex.map(risk, w["roots"]))   # one score per company: its other records are read with it
+    for b, label in w["roots"].items():
+        rk = scored.get(b)
+        if not rk: continue
         now[b] = {"score": rk["score"], "band": rk["band"], "factors": [f["factor"] for f in rk["factors"]], "model": rk.get("method")}
         p = prev.get(b)
         if p and p.get("model") == rk.get("method") and (p["band"] != rk["band"] or abs(p["score"] - rk["score"]) >= 15):
