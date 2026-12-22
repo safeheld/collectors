@@ -37,7 +37,7 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
     return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad)
 DIM = {"controls": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
        "buys_from": (8, "both"), "government_contract": (8, "from"), "shipped_to": (8, "both"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
-       "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from")}
+       "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from"), "emissions": (128, "from")}
 def pos(a):   # position in the entity table, or -1
     a = np.array(a, dtype=np.uint64); p = np.searchsorted(KEYS, a); p[p == len(KEYS)] = 0
     return np.where(KEYS[p] == a, p, -1)
@@ -87,9 +87,9 @@ with ctx.Pool(W, maxtasksperchild=32) as pool:
         if n % 1000 == 0: print("link files", n, m["links"], flush=True)
 co = KD == kinds.get("company", 255); nz = depth[co]; total = int(co.sum()); has = lambda k: int(((nz & k) > 0).sum())
 cnt = np.zeros(len(nz), dtype=np.uint8)
-for k in range(7): cnt += (nz >> k) & 1
+for k in range(8): cnt += (nz >> k) & 1
 D = {"companies": total, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
-     "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_accounts": has(64), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
+     "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_accounts": has(64), "with_emissions": has(128), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
 print("depth", D, flush=True)
 kc = np.bincount(KD, minlength=len(kinds)); cc_n = np.bincount(CT[co], minlength=len(ctrys) + 1)
 out = {"depth": D, "builds": builds, "entities": len(KEYS), "entity_kinds": {k: int(kc[v]) for k, v in kinds.items()}, "entities_with_country": int((CT > 0).sum()),
