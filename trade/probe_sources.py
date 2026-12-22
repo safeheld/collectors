@@ -1,7 +1,7 @@
 """Address lists that exchanges publish as proof of their reserves. Prints column names, networks and counts only."""
 import collections, csv, io, subprocess, zipfile
 UA = "Buckingham Intelligence data@buckinghamcapitalconsulting.co.uk"
-u = "https://static.okx.com/cdn/okx/por/chain/por_csv_2026120300_V2.zip"
+u = "https://static.okx.com/cdn/okx/por/chain/por_csv_2026110100_V1.zip"
 r = subprocess.run(["curl", "-sSL", "--max-time", "600", "-A", UA, "-o", "/tmp/o.zip", "-w", "%{http_code} %{size_download}", u], capture_output=True); print("P okx", r.stdout)
 z = zipfile.ZipFile("/tmp/o.zip"); print("P files", [(i.filename, i.file_size) for i in z.infolist()])
 for i in z.infolist():
