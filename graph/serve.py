@@ -11,6 +11,36 @@ have = {k for k, _ in store.ls("src/graph/")}
 JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 print("builds", builds, flush=True)
 canon = groups.load()
+# how well known a company is, so that "Monzo" finds the bank and not a shop of that name: its group, a stock market listing, licences,
+# headlines, public contracts, the size of its accounts, and being on a sanctions list
+WELL = collections.Counter(); USD = {"USD": 1, "EUR": 1.1, "GBP": 1.3, "DKK": 0.15, "NOK": 0.1, "SEK": 0.1, "CHF": 1.2, "JPY": 0.0067, "CAD": 0.73, "AUD": 0.66, "CNY": 0.14, "INR": 0.012, "BRL": 0.18, "KRW": 0.0007, "PLN": 0.25, "CZK": 0.044}
+import math
+def fame(o):
+    out = collections.Counter(); d = store.get(o)
+    for line in gzip.decompress(d).decode().split("\n") if d else []:
+        if not line: continue
+        try: l = json.loads(line)
+        except ValueError: continue
+        b, t = l.get("from"), l.get("type")
+        if not b or not str(b).startswith("co_") or shard(b) != int(o[-9:-6]): continue
+        b = canon.get(b, b)
+        if t == "event" and l.get("event") in ("adverse_media", "news_mention"): out[(b, "n")] += min(40, l.get("copies") or 1)
+        elif t == "holds_licence" and not re.search("(?i)warn|unauthor|without", str(l.get("licence_type"))): out[(b, "l")] += 1
+        elif t == "sanctioned_as": out[(b, "s")] = 1
+        elif t == "listed_on": out[(b, "q")] = 1
+        elif t == "government_contract": out[(b, "g")] += l.get("awards") or 1
+        elif t == "accounts":
+            f = l.get("figures") or {}; v = max(f.get("turnover") or 0, f.get("total_assets") or 0) * USD.get(l.get("currency"), 0)
+            if v > 1e7: out[(b, "a")] = max(out[(b, "a")], math.log10(v) - 7)
+    return out
+with ThreadPoolExecutor(12) as ex:
+    A = collections.Counter()
+    for c in ex.map(fame, [f"src/graph/{b}/links/{i:03d}.jl.gz" for b in ("news-v1", "licences-v1", "sanctions-v1", "listings-v1", "accounts-v1", "contracts-v1", "sec-v1", "dk-v1") if f"src/graph/{b}/meta.json" in have for i in range(NS)]):
+        for k, v in c.items(): A[k] = max(A[k], v) if k[1] in "sqa" else A[k] + v
+for (b, k), v in A.items(): WELL[b] += {"n": min(400, 4 * v), "l": 40 * min(3, v), "s": 80, "q": 200, "g": 12 * math.log10(1 + v), "a": 40 * v}[k]
+for b, v in groups.KIDS.items(): WELL[canon.get(b, b)] += v
+print("companies with a rank", len(WELL), "above 50", sum(v > 50 for v in WELL.values()), flush=True); del A
+def rank(e): return int(WELL.get(canon.get(e["bid"], e["bid"]), 0) + (200 if e.get("tickers") else 0))
 TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "PROF", "PROFESSOR", "REV", "BARONESS"}
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING", "GMBH", "MBH", "KG", "SL", "SLU", "SAU", "SRL", "SARL", "SAS", "SASU", "LTDA", "PTY", "PTE", "SAB", "CV", "KK", "BVBA", "SPRL", "APS", "DOO", "SRO", "AD", "EOOD", "OU", "UAB", "SIA", "KFT", "SCA", "EIRL", "SPZOO", "OOO", "TOV", "LP", "LLP", "PLLC", "PC", "DAC", "PUBL", "INCORPORATED"}
 LEAD = {"THE", "AKTIEBOLAGET", "AKTIEBOLAG", "AB", "AS", "SOCIETE", "SA", "SAS", "SARL", "PT", "OOO", "OAO", "ZAO", "AO", "PAO", "PJSC", "JSC", "KABUSHIKI", "KAISHA", "KK", "GMBH", "NV", "BV", "OY", "FIRMA", "STE", "ETS"}
@@ -35,7 +65,7 @@ def native_out(e, name):
     if len(k) < 9: return
     en = e.get("name_en") or (e.get("name") if e.get("name") != name else None); r = {"b": e["bid"], "n": name, "c": (e.get("country") or "")[:2] or None, "k": "company", "a": "local", "l": en or name}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
-    wt = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)
+    wt = rank(e)
     if wt: r["w"] = wt
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; nbuf.setdefault(k[:5], []).append(k[:15] + "\t" + line); nsize += len(line)
 def name_out(e):
@@ -71,11 +101,11 @@ def name_out(e):
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
     if e.get("identity") == "unresolved": r["u"] = 1          # only named by somebody else's record: a registered company of that name comes first
     if e.get("alias") and e["alias"] != "en": r["a"] = e["alias"]; r["l"] = e.get("legal")
-    wt = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)   # group size, and a stock market listing, put the main company first
+    wt = rank(e) if e.get("kind") == "company" else 0
     if wt:
         r["w"] = wt
         for n, x in enumerate(w[1:4], 1):   # group parents and listed companies are found by any leading word: "Santander" finds Banco Santander
-            if len(x) >= 4 and x not in SUF and x not in LEAD and x not in COMMON: keys.add("".join(w[n:]))
+            if wt >= 8 and len(x) >= (3 if wt >= 50 else 4) and x not in SUF and x not in LEAD and x not in COMMON: keys.add("".join(w[n:]))
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; fam = "p-" if r["k"] == "person" else ""   # people are kept apart, so a company search reads companies only
     for q in {(x[:3], x[:15]) for x in keys}: nbuf.setdefault(fam + q[0], []).append(q[1] + "\t" + line); nsize += len(line)
     if nsize > 400_000_000: flush_names()

@@ -101,7 +101,7 @@ def pass3():
     # Pass 3: foreign owners named with a registration number (in the UK and Estonian ownership registers) joined to the
     # company's own record in its home register: Estonia, Norway, Finland, Latvia, UK, France.
     import foreign as foreign_ids
-    foreign = foreign_ids.index(); lei_reg = {}
+    foreign = foreign_ids.index(); lei_reg = {}; several = {}   # one register number can stand behind several LEIs (a company and its branches or funds): the one of the same name is the company
     for b in ("uk-v1",):
         for i in range(NS):
             try: t = gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
@@ -114,7 +114,7 @@ def pass3():
                     c = (e.get("country") or "").upper()[:2]; ids = e.get("ids") or []
                     if c in ("GB", "FR") or len(ids) < 2 or not e["bid"].startswith("co_"): continue
                     ra = (ids[1].partition(":")[2] if ":" in ids[1] else "")
-                    for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg[(c, n)] = None if (c, n) in lei_reg else e["bid"]
+                    for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg.setdefault((c, n), []).append((e["bid"], e.get("name")))
                     continue
     SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK"}
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
@@ -127,7 +127,8 @@ def pass3():
                 except ValueError: continue
                 sch, _, v = (r.get("id") or "").partition(":"); c = SCHEME_C.get(sch)
                 if not c: continue
-                ks = foreign_ids.keys(c, foreign_ids.num(v)); lb = next((lei_reg[(c, k)] for k in ks if lei_reg.get((c, k))), None)
+                ks = foreign_ids.keys(c, foreign_ids.num(v)); cand = next((lei_reg[(c, k)] for k in ks if lei_reg.get((c, k))), None) or []; lb = cand[0][0] if len(cand) == 1 else None
+                if len(cand) > 1: several.setdefault((b, i), {})[r["bid"]] = (c, r.get("id"), cand)
                 if lb and lb != r["bid"]:
                     fs[f"lei_joined_{c}"] += 1
                     l = {"from": lb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97,
@@ -138,6 +139,16 @@ def pass3():
                     l = {"from": fb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95,
                          "method": "country+registration_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": r.get("id")}}
                     F.put("links", fb, l); F.put("links", r["bid"], l)
+    from resolve_keys import key as nkey
+    for (b, i), M in several.items():
+        for line in gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode().split("\n"):
+            x = line[line.find('"bid":"') + 7:][:19] if line else None
+            if x not in M: continue
+            e = json.loads(line); c, rid, cand = M[x]; k = nkey(c, e.get("name")); same = [y for y, nm in cand if k and nkey(c, nm) == k]
+            if e.get("kind") != "company" or len(same) != 1 or same[0] == x: fs["lei_several_not_settled"] += 1; continue
+            fs[f"lei_joined_by_number_and_name_{c}"] += 1; M.pop(x)
+            l = {"from": same[0], "to": x, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97, "method": "lei_registry_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": rid}}
+            F.put("links", same[0], l); F.put("links", x, l)
     F.close(dict(fs))
 
 for n, f in (('1', pass1), ('2', pass2), ('3', pass3)):
