@@ -136,7 +136,7 @@ try:
         for q in p.findall("sanctions-set"): prog[q.get("ssid")] = nm
     for t in x.iter("target"):
         ms = sorted(t.findall("modification"), key=lambda m: m.get("effective-date") or m.get("enactment-date") or m.get("publication-date") or ""); state = ms[-1].get("modification-type") if ms else None; last[state] += 1
-        if state == "de-listed": continue   # the file also keeps parties that have since been removed
+        if state not in ("listed", "amended"): continue   # the file also keeps parties since removed and entries with no listing act of their own
         for kind, typ in (("individual", "individual"), ("entity", "entity"), ("object", "vessel")):
             for e in t.findall(kind):
                 nm = []
@@ -173,6 +173,19 @@ try:
                   "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", g(r, "date of birth"))], "countries": [c for c in (iso(v) for v in re.split(r"[;,/]", g(r, "citizenship"))) if c]}
     rows += list(S.values()); print("AU-DFAT", len(S), flush=True)
 except Exception as e: print("AU-DFAT error", type(e).__name__, str(e)[:120], flush=True)
+# a list that could not be read today, or came back much shorter than last time, never silently disappears: yesterday's copy is used and said so
+fam = lambda l: "US-CSL" if l.startswith("US-") else l
+now = collections.defaultdict(list)
+for r in rows: now[fam(r["list"])].append(r)
+rows, used = [], {}
+for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT"):
+    o = f"src/sanctions/last/{l}.json.gz"; d = store.get(o); old = json.loads(gzip.decompress(d)) if d else None
+    if old and len(now[l]) < 0.6 * len(old["rows"]) and not (l == "CH-SECO" and len(old["rows"]) > 15000): print("KEPT LAST COPY", l, len(now[l]), "against", len(old["rows"]), old["day"], flush=True); rows += old["rows"]; used[l] = old["day"]
+    else:
+        rows += now[l]; used[l] = time.strftime("%Y-%m-%d") if now[l] else None
+        if now[l]: store.put(o, gzip.compress(json.dumps({"day": used[l], "rows": now[l]}, ensure_ascii=False).encode()))
+print("lists", {l: (sum(1 for r in rows if fam(r["list"]) == l), d) for l, d in used.items()}, flush=True)
+store.put("src/serve/sanctions/lists.json", json.dumps({l: {"entries": sum(1 for r in rows if fam(r["list"]) == l), "checked": d} for l, d in used.items()}).encode())
 import foreign as foreign_ids
 FOREIGN = foreign_ids.index()
 W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
