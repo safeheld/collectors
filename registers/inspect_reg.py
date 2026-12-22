@@ -1,19 +1,14 @@
-import urllib.request, json, time, functools, concurrent.futures as cf
+import subprocess, functools, re, json, urllib.parse
 print = functools.partial(print, flush=True)
-UA = {"User-Agent": "Buckingham Intelligence info@buckinghamcapitalconsulting.co.uk", "Accept": "application/json"}
-def get(n):
-    u = "https://api-krs.ms.gov.pl/api/krs/OdpisAktualny/%010d?rejestr=P&format=json" % n
-    try: return json.loads(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=30).read())
-    except urllib.error.HTTPError as e: return e.code
-    except Exception as e: return repr(e)[:60]
-t = time.time()
-with cf.ThreadPoolExecutor(6) as ex: R = list(ex.map(get, list(range(500000, 500060)) + list(range(1190000, 1190010)) + list(range(1220000, 1220010))))
-print("seconds", time.time() - t, "ok", sum(isinstance(r, dict) for r in R), [r for r in R if not isinstance(r, dict)][:30])
-def shape(x, d=0):
-    if isinstance(x, dict): return {k: shape(v, d + 1) for k, v in x.items()} if d < 7 else "..."
-    if isinstance(x, list): return [shape(x[0], d + 1)] if x else []
-    return type(x).__name__
-ok = [r for r in R if isinstance(r, dict)]
-big = max(ok, key=lambda r: len(json.dumps(r))); print("KRS", json.dumps(shape(big), ensure_ascii=False)[:5000])
-for r in ok[:3]: d = r["odpis"]["dane"]["dzial1"]; print("KRS ex", json.dumps(d.get("danePodmiotu"), ensure_ascii=False)[:500], json.dumps(d.get("siedzibaIAdres"), ensure_ascii=False)[:300], json.dumps(d.get("kapital"), ensure_ascii=False)[:200], list(d))
-print("KRS dz6", [list((r["odpis"]["dane"].get("dzial6") or {})) for r in ok if r["odpis"]["dane"].get("dzial6")][:10])
+def g(u, n=1500, t=60, r=None):
+    c = ["curl", "-sSL", "--connect-timeout", "20", "--max-time", str(t), "-A", "Mozilla/5.0 Buckingham-Intelligence/1.0", "-D", "/tmp/h", "-o", "/tmp/o", "-w", "%{http_code} %{size_download}"] + (["-r", r] if r else []) + [u]
+    x = subprocess.run(c, capture_output=True); return x.stdout.decode(), open("/tmp/o", errors="replace").read()[:n] if x.returncode in (0, 28, 18) else x.stderr.decode()[:120]
+for f in ("JAR_IREGISTRUOTI.csv", "JAR_ISREGISTRUOTI.csv", "JAR_FA_RODIKLIAI_BLNS_2024.csv", "JAR_FA_RODIKLIAI_PLNA_2024.csv", "JAR_FA_RODIKLIAI_BLNS_2025.csv", "JAR_FA_RODIKLIAI_PLNA_2025.csv", "JAR_PAVADINIMAI.csv"): print("LT", f, g("https://www.registrucentras.lt/aduomenys/?byla=" + f, 500, 30))
+c, b = g("https://www.registrucentras.lt/p/1094", 200000); print("LT page", c, sorted(set(re.findall(r"byla=([A-Za-z0-9_.]+)", b)))[:60])
+for u in ("https://www.data.gov.cy/api/3/action/package_search?q=companies&rows=5", "https://data.gov.cy/api/3/action/package_search?q=companies&rows=5", "https://www.data.gov.cy/el/api/3/action/package_search?q=registrar&rows=5", "https://www.data.gov.cy/"): print("CY", u, g(u, 500))
+for q in ("rcs", "registre de commerce"):
+    c, b = g("https://data.public.lu/api/1/datasets/?page_size=6&q=" + urllib.parse.quote(q), 400000)
+    try: print("LU", q, [(d["title"][:70], [(r["title"][:40], r["url"][:120], r.get("filesize")) for r in d["resources"][:3]]) for d in json.loads(b)["data"]])
+    except Exception as e: print("LU", q, c, b[:150])
+print("BG", g("https://data.egov.bg/data/view/2df0c2af-e769-4397-be33-fcbe269806f3", 300)); print("HR", g("https://sudreg-data.gov.hr/api/javni/subjekti?offset=0&limit=2", 300)); print("SI", g("https://podatki.gov.si/api/3/action/package_search?q=poslovni+register&rows=3", 1500))
+print("IS", g("https://www.skatturinn.is/fyrirtaekjaskra/", 200)); print("TH", g("https://data.go.th/api/3/action/package_search?q=นิติบุคคล&rows=3".encode("ascii", "ignore").decode(), 500))
