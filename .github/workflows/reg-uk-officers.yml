@@ -1,0 +1,15 @@
+name: UK officers
+# Companies House allows 600 calls in five minutes, so one run at a time reads about 40,000 companies; the next run carries on where it stopped.
+on:
+  workflow_dispatch: { inputs: { step: { default: "collect 335" } } }
+  schedule: [{ cron: "11 1,7,13,19 * * *" }]
+permissions: { contents: read, id-token: write }
+concurrency: { group: uk-officers, cancel-in-progress: false }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/uk_officers.py ${{ inputs.step || 'collect 335' }}
+        env: { CH_API_KEY: "${{ secrets.CH_API_KEY }}" }
