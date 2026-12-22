@@ -1,0 +1,9 @@
+name: Norway accounts
+on: { workflow_dispatch: { inputs: { hours: { required: false, default: "5" } } }, schedule: [{ cron: "52 22 * * *" }] }
+permissions: { contents: read, id-token: write }
+concurrency: { group: norway-accounts, cancel-in-progress: false }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps: [{ uses: actions/checkout@v4 }, { run: "python3 registers/norway_accounts.py ${{ inputs.hours || '5' }}" }]

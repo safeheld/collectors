@@ -24,6 +24,9 @@ def uk():
 def other(cc, src, url):
     for r in rows(f"src/fin/{cc}/latest.jl.gz"):
         s, _, n = r["id"].partition(":"); A[company_bid(s, n)] = (r, src, url + n); st[cc + "_companies"] += 1
+def norway():
+    for r in rows("src/fin/no/latest.jl.gz"):
+        if r.get("cur"): A[company_bid("NO-ORG", r["n"])] = ({**r, "prev": {}}, "no-regnskapsregisteret", f"https://virksomhet.brreg.no/nb/oppslag/enheter/{r['n']}"); st["no_companies"] += 1
 def esef():   # listed companies' group accounts: used only where the company has no accounts of its own above
     best = {}
     for f in ("annual", "annual3"):
@@ -51,13 +54,13 @@ def known(t):
         if p >= 0 and x in A and '"kind":"company"' in line: out.append(x)
     return out
 if __name__ == "__main__":
-    uk(); other("fr", "fr-inpi-accounts", "https://data.inpi.fr/entreprises/"); other("lv", "lv-ur-accounts", "https://info.ur.gov.lv/#/data-search?q="); other("ee", "ee-ariregister-accounts", "https://ariregister.rik.ee/eng/company/"); esef()
+    uk(); other("fr", "fr-inpi-accounts", "https://data.inpi.fr/entreprises/"); other("lv", "lv-ur-accounts", "https://info.ur.gov.lv/#/data-search?q="); other("ee", "ee-ariregister-accounts", "https://ariregister.rik.ee/eng/company/"); norway(); esef()
     print("read", dict(st), "listed", len(LEIS), flush=True)
     with get_context("fork").Pool(4) as pool:
         for res in pool.imap_unordered(leis, [(b, i) for b in ("uk-v1", "fr-v1") for i in range(NS)]):
             for lei, b in res:
                 if b not in A: A[b] = (LEIS[lei], "esef-annual-report", f"https://filings.xbrl.org/entity/{lei}"); st["listed_joined"] += 1
-    with get_context("fork").Pool(4) as pool: have = {x for res in pool.imap_unordered(known, [(b, i) for b in ("uk-v1", "fr-v1", "lv-v1", "ee-v1") for i in range(NS)]) for x in res}
+    with get_context("fork").Pool(4) as pool: have = {x for res in pool.imap_unordered(known, [(b, i) for b in ("uk-v1", "fr-v1", "lv-v1", "ee-v1", "no-v1") for i in range(NS)]) for x in res}
     W = Writer("accounts-v1", ["links"])
     for b, (r, src, url) in A.items():
         if b not in have: st["not_in_graph_" + src] += 1; continue
