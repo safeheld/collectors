@@ -108,18 +108,25 @@ def main():
         W.put("links", t, {"from": t, "to": body(bc, buyer), "type": "government_contract", "status": "awarded", "value": round(v[0]) or None, "currency": ccy, "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "source_states" if m == "registration_number" else "buckingham_infers", "conf": 1.0 if m == "registration_number" else 0.8, "method": m, "ev": {"src": src, "url": URL[src], "seen": DAY}})
     # US recipients: one record per federal ID, joined to a listed company or LEI holder of the same full name when that name is unique
     B = lambda u: company_bid("US-UEI", u); used = {u for k in us for u in k[:1]} | {u for k in sub for u in k}; used |= {par[u][0] for u in used if u in par}
+    J = {}   # a large contractor has one federal ID per site: its awards are added up on the one company they belong to
     for u in (used & uei.keys()) - person:
         nm, c, _ = uei[u]; b = B(u); W.put("entities", b, {k: v for k, v in {"bid": b, "kind": "company", "name": nm, "ids": ["US-UEI:" + u], "country": c or None, "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}}.items() if v}); W.put("ids", b, {"id": "US-UEI:" + u, "bid": b, "method": "official_id"}); st["us_recipients"] += 1
         t = U.get(usname(nm)) if c in ("US", None) else None
         if c and c != "US": k = key(c, nm); t = R[k] if k in R else L.get(k)
+        if t: J[u] = t
         if t: both({"from": b, "to": t, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.8, "method": "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": DAY}}); st["us_recipients_joined"] += 1
         p = par.get(u)
         if p and p[0] != u and p[0] in uei and p[0] not in person: both({"from": B(p[0]), "to": b, "type": "parent_of", "status": "active", "as_of": p[2] or None, "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "seen": DAY}}); st["us_parents"] += 1
+    us2, sub2 = {}, {}
     for (u, ag, kind), v in us.items():
-        if u in person or not ag: continue
-        W.put("links", B(u), {"from": B(u), "to": body("US", ag), "type": "government_contract", "class": kind, "status": "awarded", "value": round(v[0]) or None, "currency": "USD", "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "url": "https://www.usaspending.gov", "seen": DAY}}); st["us_" + kind] += 1
+        if u not in person and u in uei and ag: add(us2, (J.get(u) or B(u), ag, kind, u in J), *v)
+    for (b, ag, kind, inf), v in us2.items():
+        W.put("links", b, {"from": b, "to": body("US", ag), "type": "government_contract", "class": kind, "status": "awarded", "value": round(v[0]) or None, "currency": "USD", "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "buckingham_infers" if inf else "source_states", "conf": 0.85 if inf else 1.0, "method": "country+exact_legal_name_unique" if inf else "official_id", "ev": {"src": "us-usaspending", "url": "https://www.usaspending.gov", "seen": DAY}}); st["us_" + kind] += 1
     for (p, s), v in sub.items():
-        if p in person or s in person: continue
-        both({"from": B(p), "to": B(s), "type": "buys_from", "class": "government_subcontract", "status": "awarded", "value": round(v[0]) or None, "currency": "USD", "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "url": "https://www.usaspending.gov", "seen": DAY}}); st["us_subcontracts"] += 1
+        if p in person or s in person or p not in uei or s not in uei: continue
+        a, c = J.get(p) or B(p), J.get(s) or B(s)
+        if a != c: add(sub2, (a, c, p in J or s in J), *v)
+    for (a, c, inf), v in sub2.items():
+        both({"from": a, "to": c, "type": "buys_from", "class": "government_subcontract", "status": "awarded", "value": round(v[0]) or None, "currency": "USD", "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "buckingham_infers" if inf else "source_states", "conf": 0.85 if inf else 1.0, "method": "country+exact_legal_name_unique" if inf else "official_id", "ev": {"src": "us-usaspending", "url": "https://www.usaspending.gov", "seen": DAY}}); st["us_subcontracts"] += 1
     st["government_bodies"] = len(gov); print("contracts", dict(st), flush=True); W.close(dict(st))
 if __name__ == "__main__": main()
