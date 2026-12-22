@@ -27,7 +27,7 @@ def lines(path):
         try: out.append(json.loads(l))
         except ValueError: pass
     return out
-SKIP = {"goods_trade", "holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership", "political_exposure", "intermediary_of", "connected_to", "listed_on", "emissions", "shares_people_with_failed"}
+SKIP = {"consumer_complaints", "goods_trade", "holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership", "political_exposure", "intermediary_of", "connected_to", "listed_on", "emissions", "shares_people_with_failed"}
 def neighbours(b):
     out = {}
     for l in lines(f"src/serve/links4/{b[3:7]}.jl.gz"):
