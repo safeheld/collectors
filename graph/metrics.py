@@ -37,7 +37,7 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
     return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad)
 DIM = {"controls": (1, "to"), "holds_shares": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
        "buys_from": (8, "both"), "government_contract": (8, "from"), "shipped_to": (8, "both"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
-       "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from"), "emissions": (128, "from")}
+       "event": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from"), "political_exposure": (16, "from"), "emissions": (128, "from")}
 def pos(a):   # position in the entity table, or -1
     a = np.array(a, dtype=np.uint64); p = np.searchsorted(KEYS, a); p[p == len(KEYS)] = 0
     return np.where(KEYS[p] == a, p, -1)
@@ -85,12 +85,15 @@ with ctx.Pool(W, maxtasksperchild=32) as pool:
         m.update(a); types.update(ty); xb.update(xt); xe[xp] = True
         for bit, p in mk.items(): depth[p] |= bit
         if n % 1000 == 0: print("link files", n, m["links"], flush=True)
-co = KD == kinds.get("company", 255); nz = depth[co]; total = int(co.sum()); has = lambda k: int(((nz & k) > 0).sum())
+co = KD == kinds.get("company", 255); total = int(co.sum())
+import groups
+canon = groups.load(); pairs = [(x, l) for x, l in canon.items() if x != l and x.startswith("co_") and l.startswith("co_")]   # further records of a company already counted once
+a, b = pos([key(x) for x, _ in pairs]), pos([key(l) for _, l in pairs]); ok = (a >= 0) & (b >= 0); a, b = a[ok], b[ok]
+np.bitwise_or.at(depth, b, depth[a])   # what every record of a company knows counts for the one company
+first = co.copy(); first[a] = False; unique = int(first.sum()); nz = depth[first]; has = lambda k: int(((nz & k) > 0).sum())
 cnt = np.zeros(len(nz), dtype=np.uint8)
 for k in range(8): cnt += (nz >> k) & 1
-import groups
-canon = groups.load(); extra = [x for x, l in canon.items() if x != l and x.startswith("co_")]   # further records of a company already counted once
-dup = pos([key(x) for x in extra]); dup = np.unique(dup[dup >= 0]); dup = dup[KD[dup] == kinds.get("company", 255)]; unique = total - len(dup)
+print("records", total, "unique companies", unique, flush=True)
 D = {"companies": total, "unique_companies": unique, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
      "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_accounts": has(64), "with_emissions": has(128), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
 print("depth", D, flush=True)
