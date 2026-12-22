@@ -34,7 +34,7 @@ for i in range(NS):
 print("sanctioned registered companies", len(seeds), flush=True)
 W = Writer("exposure-v1", ["links"]); st = collections.Counter(); seen = set(seeds)
 frontier = sorted([(b, [b], 0) for b in seeds], key=lambda x: x[0][3:7])
-LOW = {"25-to-50": 25, "50-to-75": 50, "75-to-100": 75}
+LOW = {"25-to-50": 25, "50-to-75": 50, "75-to-100": 75, "100%": 100}
 agg = collections.defaultdict(dict)   # company -> {sanctioned or flagged owner: lowest share held}
 def share_low(l):
     if l.get("share_pct") not in (None, ""):
@@ -48,7 +48,7 @@ def share_low(l):
 def walk():   # one level at a time, each level read by 16 processes; files are grouped so one is read once
   global frontier
   while frontier:
-   level, frontier = [x for x in frontier if x[2] < 3], []
+   level, frontier = sorted((x for x in frontier if x[2] < 3), key=lambda x: x[0][3:7]), []
    with get_context("fork").Pool(16) as pool: found = pool.map(links_of, [x[0] for x in level], chunksize=8)
    for (b, path, depth), ls in zip(level, found):
     for l in ls:
@@ -58,8 +58,8 @@ def walk():   # one level at a time, each level read by 16 processes; files are 
             if pct and l.get("to"): agg[l["to"]][b] = (pct, path)
             if pct and pct >= 50 and l.get("to") not in seen:
                 child, how = l.get("to"), f"owns {pct:g}% or more"
-        elif l.get("type") in ("parent_of", "ultimate_parent_of") and l.get("from") == b:
-            child, how = l.get("to"), "consolidating parent (GLEIF)"
+        elif l.get("type") in ("parent_of", "ultimate_parent_of") and l.get("from") == b and (l.get("pct") is None or l["pct"] >= 50):
+            child, how = l.get("to"), "consolidating parent (GLEIF)" if "gleif" in str((l.get("ev") or {}).get("src")) else "parent company, as filed"
         if not child or child in seen: continue
         seen.add(child); st[f"level_{depth + 1}"] += 1
         root = path[0]
