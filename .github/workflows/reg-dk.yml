@@ -1,0 +1,16 @@
+name: Denmark
+on: { workflow_dispatch: { inputs: { from: { required: false, default: index } } }, schedule: [{ cron: "41 4 * * 6" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  index:
+    if: (inputs.from || 'index') == 'index'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps: [{ uses: actions/checkout@v4 }, { run: python3 registers/denmark.py index }]
+  read:
+    needs: index
+    if: ${{ !cancelled() && needs.index.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { p: [0, 1, 2, 3] } }
+    steps: [{ uses: actions/checkout@v4 }, { run: "python3 registers/denmark.py read ${{ matrix.p }} 4" }]
