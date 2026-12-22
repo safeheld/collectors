@@ -2,10 +2,18 @@
 Companies: permanent ID from SIREN (official). Corporate officers: SIREN (official, confidence 1).
 People: name + date of birth (month) as published; same person across companies only when surname, given names
 and birth month all agree (method name+dob, confidence 0.8). No birth date: kept per company (unresolved)."""
-import gzip, json, sys, os
+import gzip, json, re, sys, os
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 src = [k for k, _ in store.ls("raw/") if k.endswith(".jl.gz")]
 print("source files", len(src), flush=True)
+def split(n):   # "BNP PARIBAS (HELLO BANK!)": the legal name, then the brand and initials the register puts in brackets
+    m = re.match(r"^(\S.*?)\s*((?:\s*\([^()]*\))+)$", n or "")
+    if not m: return n, []
+    k = " ".join(norm(m.group(1))); out = []
+    for x in re.findall(r"\(([^()]*)\)", m.group(2)):
+        x = x.strip()
+        if x and " ".join(norm(x)) != k and x not in out: out.append(x)
+    return m.group(1).strip(), out[:2]
 W = Writer("fr-v1", ["entities", "ids", "links"])
 seen_co, seen_pe = set(), set()
 links = 0
@@ -20,7 +28,8 @@ for i, k in enumerate(src):
         cb = company_bid("FR-SIREN", siren); ev = {"src": "fr-recherche-entreprises", "file": k, "siren": siren, "seen": r.get("mr") or ""}
         if cb not in seen_co:
             seen_co.add(cb)
-            W.put("entities", cb, {"bid": cb, "kind": "company", "name": r.get("n"), "ids": [f"FR-SIREN:{siren}"], "country": "FR",
+            legal, brands = split(r.get("n"))
+            W.put("entities", cb, {"bid": cb, "kind": "company", "name": legal, **({"trading_name": brands[0]} if brands else {}), **({"short_name": brands[1]} if len(brands) > 1 else {}), "ids": [f"FR-SIREN:{siren}"], "country": "FR",
                                    "status": "active", "legal_form": r.get("nj"), "activity": r.get("a"), "size": r.get("c"),
                                    "founded": r.get("dc"), "postcode": r.get("cp"), "city": r.get("cm"), "address": r.get("ad"), "ev": ev})
             W.put("ids", cb, {"id": f"FR-SIREN:{siren}", "bid": cb, "method": "official_id"})
