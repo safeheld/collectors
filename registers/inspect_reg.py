@@ -1,17 +1,22 @@
-import subprocess, collections, json, functools
-import xml.etree.ElementTree as ET
+import subprocess, functools, zipfile, io, re, os
 print = functools.partial(print, flush=True)
-def g(u, t=60):
-    r = subprocess.run(["curl", "-sSL", "--compressed", "--connect-timeout", "20", "--max-time", str(t), "-A", "Mozilla/5.0 Buckingham-Intelligence/1.0", "-w", "\n%{http_code}", u], capture_output=True); b, _, c = r.stdout.rpartition(b"\n"); return c.decode(), b, r.stderr.decode()[:120]
-c, b, e = g("https://www.international.gc.ca/world-monde/assets/office_docs/international_relations-relations_internationales/sanctions/sema-lmes.xml"); print("CA", c, len(b), e)
-try: y = ET.fromstring(b); print("CA", y.tag, collections.Counter(e.tag for e in y.iter()).most_common(14))
-except Exception as x: print("CA", x, b[:200])
-for u in ("https://gels-avoirs.dgtresor.gouv.fr/ApiPublic/api/v1/publication/derniere-publication-fichier-json", "https://gels-avoirs.dgtresor.gouv.fr/", "https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw", "https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw", "https://data.europa.eu/api/hub/search/datasets/consolidated-list-of-persons-groups-and-entities-subject-to-eu-financial-sanctions", "https://www.finanssivalvonta.fi/", "https://www.sanctionsmap.eu/api/v1/data", "https://www.sanctionsmap.eu/api/v1/regime"):
-    c, b, e = g(u, 45); print("EU", u, c, len(b), b[:160], e)
-c, b, e = g("https://www.sesam.search.admin.ch/sesam-search-web/pages/downloadXmlGesamtliste.xhtml?lang=en&action=downloadXmlGesamtlisteAction", 280); print("CH", c, len(b), e)
-x = ET.fromstring(b); print("CH root", x.tag, x.attrib, collections.Counter(e.tag for e in x))
-t = next(x.iter("target")); print("CH target", t.attrib, [(e.tag, e.attrib) for e in t][:8])
-c, k = collections.Counter(), collections.Counter()
-for t in x.iter("target"):
-    ms = t.findall("modification"); ms.sort(key=lambda m: m.get("effective-date") or m.get("enactment-date") or m.get("publication-date") or ""); c[(ms[-1].get("modification-type") if ms else None)] += 1; k[tuple(sorted({e.tag for e in t}))] += 1
-print("CH last modification", c, "attrs", ms[-1].attrib if ms else None); print("CH kids", k.most_common(6))
+def g(u, f=None, t=200):
+    r = subprocess.run(["curl", "-sSL", "--connect-timeout", "20", "--max-time", str(t), "-A", "Mozilla/5.0 Buckingham-Intelligence/1.0", "-o", f or "/tmp/o", "-w", "%{http_code} %{size_download} %{content_type}", u], capture_output=True); return r.stdout.decode(), r.stderr.decode()[:120]
+def z(name, u, t=280):
+    m = g(u, "/tmp/z.zip", t); print(name, m)
+    try:
+        a = zipfile.ZipFile("/tmp/z.zip")
+        for i in a.infolist()[:14]:
+            print(name, i.filename, i.file_size)
+            if i.filename.lower().endswith((".csv", ".txt")) and i.file_size: print(name, " head", a.open(i).readline().decode("utf-8", "replace").strip()[:900])
+    except Exception as e: print(name, type(e).__name__, open("/tmp/z.zip", "rb").read(200) if os.path.exists("/tmp/z.zip") else "")
+z("ECHOcase", "https://echo.epa.gov/files/echodownloads/case_downloads.zip")
+z("ECHOexp", "https://echo.epa.gov/files/echodownloads/echo_exporter.zip")
+print("OSHA", g("https://enforcedata.dol.gov/views/data_catalogs.php")); print("OSHA", re.findall(r'href="([^"]*(?:osha|whd)[^"]*)"', open("/tmp/o", errors="ignore").read())[:20])
+print("WHD", g("https://enfxfr.dol.gov/data_catalog/WHD/whd_whisard_20261221.csv.zip"))
+print("DOLapi", g("https://enfxfr.dol.gov/data_catalog/")); print("DOLapi", re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", open("/tmp/o", errors="ignore").read()))[:600])
+print("GHGRP", g("https://www.epa.gov/ghgreporting/data-sets")); print("GHGRP", re.findall(r'href="([^"]*(?:parent|zip|xlsx)[^"]*)"', open("/tmp/o", errors="ignore").read())[:15])
+print("ETS", g("https://climate.ec.europa.eu/eu-action/eu-emissions-trading-system-eu-ets/union-registry_en")); print("ETS", re.findall(r'href="([^"]*(?:xlsx|xls|zip|compliance|verified)[^"]*)"', open("/tmp/o", errors="ignore").read())[:25])
+print("EUTL", g("https://www.euets.info/download")); print("EUTL", re.findall(r'href="([^"]*(?:zip|csv)[^"]*)"', open("/tmp/o", errors="ignore").read())[:10])
+print("PRTR", g("https://industry.eea.europa.eu/download")); print("PRTR", re.findall(r'href="([^"]*(?:zip|csv|accdb|datashare)[^"]*)"', open("/tmp/o", errors="ignore").read())[:10])
+print("HSE", g("https://resources.hse.gov.uk/convictions/")); print("EAuk", g("https://environment.data.gov.uk/public-register/enforcement-action/registration?_limit=2&_format=json")); print("EAuk", open("/tmp/o", errors="ignore").read()[:900])
