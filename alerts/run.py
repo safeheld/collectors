@@ -5,7 +5,7 @@ and, with depth 1, every company or person directly linked to them (owners, subs
 Alerts go to src/alerts/<client>/<date>.jl.gz with the reason: direct, or through which linked party."""
 import gzip, json, os, sys, time, datetime, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from core import *
-import store
+import store, groups
 day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d", time.gmtime())
 def bid_of(x):
     if x.startswith(("co_", "pe_")): return x
@@ -25,7 +25,7 @@ def neighbours(b):
     out = {}
     for l in lines(f"src/serve/links4/{b[3:7]}.jl.gz"):
         for o in ([l.get("to")] if l.get("from") == b else [l.get("from")] if l.get("to") == b else []):
-            if o: out[o] = l.get("type")
+            if o: out[o] = "same company" if l.get("type") == "same_as" and l.get("method") in groups.STRONG else l.get("type")
     return out
 lists = [k for k, _ in store.ls("src/watchlists/") if k.endswith(".json")]
 sig_files = [k for k, _ in store.ls("src/signals/") if f"/{day}/" in k and k.endswith(".jl.gz")]
@@ -36,10 +36,13 @@ W = []   # (client, settings, watched, via, alerts)
 for src, wk in [("store", k) for k in lists] + local:
     w = json.loads(store.get(wk) if src == "store" else open(wk).read()); client = w.get("client") or wk.split("/")[-1][:-5]
     watched = {bid_of(x): x for x in w.get("ids", [])}; via = {}
+    for b, label in list(watched.items()):   # every other record of the same company is watched too
+        for o, t in neighbours(b).items():
+            if t == "same company": watched.setdefault(o, label)
     if int(w.get("depth", 1)) >= 1:
         for b in watched:
             for o, t in neighbours(b).items():
-                if o not in watched: via.setdefault(o, (b, t))
+                if o not in watched and t != "same company": via.setdefault(o, (b, t))
     W.append((client, w, watched, via, []))
 anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
 COVER = any(x[1].get("include_coverage") for x in W); n = 0
