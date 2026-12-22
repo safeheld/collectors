@@ -49,6 +49,7 @@ def name_out(e):
     if not keys: return
     r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
+    if e.get("identity") == "unresolved": r["u"] = 1          # only named by somebody else's record: a registered company of that name comes first
     if e.get("alias") and e["alias"] != "en": r["a"] = e["alias"]; r["l"] = e.get("legal")
     wt = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)   # group size, and a stock market listing, put the main company first
     if wt:
