@@ -91,6 +91,6 @@ if __name__ == "__main__":
         print(json.dumps(z[:12]))
     elif a == "daily":
         have = {k.rsplit("/", 1)[-1][:-6] for k, _ in store.ls("src/fin/uk/")}
-        for z in zips("en_accountsdata.html"):
+        for z in zips("en_accountsdata.html") + zips("en_monthlyaccountsdata.html"):   # the month's file stays up for seven days only, so the nightly run looks for it
             if z.rsplit("/", 1)[-1][:-4] not in have: run(z)
     else: run(a)
