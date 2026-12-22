@@ -56,7 +56,7 @@ for r in rows("/tmp/ec.xlsx") if D else ():
 # Moldova
 t = dl("https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu"); L = sorted(set(re.findall(r'href="(https://[^"]+/company_(\d{4}\.\d\d\.\d\d)\.xlsx)"', t)), key=lambda x: x[1]); print("MD file", L[-1][1])
 ev = {"src": "md-asp", "seen": L[-1][1].replace(".", "-")}; H = None
-MF = {"SOCIETATE CU RASPUNDERE LIMITATA": "Limited company", "SOCIETATE PE ACTIUNI": "Joint-stock company", "COOPERATIVA DE PRODUCTIE": "Production cooperative", "INTREPRINDERE DE STAT": "State enterprise", "INTREPRINDERE MUNICIPALA": "Municipal enterprise", "COOPERATIVA DE CONSUM": "Consumer cooperative", "COOPERATIVA DE INTREPRINZATOR": "Business cooperative", "SUCURSALA": "Branch", "REPREZENTANTA": "Representative office", "FILIALA": "Branch", "SOCIETATE IN NUME COLECTIV": "General partnership", "SOCIETATE IN COMANDITA": "Limited partnership"}
+MF = {"SOCIETATE CU RASPUNDERE LIMITATA": "Limited company", "SOCIETATE PE ACTIUNI": "Joint-stock company", "COOPERATIVA DE PRODUCTIE": "Production cooperative", "INTREPRINDERE DE STAT": "State enterprise", "INTREPRINDERE MUNICIPALA": "Municipal enterprise", "COOPERATIVA DE CONSUM": "Consumer cooperative", "COOPERATIVA DE INTREPRINZATOR": "Business cooperative", "SUCURSALA": "Branch", "REPREZENTANTA": "Representative office", "FILIALA": "Branch", "SOCIETATE IN NUME COLECTIV": "General partnership", "SOCIETATE IN COMANDITA": "Limited partnership", "ALTE FORME DE ASOCIATII": "Other association", "INSTITUTIE PUBLICA": "Public institution", "COOPERATIVE DE INTREPRINZATOR": "Business cooperative"}
 MO = re.compile(r"\b(SRL|S R L|SA|S A|SOCIETATE\w*|INTREPRINDERE\w*|COMPANIA|COOPERATIVA|LTD|LIMITED|LLC|INC|GMBH|AG|OOO|SPA|BV|SPRL|SARL|HOLDING\w*|GROUP|CORP\w*|FOND\w*|BANCA|ASOCIATI\w*|PRIMARI\w*|CONSILIU\w*|MINISTER\w*|AGENTIA|UNIVERSITATE\w*|SIA|OU|UAB|SP ?Z ?O ?O|A ?S|LP|LLP|CO|COMPANY|FIRMA|PARTIDUL|SINDICAT\w*|IM|IS|II|GT|IP|AO|OAO|ZAO)\b"); shape = lambda x: re.sub(r"\d+", "9", re.sub(r"[^\W\d_]+", "A", x))[:60]
 def split(x):   # "NAME [Administrator], NAME (50%)": commas inside brackets do not separate people
     out, d, cur = [], 0, ""
@@ -105,6 +105,6 @@ for u in F:
     for line in z.open(z.namelist()[0]).read().decode("utf8", "replace").split("\n"):
         x = [" ".join(v.split()) for v in line.strip("\r").split("|")]
         if len(x) < 5 or not re.match(r"8\d{7}$", x[0]) or len(x[1]) < 2: st["PY_individuals_left_out"] += 1; continue
-        seen["PY status"][x[4]] += 1; company("PY-RUC", x[0], "PY", "py-dnit", D, name=re.sub(r"^(.*), $", r"\1", x[1]), status=PS.get(x[4].upper(), x[4].capitalize()))
+        seen["PY status"][x[4]] += 1; company("PY-RUC", x[0], "PY", "py-dnit", D, name=re.sub(r"^(.*), $", r"\1", x[1]), status=PS.get(x[4].upper()))
 for k, v in seen.items(): print(k, v.most_common(25 if "shape" not in k else 14))
 print("ecmd", dict(st), flush=True); W.close(dict(st))
