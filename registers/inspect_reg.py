@@ -1,10 +1,13 @@
-import subprocess, functools, json, re
-print = functools.partial(print, flush=True); UA = "Mozilla/5.0 Buckingham-Intelligence/1.0"
-def sh(u, *a): return subprocess.run(["curl", "-sSL", "--max-time", "90", "-A", UA, *a, u], capture_output=True).stdout.decode("utf8", "replace")
-print("U FMCSA", sh("https://data.transportation.gov/resource/az4n-8mr2.json?$limit=2")[:3500])
-print("U FMCSA n", sh("https://data.transportation.gov/resource/az4n-8mr2.json?$select=business_org_desc,status_code,count(*)&$group=business_org_desc,status_code&$order=count(*)%20desc&$limit=30")[:2500])
-for u in ("https://www.irs.gov/pub/irs-soi/eo1.csv", "https://www.irs.gov/pub/irs-soi/eo2.csv", "https://www.irs.gov/pub/irs-soi/eo3.csv", "https://www.irs.gov/pub/irs-soi/eo4.csv", "https://askebsa.dol.gov/FOIA%20Files/2024/Latest/F_5500_2024_Latest.zip", "https://askebsa.dol.gov/FOIA%20Files/2025/Latest/F_5500_2025_Latest.zip", "https://askebsa.dol.gov/FOIA%20Files/2024/Latest/F_5500_SF_2024_Latest.zip", "https://download.cms.gov/nppes/NPI_Files.html"):
-    print("U", u[-50:], [x for x in sh(u, "-I").split("\r\n") if re.match(r"(?i)HTTP|content-(type|length)|last-mod", x)])
-print("U eo1", sh("https://www.irs.gov/pub/irs-soi/eo1.csv", "-r", "0-900"))
-print("U npi", re.findall(r'href="([^"]+\.zip)"', sh("https://download.cms.gov/nppes/NPI_Files.html"))[:6])
-print("U adv", re.findall(r'href="([^"]*(?:adv|ia)[^"]*\.zip)"', sh("https://www.sec.gov/data-research/sec-markets-data/information-about-registered-investment-advisers-exempt-reporting-advisers", "-A", "Buckingham Capital Consulting info@buckinghamcapitalconsulting.com"))[:8])
+import csv, io, json, zipfile, urllib.request, collections, functools
+print = functools.partial(print, flush=True); UA = {"User-Agent": "Buckingham-Intelligence/1.0"}
+d = json.load(urllib.request.urlopen(urllib.request.Request("https://goldencopy.gleif.org/api/v2/golden-copies/publishes/latest", headers=UA), timeout=60))["data"]
+urllib.request.urlretrieve(d["lei2"]["full_file"]["csv"]["url"], "/tmp/l.zip"); z = zipfile.ZipFile("/tmp/l.zip"); r = csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8", errors="replace"))
+print("LF", [c for c in r.fieldnames if "Name" in c][:40]); C = collections.Counter(); ex = []; n = 0
+for x in r:
+    n += 1
+    if n > 900000: break
+    nm = x["Entity.LegalName"]; nl = not any("a" <= ch.lower() <= "z" for ch in nm); C["nonlatin"] += nl
+    for k in ("Entity.OtherEntityNames.OtherEntityName.1", "Entity.TransliteratedOtherEntityNames.TransliteratedOtherEntityName.1"):
+        if x.get(k): C[k[-20:], x.get(k + ".type"), nl] += 1
+    if nl and len(ex) < 6 and x.get("Entity.TransliteratedOtherEntityNames.TransliteratedOtherEntityName.1"): ex.append((nm, x["Entity.TransliteratedOtherEntityNames.TransliteratedOtherEntityName.1"], x.get("Entity.OtherEntityNames.OtherEntityName.1"), x["Entity.LegalAddress.Country"]))
+print("LF", n, C.most_common(20)); print("LF", ex)
