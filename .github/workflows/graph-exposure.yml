@@ -1,7 +1,6 @@
 name: Graph sanctions exposure
 on:
   workflow_dispatch: {}
-  schedule: [{ cron: "53 5 * * *" }]
   push: { branches: [main], paths: ["graph/exposure.py", ".github/workflows/graph-exposure.yml"] }
 permissions: { contents: read, id-token: write }
 jobs:

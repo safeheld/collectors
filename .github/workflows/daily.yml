@@ -1,0 +1,64 @@
+name: Daily refresh
+# The whole product, once a night: collect what official sources published, rebuild what changed, serve it, score it, alert on it.
+on:
+  workflow_dispatch: { inputs: { from: { default: "collect", description: "collect | build | serve | alerts" } } }
+  schedule: [{ cron: "37 0 * * *" }]
+permissions: { contents: read, id-token: write }
+concurrency: { group: daily, cancel-in-progress: false }
+jobs:
+  collect:
+    if: (inputs.from || 'collect') == 'collect'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: { fail-fast: false, matrix: { run: ["registers/gazettes.py gb", "registers/gazettes.py fr", "registers/gazettes.py es", "registers/uk_accounts.py daily", "news/gdelt.py"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - if: contains(matrix.run, ' es')
+        run: sudo apt-get install -y -qq poppler-utils >/dev/null
+      - run: python3 ${{ matrix.run }}
+  build:
+    needs: collect
+    if: ${{ !cancelled() && contains(fromJSON('["collect","build"]'), inputs.from || 'collect') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { b: [notices, accounts, es, news, sanctions] } }
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.b == 'sanctions'
+        run: pip install -q pycountry openpyxl
+      - run: python3 graph/build_${{ matrix.b }}.py
+  failed:
+    needs: build
+    if: ${{ !cancelled() && contains(fromJSON('["collect","build"]'), inputs.from || 'collect') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_failed.py
+  serve:
+    needs: failed
+    if: ${{ !cancelled() && (inputs.from || 'collect') != 'alerts' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/serve.py ${{ matrix.job }} 8
+  alerts:
+    needs: serve
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 alerts/run.py
+  after:
+    needs: serve
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { s: [exposure, metrics] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy
+      - run: python3 graph/${{ matrix.s }}.py

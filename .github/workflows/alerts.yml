@@ -1,7 +1,6 @@
 name: Client alerts
 on:
   workflow_dispatch: { inputs: { day: { required: false, default: "" } } }
-  schedule: [{ cron: "47 7 * * *" }]
 permissions: { contents: read, id-token: write }
 jobs:
   alerts:

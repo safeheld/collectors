@@ -1,7 +1,6 @@
 name: Official gazettes, daily
 on:
   workflow_dispatch: { inputs: { back: { default: "8", description: "days back" } } }
-  schedule: [{ cron: "11 6 * * *" }]
 permissions: { contents: read, id-token: write }
 jobs:
   collect:

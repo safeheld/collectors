@@ -1,7 +1,6 @@
 name: News GDELT
 on:
   workflow_dispatch: { inputs: { day: { default: "" }, back: { default: "", description: "reprocess this many days back from yesterday" } } }
-  schedule: [{ cron: "23 2 * * *" }]
 permissions: { contents: read, id-token: write }
 concurrency: { group: news, cancel-in-progress: false }
 jobs:

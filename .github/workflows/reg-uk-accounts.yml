@@ -1,7 +1,6 @@
 name: UK accounts
 on:
   workflow_dispatch: { inputs: { months: { default: "no", description: "yes = the last twelve monthly files" } } }
-  schedule: [{ cron: "41 5 * * 2-6" }]
 permissions: { contents: read, id-token: write }
 jobs:
   list:
