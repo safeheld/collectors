@@ -1,0 +1,13 @@
+name: UK companies no longer on the register
+on:
+  workflow_dispatch: { inputs: { collect: { default: "no", description: "yes = read the earlier copies again" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - if: inputs.collect == 'yes'
+        run: python3 registers/uk_gone.py
+      - run: python3 graph/build_ukgone.py
