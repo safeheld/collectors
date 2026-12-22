@@ -6,7 +6,7 @@ added up, each once; a pair that has none yet carries its authorised value and s
 authority saved a file as a spreadsheet are put right against the usual price per kilo of the product, and left out when they cannot be.
 Two link classes: shipped_to (source_states), one per exporter and buyer; buys_from (buckingham_infers) for 3 or more shipments in 2 or
 more months. Prints counts only."""
-import gzip, json, math, os, sys, collections
+import gzip, html, json, math, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 keys = sorted(k for k, _ in store.ls("oe/") if k.startswith("oe/co-exp-") and k.endswith(".jl.gz")); print("files", len(keys), flush=True)
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "SAS", "SL", "GMBH", "BV", "CO", "CORP", "CORPORATION", "SRL", "SPA", "AG", "NV", "DE", "CV", "THE"}
@@ -41,6 +41,7 @@ exp_name, buyer, pairs, votes, seen, auth = {}, {}, {}, collections.defaultdict(
 for k in keys:
     tot = 0.0
     for r in rows(k):
+        if "&" in str(r.get("buyer") or ""): r["buyer"] = " ".join(html.unescape(str(r["buyer"])).split())
         nit = str(r.get("exp_nit") or "").strip().split(".")[0]; bn = bkey(r.get("buyer")); st["rows"] += 1
         if not (nit.isdigit() and bn): continue
         if " ".join(norm(r["buyer"])) in NOBODY: st["buyer_not_named"] += 1; continue
