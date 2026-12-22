@@ -25,7 +25,7 @@ def add(d, k, v, n, a, b):   # total, awards, first date, last date
 def dmy(x):
     m = re.match(r"(\d\d)/(\d\d)/(\d\d)$", x or ""); return f"20{m.group(3)}-{m.group(2)}-{m.group(1)}" if m and m.group(2) <= "12" else None
 WI, WN, WU = set(), set(), set()
-BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "sec-v1")
+BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "sec-v1")
 def scan(t):
     b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
     for line in gzip.decompress(d).decode().split("\n") if d else []:
