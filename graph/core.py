@@ -6,6 +6,8 @@ def h16(s): return hashlib.sha1(s.encode()).hexdigest()[:16]
 def company_bid(scheme, value): return "co_" + h16(f"{scheme}:{value.strip().upper()}")
 def person_bid(key): return "pe_" + h16(key)
 def shard(bid): return int(bid[3:5], 16)
+def birth7(x):   # "1963-9", "1963-09-02" and "1963-09" are one birth month
+    m = re.match(r"(\d{4})-(\d{1,2})(?!\d)", str(x or "")); return f"{m.group(1)}-{int(m.group(2)):02d}" if m else ""
 def norm(s):
     s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().upper()
     return re.sub(r"[^A-Z0-9 ]+", " ", s).split()

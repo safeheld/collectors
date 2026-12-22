@@ -81,7 +81,7 @@ for k, r in records(psc_keys):
         dob = r.get("dob") or ""
         if re.match(r"^\d{4}-\d{1,2}$", dob):
             pb = person_bid(f"GB-PERSON:{nm}|{dob}"); rec.update({"from": pb, "conf": 0.8, "method": "name+dob"})
-            W.put("entities", pb, {"bid": pb, "kind": "person", "name": r.get("name"), "birth": dob, "nationality": r.get("nat"), "residence": r.get("res"), "country": iso(r.get("res")), "method": "name+dob"})
+            W.put("entities", pb, {"bid": pb, "kind": "person", "name": r.get("name"), "birth": birth7(dob), "nationality": r.get("nat"), "residence": r.get("res"), "country": iso(r.get("res")), "method": "name+dob"})
         else:
             rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name")})
     else:

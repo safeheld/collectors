@@ -38,7 +38,7 @@ def find(t):   # people in the registers who carry an office holder's name
         if '"kind":"person"' not in line: continue
         e = json.loads(line); k = pkey(e.get("name"))
         if k not in PEP: continue
-        born = str(e.get("birth") or "")[:7]
+        born = birth7(e.get("birth")) or str(e.get("birth") or "")[:4]
         if b in BORN and len(born) == 7:
             hit = [x for x in PEP[k] if x["born"] == born]
             if hit: out.append((e["bid"], b, e["name"], "name and birth month", hit))

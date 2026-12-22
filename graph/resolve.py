@@ -69,7 +69,7 @@ def pass2():
     TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "M", "MME", "MLLE"}
     def pkey(name, birth):
         w = sorted(set(x for x in norm(name) if x not in TITLES and len(x) > 1))
-        return f"{' '.join(w)}|{birth}" if len(w) >= 2 and birth and len(birth) == 7 else None
+        birth = birth7(birth); return f"{' '.join(w)}|{birth}" if len(w) >= 2 and birth else None
     PB = ["uk-v1", "fr-v1", "no-v1", "lv-v1", "cz-v1", "ro-v1"]
     side = {b: {} for b in PB}
     for b in PB:
