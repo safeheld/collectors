@@ -20,6 +20,8 @@ def place(x):   # "Delaware, U.S." -> ("US", "DE"); "Ontario, Canada" -> ("CA", 
         if q in CTRY: return CTRY[q], None
         if usstate(q): return "US", usstate(q)
     return None
+ABROAD = {"C3": "AU", "C4": "AT", "C9": "BE", "D0": "BM", "D5": "BR", "D8": "VG", "E9": "KY", "F3": "CL", "F4": "CN", "F5": "TW", "F8": "CO", "G7": "DK", "H9": "FI", "I0": "FR", "2M": "DE", "J3": "GR", "K3": "HK", "K7": "IN", "K8": "ID", "L2": "IE", "L3": "IL", "L6": "IT", "M0": "JP", "M5": "KR", "N4": "LU", "N8": "MY", "O5": "MX", "P7": "NL",
+          "Q2": "NZ", "Q8": "NO", "R1": "PA", "R5": "PE", "R6": "PH", "R9": "PL", "S1": "PT", "T3": "ZA", "U0": "SG", "U3": "ES", "V7": "SE", "V8": "CH", "W1": "TH", "W8": "TR", "C0": "AE", "X0": "GB", "A1": "CA", "A6": "CA", "A8": "CA", "A0": "CA", "A9": "CA"}   # EDGAR's own codes for places outside the United States
 HEAD = re.compile(r"^(name|subsidiar|legal name|entity|company|jurisdiction|state|country|organi[sz]ed|incorporat|percent|ownership|exhibit|ex-|document|\*|\(|note|the following|list of|page|\d+$|100|parent|direct|registrant|domestic|foreign|international|other)", re.I)
 ORG = re.compile(r"\b(LLC|L L C|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|LP|L P|LLP|TRUST|BANK|GMBH|AG|KG|B ?V|N ?V|S ?A|S ?A ?S|S ?R ?L|S ?A ?R ?L|PLC|PTY|PTE|A ?B|A ?S|OY|S ?P ?A|LTDA|ULC|K ?K|S L|SL|UAB|CV|ASSOCIATION|PARTNERSHIP|HOLDINGS?|GROUP|SCA|EOOD|D O O|DOO|SP Z O O|KFT|BHD|LDA|C V|ASSURANCE|INSURANCE|N A)$")
 def subs(text):   # (name, place, percent) for each line or line pair that reads as a subsidiary and where it was formed
@@ -99,7 +101,7 @@ def main():
             m = pick(k)
             if m: break
         BID[c] = m or b; pl = place(r.get("formed_in"))
-        W.put("entities", b, {x: v for x, v in {"bid": b, "kind": "company", "name": clean(r["name"]), "ids": [r["id"]], "country": pl[0] if pl else None if re.match(r"[A-Z]\d|\d", r.get("region") or "") else "US", "formed_in": pl[1] if pl else None, "region": r.get("region"), "city": r.get("city"), "postcode": r.get("postcode"),
+        W.put("entities", b, {x: v for x, v in {"bid": b, "kind": "company", "name": clean(r["name"]), "ids": [r["id"]], "country": pl[0] if pl else ABROAD.get(r.get("region")) or ("US" if re.match(r"[A-Z]{2}$", r.get("region") or "") else None), "formed_in": pl[1] if pl else None, "region": r.get("region"), "city": r.get("city"), "postcode": r.get("postcode"),
               "address": r.get("address"), "sector": r.get("sector"), "tickers": r.get("tickers"), "exchanges": r.get("exchanges"), "former_names": r.get("former_names"), "status": "Reporting to the SEC" if (r.get("last_filing") or "") >= str(int(DAY[:4]) - 1) else None,
               "ev": {"src": "us-sec-edgar", "seen": DAY, "url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={c}"}}.items() if v})
         W.put("ids", b, {"id": r["id"], "bid": b, "method": "official_id"}); st["listed"] += bool(r.get("exchanges"))
