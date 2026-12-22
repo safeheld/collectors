@@ -1,6 +1,6 @@
 """Load UK companies (Companies House), their controllers (PSC, ownership bands as reported) and GLEIF entities
 and parent links into the graph. Official numbers are the keys; GLEIF adds LEIs and parents, never replaces the UK number."""
-import gzip, json, sys, os, re
+import collections, gzip, json, sys, os, re
 sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreign as foreign_ids
 import pycountry
 ISO_FIX = {"ENGLAND": "GB", "WALES": "GB", "SCOTLAND": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UNITED KINGDOM": "GB", "UK": "GB", "GREAT BRITAIN": "GB",
