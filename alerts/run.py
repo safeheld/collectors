@@ -27,12 +27,13 @@ def lines(path):
         try: out.append(json.loads(l))
         except ValueError: pass
     return out
-SKIP = {"holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership"}
+SKIP = {"holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership", "political_exposure", "intermediary_of", "connected_to", "listed_on", "emissions", "shares_people_with_failed"}
 def neighbours(b):
     out = {}
     for l in lines(f"src/serve/links4/{b[3:7]}.jl.gz"):
         for o in ([l.get("to")] if l.get("from") == b else [l.get("from")] if l.get("to") == b else []):
             if not o: continue
+            if l.get("status") == "historic": continue   # a dated publication is not a present connection
             t = l.get("type"); down = l.get("from") == b
             if t == "same_as": out[o] = "same company" if l.get("method") in groups.STRONG else out.get(o, "same_as"); continue
             if t in SKIP: continue   # a regulator's or a public buyer's other firms are not this company's business
