@@ -1,0 +1,10 @@
+name: Addresses exchanges publish as their own
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  lists:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 chain/published.py
