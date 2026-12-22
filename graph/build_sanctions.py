@@ -251,6 +251,7 @@ for r in rows:
     b = company_bid("SANCTION", f"{r['list']}:{r['uid']}")
     W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"], "listed_on": r.get("listed"),
                           "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []))[:30], "dob_years": sorted(set(r.get("dob") or [])),
+                          "country": (lambda R, C: next(iter(R)) if len(R) == 1 else next(iter(C)) if len(C) == 1 else None)({c for c, n in r["regs"] if c and n}, {c for c in (r.get("countries") or []) if c}),
                           "countries": sorted(set(c for c in (r.get("countries") or []) if c)), "regs": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n}),
                           "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
     idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30], "t": r["type"], "p": r["programs"], **({"d": r["listed"]} if r.get("listed") else {}),
