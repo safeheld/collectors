@@ -1,13 +1,15 @@
-import csv, io, json, zipfile, urllib.request, collections, functools
-print = functools.partial(print, flush=True); UA = {"User-Agent": "Buckingham-Intelligence/1.0"}
-d = json.load(urllib.request.urlopen(urllib.request.Request("https://goldencopy.gleif.org/api/v2/golden-copies/publishes/latest", headers=UA), timeout=60))["data"]
-urllib.request.urlretrieve(d["lei2"]["full_file"]["csv"]["url"], "/tmp/l.zip"); z = zipfile.ZipFile("/tmp/l.zip"); r = csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8", errors="replace"))
-print("LF", [c for c in r.fieldnames if "Name" in c][:40]); C = collections.Counter(); ex = []; n = 0
-for x in r:
-    n += 1
-    if n > 900000: break
-    nm = x["Entity.LegalName"]; nl = not any("a" <= ch.lower() <= "z" for ch in nm); C["nonlatin"] += nl
-    for k in ("Entity.OtherEntityNames.OtherEntityName.1", "Entity.TransliteratedOtherEntityNames.TransliteratedOtherEntityName.1"):
-        if x.get(k): C[k[-20:], x.get(k + ".type"), nl] += 1
-    if nl and len(ex) < 6 and x.get("Entity.TransliteratedOtherEntityNames.TransliteratedOtherEntityName.1"): ex.append((nm, x["Entity.TransliteratedOtherEntityNames.TransliteratedOtherEntityName.1"], x.get("Entity.OtherEntityNames.OtherEntityName.1"), x["Entity.LegalAddress.Country"]))
-print("LF", n, C.most_common(20)); print("LF", ex)
+# which further national registers can be read from here: prints status, size and headers only
+import subprocess, functools, re, json
+print = functools.partial(print, flush=True); UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+def head(u): return [x for x in subprocess.run(["curl", "-sSILk", "--max-time", "40", "-A", UA, u], capture_output=True).stdout.decode("utf8", "replace").split("\r\n") if re.match(r"(?i)HTTP|content-(type|length)|last-mod|location", x)][-6:]
+def get(u, n=600): return subprocess.run(["curl", "-sSLk", "--max-time", "60", "-A", UA, u], capture_output=True).stdout.decode("utf8", "replace")[:n]
+for name, u in (("EC directory", "https://mercadodevalores.supercias.gob.ec/reportes/directorioCompanias.jsf"), ("EC file", "https://mercadodevalores.supercias.gob.ec/reportes/excel/directorio_companias.xlsx"), ("KZ stat", "https://stat.gov.kz/ru/juridical/"), ("KZ api", "https://stat.gov.kz/api/juridical/counter/api/?bin=000740001307&lang=ru"),
+                ("MD dataset", "https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu"), ("TH dbd", "https://opendata.dbd.go.th/"), ("BG tr", "https://data.egov.bg/organisation/datasets/a4c46a49-1ddf-4c8b-8a5c-8c8e2e2f3a01"), ("BG search", "https://data.egov.bg/data?q=%D1%82%D1%8A%D1%80%D0%B3%D0%BE%D0%B2%D1%81%D0%BA%D0%B8+%D1%80%D0%B5%D0%B3%D0%B8%D1%81%D1%82%D1%8A%D1%80"),
+                ("IS", "https://www.skatturinn.is/fyrirtaekjaskra/"), ("HR", "https://sudreg-data.gov.hr/api/javni/subjekti?limit=2"), ("HK", "https://data.gov.hk/en-data/dataset/hk-cr-crdata-list-newly-registered-companies-00/resource/x"), ("LU", "https://data.public.lu/api/1/datasets/?q=registre%20commerce"), ("BE", "https://kbopub.economie.fgov.be/kbo-open-data/"),
+                ("DK", "https://datacvr.virk.dk/"), ("GR", "https://publicity.businessportal.gr/"), ("PT", "https://dados.gov.pt/api/1/datasets/?q=empresas"), ("UY", "https://catalogodatos.gub.uy/api/3/action/package_search?q=empresas"), ("DO", "https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip"), ("CR", "https://www.hacienda.go.cr/"), ("PY", "https://www.dnit.gov.py/web/portal-institucional/listado-de-ruc-con-sus-equivalencias"), ("RS", "https://data.gov.rs/api/1/datasets/?q=apr"), ("GE", "https://enreg.reestri.gov.ge/"), ("AM", "https://www.e-register.am/en/"), ("KG", "https://register.minjust.gov.kg/register/SearchAction.seam"), ("VN", "https://dangkykinhdoanh.gov.vn/"), ("ZA", "https://www.cipc.co.za/"), ("PH", "https://www.sec.gov.ph/"), ("PK", "https://www.secp.gov.pk/data-and-statistics/"), ("IN", "https://www.mca.gov.in/content/mca/global/en/data-and-reports/company-statistics/master-details-companies-llps.html"), ("NZ", "https://companies-register.companiesoffice.govt.nz/")):
+    print("P", name, head(u))
+print("PP DO", get("https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip", 0) == "")
+for q in ("https://data.public.lu/api/1/datasets/?q=registre%20commerce", "https://dados.gov.pt/api/1/datasets/?q=empresas", "https://data.gov.rs/api/1/datasets/?q=apr"):
+    try: j = json.loads(get(q, 10**7)); print("PQ", q[8:30], [(d["title"][:60], [r["url"][-60:] for r in d["resources"][:2]]) for d in j["data"][:6]])
+    except Exception as e: print("PQ", q[8:30], str(e)[:80])
+t = get("https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu", 10**7); print("PQ MD", re.findall(r'href="([^"]+\.(?:xlsx|csv|zip|xls))"', t)[:6])
