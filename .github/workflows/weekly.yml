@@ -18,8 +18,19 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install -q pycountry openpyxl numpy ijson
       - run: set -- ${{ matrix.b }}; f=$1; shift; python3 graph/build_$f.py "$@"
+  trade:   # customs records: who imports, exports and ships to whom
+    if: (inputs.from || 'registers') == 'registers'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy: { fail-fast: false, matrix: { t: [uktrade, co] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy py7zr openpyxl xlrd
+      - if: matrix.t == 'co'
+        run: python3 trade/colombia_exports.py $(date +%Y)
+      - run: python3 graph/build_${{ matrix.t }}.py
   join:
-    needs: registers
+    needs: [registers, trade]
     if: ${{ !cancelled() && contains(fromJSON('["registers","join"]'), inputs.from || 'registers') }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
