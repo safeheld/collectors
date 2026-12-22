@@ -7,7 +7,7 @@ STRONG = {"lei_registry_number", "country+registration_number", "country+registr
 STUB = {"country+exact_legal_name_unique"}
 BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1")   # the only builds that write same_as
 def load(skip=()):
-    par, score, seen, n = {}, collections.Counter(), set(), 0
+    par, score, seen, stubs, n = {}, collections.Counter(), set(), [], 0
     def find(x):
         while par.get(x, x) != x: par[x] = par.get(par[x], par[x]); x = par[x]
         return x
@@ -26,9 +26,14 @@ def load(skip=()):
                 except ValueError: continue
                 f, t, m = l.get("from"), l.get("to"), l.get("method")
                 if not f or not t or m not in STRONG and m not in STUB: continue
+                if m in STUB: stubs.append((f, t)); continue
                 a, c = find(f), find(t)
                 if a != c: par[a] = c
-                seen.update((f, t)); n += 1; score[t] += 3 if m in STUB else 2 if m in ("lei_registry_number", "country+registration_number") else 1   # the "to" end is the register's own record
+                seen.update((f, t)); n += 1; score[t] += 2 if m in ("lei_registry_number", "country+registration_number") else 1   # the "to" end is the register's own record
+    for f, t in [x for x in stubs if x[0] not in seen]:   # a name only speaks for a record its number has not already placed: Zurich Insurance Group is not Zurich Insurance Company
+        a, c = find(f), find(t)
+        if a != c: par[a] = c
+        seen.update((f, t)); n += 1; score[t] += 3
     g = collections.defaultdict(list)
     for x in seen: g[find(x)].append(x)
     canon = {}
