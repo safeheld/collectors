@@ -21,11 +21,16 @@ def lines(path):
         try: out.append(json.loads(l))
         except ValueError: pass
     return out
+SKIP = {"holds_licence", "supervised_by", "government_contract", "event", "accounts", "sanctioned_as", "sanctions_exposure_via_ownership"}
 def neighbours(b):
     out = {}
     for l in lines(f"src/serve/links4/{b[3:7]}.jl.gz"):
         for o in ([l.get("to")] if l.get("from") == b else [l.get("from")] if l.get("to") == b else []):
-            if o: out[o] = "same company" if l.get("type") == "same_as" and l.get("method") in groups.STRONG else l.get("type")
+            if not o: continue
+            t = l.get("type"); down = l.get("from") == b
+            if t == "same_as": out[o] = "same company" if l.get("method") in groups.STRONG else out.get(o, "same_as"); continue
+            if t in SKIP: continue   # a regulator's or a public buyer's other firms are not this company's business
+            if out.get(o) != "same company": out[o] = {"officer_of": "company it directs" if down else "director or officer", "buys_from": "supplier" if down else "customer", "shipped_to": "customer" if down else "supplier"}.get(t) or ("subsidiary" if down else "owner or parent")
     return out
 lists = [k for k, _ in store.ls("src/watchlists/") if k.endswith(".json")]
 sig_files = [k for k, _ in store.ls("src/signals/") if f"/{day}/" in k and k.endswith(".jl.gz")]
@@ -42,7 +47,7 @@ for src, wk in [("store", k) for k in lists] + local:
     if int(w.get("depth", 1)) >= 1:
         for b in watched:
             for o, t in neighbours(b).items():
-                if o not in watched and t not in ("same company", "holds_licence", "supervised_by", "government_contract"): via.setdefault(o, (b, t))   # a regulator's other firms are not this company's business
+                if o not in watched and t not in ("same company", "same_as"): via.setdefault(o, (b, t))
     W.append((client, w, watched, via, []))
 anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
 COVER = any(x[1].get("include_coverage") for x in W); n = 0
