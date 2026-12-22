@@ -78,7 +78,10 @@ def main():
         u = usname(n)
         if pl and pl[0] != "US": return [("C", pl[0], " ".join(norm(n)))] + ([("K", pl[0], words(pl[0], n))] if listed and words(pl[0], n) else [])
         return ([("US", u, pl[1])] if pl and pl[1] else []) + ([("Z", u, z[:5])] if z and re.match(r"\d{5}", z) else []) + ([("N", u)] if single else [])
-    F = {c: cand(clean(r["name"]), place(r.get("formed_in")), r.get("postcode"), bool(r.get("exchanges")), bool(r.get("exchanges") or r.get("tickers"))) for c, r in by.items()}
+    def filer(r):   # where it was formed, then where it sits: Grab is a Cayman company run from Singapore
+        n, listed = clean(r["name"]), bool(r.get("exchanges") or r.get("tickers")); k = cand(n, place(r.get("formed_in")), r.get("postcode"), bool(r.get("exchanges")), listed); a = ABROAD.get(r.get("region"))
+        return k + [x for x in cand(n, (a, None), listed=listed) if x not in k] if a else k
+    F = {c: filer(r) for c, r in by.items()}
     for ks in F.values(): NEED.update(ks)
     for _, s in S.values():
         for n, p, _ in s: NEED.update(cand(n, p))
