@@ -27,6 +27,10 @@ def flush_names():
 def name_out(e):
     global nsize
     if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None})   # also the English name (e.g. Japanese companies)
+    if e.get("former_names") and e.get("kind") == "company" and not e.get("alias"):   # "Facebook Inc" finds Meta Platforms
+        for f in e["former_names"][:3]:
+            f = f.get("name") if isinstance(f, dict) else f
+            if f and f != e.get("name"): name_out({"bid": e["bid"], "kind": "company", "name": f, "country": e.get("country"), "alias": "former", "legal": e.get("name_en") or e.get("name")})
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
     if w[-3:] == ["P", "L", "C"]: w = w[:-3] + ["PLC"]
@@ -39,6 +43,7 @@ def name_out(e):
     if not keys: return
     r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
+    if e.get("alias") and e["alias"] != "en": r["a"] = e["alias"]; r["l"] = e.get("legal")
     wt = groups.KIDS[e["bid"]] + (200 if e.get("tickers") else 0)   # group size, and a stock market listing, put the main company first
     if wt:
         r["w"] = wt
