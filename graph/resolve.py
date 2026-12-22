@@ -29,7 +29,7 @@ def _registered(t):
 def pass1():
     global reg, reg_lei, todo
     reg, reg_lei, todo = {}, {}, []
-    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1"]
+    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1"]
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
@@ -116,9 +116,9 @@ def pass3():
                     ra = (ids[1].partition(":")[2] if ":" in ids[1] else "")
                     for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg[(c, n)] = None if (c, n) in lei_reg else e["bid"]
                     continue
-    SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP"}
+    SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR"}
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1"):
+    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1"):
         for i in range(NS):
             try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
             except BaseException: continue

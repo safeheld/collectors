@@ -111,7 +111,7 @@ if __name__ == "__main__":
                 st[src + "_company_not_in_graph"] += 1
                 if src == "FR" or not NAME.get(b): continue   # French notices also cover sole traders, so an unknown number is left out
                 n, nm = NAME[b]; W.put("ids", b, {"id": "GB-CH:" + n, "bid": b, "method": "official_id"}); st["GB_past_companies"] += 1
-                W.put("entities", b, {"bid": b, "kind": "company", "name": nm.upper(), "ids": ["GB-CH:" + n], "country": "GB", "status": "Dissolved, no longer on the live register", "ev": {"src": "gb-the-gazette", "seen": seen, "url": M[b][-1]["url"]}})
+                W.put("entities", b, {"bid": b, "kind": "company", "name": nm.upper(), "ids": ["GB-CH:" + n], "country": "GB", "status": "Dissolved, no longer on the live register", "ev": {"src": "gb-the-gazette", "seen": seen, **({"url": ep[-1]["url"]} if ep else {})}})
             st[src + "_companies"] += 1
             for e in ep:
                 op = not e["end"]; st[f"{src}_{e['t']}" + ("_open" if op else "")] += 1
