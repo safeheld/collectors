@@ -58,6 +58,7 @@ with ThreadPoolExecutor(16) as ex:
                     if not line: continue
                     try: obj = json.loads(line)
                     except ValueError: continue
+                    if b == "ro-v1" and kind == "entities" and obj.get("status") not in (None, "Active", "Struck off"): obj.pop("status"); line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))   # status codes whose meaning is not confirmed are not shown
                     if kind == "entities": keys = {obj["bid"][3:7]}; name_out(obj)
                     else:   # under every end in this shard; a hub (a formation agent, a nominee owner) keeps its first 4,000 so one record never slows its neighbours
                         keys = set()
