@@ -198,12 +198,26 @@ try:
                   "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", g(r, "date of birth"))], "countries": [c for c in (iso(v) for v in re.split(r"[;,/]", g(r, "citizenship"))) if c]}
     rows += list(S.values()); print("AU-DFAT", len(S), flush=True)
 except Exception as e: print("AU-DFAT error", type(e).__name__, str(e)[:120], flush=True)
+# United States: companies whose goods may not be imported, for forced labour (Uyghur Forced Labor Prevention Act, Department of Homeland Security)
+try:
+    import html as H, datetime
+    t = get("https://www.dhs.gov/uflpa-entity-list").decode("utf8", "replace"); U = {}; shape = collections.Counter()
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", t, re.S):
+        c = [" ".join(H.unescape(re.sub(r"<[^>]+>", " ", x)).split()) for x in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)]; shape[len(c)] += 1
+        m = re.search(r"([A-Z][a-z]+ \d{1,2}, \d{4})", c[-1]) if len(c) >= 2 else None
+        if not m: continue
+        nm = re.split(r"\s*[(\[]|,? (?:and|including) its |,? also known as|,? formerly known as|;", c[0])[0].strip(" ,"); more = [x.strip(" ,.)\"") for x in re.split(r"[();]|,? also known as |,? formerly known as |,? and formerly |including one alias:|including \w+ aliases:|aliases?:", c[0])[1:]]
+        if len(nm) < 5: continue
+        r = U.setdefault(nm.upper(), {"list": "UFLPA", "uid": re.sub(r"[^A-Z0-9]+", "-", nm.upper())[:80], "name": nm, "type": "entity", "programs": "Uyghur Forced Labor Prevention Act Entity List", "regs": [], "aliases": [], "dob": [], "countries": ["CN"], "listed": datetime.datetime.strptime(m.group(1), "%B %d, %Y").strftime("%Y-%m-%d")})
+        r["aliases"] += [x for x in more if len(x) >= 6 and re.search(r"[A-Z]", x) and x != nm and len(x) < 120]
+    rows += list(U.values()); print("UFLPA", len(U), "cells per row", dict(shape), "with other names", sum(1 for v in U.values() if v["aliases"]), flush=True)
+except Exception as e: print("UFLPA error", type(e).__name__, str(e)[:120], flush=True)
 # a list that could not be read today, or came back much shorter than last time, never silently disappears: yesterday's copy is used and said so
 fam = lambda l: "US-CSL" if l.startswith("US-") else l
 now = collections.defaultdict(list)
 for r in rows: now[fam(r["list"])].append(r)
 rows, used = [], {}
-for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT"):
+for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT", "UFLPA"):
     o = f"src/sanctions/last/{l}.json.gz"; d = store.get(o); old = json.loads(gzip.decompress(d)) if d else None
     if old and len(now[l]) < 0.6 * len(old["rows"]) and not (l == "CH-SECO" and len(old["rows"]) > 15000): print("KEPT LAST COPY", l, len(now[l]), "against", len(old["rows"]), old["day"], flush=True); rows += old["rows"]; used[l] = old["day"]
     else:

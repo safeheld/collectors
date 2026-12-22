@@ -109,7 +109,7 @@ def settle(alerts):   # one relationship removed and added again on one day is a
         if diff: g["link_added"][0]["signal"] = {**g["link_added"][0]["signal"], "signal": "link_changed", "changed": diff}
         else: drop.add(id(g["link_added"][0]))
     return [a for a in alerts if id(a) not in drop]
-LISTN = {"OFAC-SDN": "US Treasury, Specially Designated Nationals", "OFAC-CONS": "US Treasury, other sanctions lists", "UK-FCDO": "UK Sanctions List", "UN": "United Nations", "EU": "European Union", "CH-SECO": "Switzerland", "CA-SEMA": "Canada", "AU-DFAT": "Australia"}
+LISTN = {"OFAC-SDN": "US Treasury, Specially Designated Nationals", "OFAC-CONS": "US Treasury, other sanctions lists", "UK-FCDO": "UK Sanctions List", "UN": "United Nations", "EU": "European Union", "CH-SECO": "Switzerland", "CA-SEMA": "Canada", "AU-DFAT": "Australia", "UFLPA": "US forced-labour import ban list (UFLPA)"}
 def record(b):   # the name and country a reader knows a party by
     best = None
     for l in lines(f"src/serve/entities4/{b[3:7]}.jl.gz"):
