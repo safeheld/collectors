@@ -1,10 +1,11 @@
+import functools; print = functools.partial(print, flush=True)
 import urllib.request, collections, time, json
 import xml.etree.ElementTree as ET
 UA={"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
 def g(u, n=None, T=3):
     for t in range(T):
         try:
-            r = urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=180); return r.read(n) if n else r.read()
+            r = urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60); return r.read(n) if n else r.read()
         except Exception as e: x = e; time.sleep(8)
     raise x
 x = ET.fromstring(g("https://www.sesam.search.admin.ch/sesam-search-web/pages/downloadXmlGesamtliste.xhtml?lang=en&action=downloadXmlGesamtlisteAction"))
