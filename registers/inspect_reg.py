@@ -1,13 +1,11 @@
-import urllib.request, json
-def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=90).read()
-seen = set()
-for q in ["business entities", "active corporations", "registered businesses", "business registry", "corporations"]:
-    try:
-        d = json.loads(get("https://api.us.socrata.com/api/catalog/v1?only=dataset&limit=60&q=" + urllib.parse.quote(q) if False else "https://api.us.socrata.com/api/catalog/v1?only=dataset&limit=60&q=" + q.replace(" ", "%20")))
-        for r in d.get("results", []):
-            res = r["resource"]; k = (r["metadata"]["domain"], res["id"])
-            if k in seen: continue
-            seen.add(k)
-            dl = res.get("download_count"); upd = res.get("data_updated_at", "")[:10]
-            print("DS", k[0], k[1], upd, "|", res["name"][:90])
-    except Exception as e: print("ERR", q, repr(e)[:150])
+import urllib.request, re, io, zipfile, collections
+def get(u, h={}): return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", **h}), timeout=120)
+for p in ("en_monthlyaccountsdata.html", "en_accountsdata.html"):
+    t = get("https://download.companieshouse.gov.uk/" + p).read().decode("utf-8", "ignore")
+    l = re.findall(r'href="([^"]+\.zip)"[^>]*>([^<]*)</a>\s*([^<]*)', t); print("PAGE", p, len(l)); [print("  Z", x) for x in l[:16]]
+    if "daily" not in p and p == "en_accountsdata.html" and l:
+        b = get("https://download.companieshouse.gov.uk/" + l[0][0]).read(); z = zipfile.ZipFile(io.BytesIO(b)); n = z.namelist(); print("files", len(n), n[:3], collections.Counter(x.rsplit(".", 1)[-1] for x in n))
+        tags = collections.Counter(); 
+        for x in n[:1500]:
+            s = z.read(x).decode("utf-8", "ignore"); tags.update(set(re.findall(r'<ix:nonFraction[^>]*\bname="[^":]*:([A-Za-z]+)"', s)))
+        print("tags", tags.most_common(45)); s = z.read(n[5]).decode("utf-8", "ignore"); print("ctx", re.findall(r"<xbrli:context.*?</xbrli:context>", s, re.S)[:2]); print("fact", re.findall(r"<ix:nonFraction[^>]*>[^<]*<", s)[:4])
