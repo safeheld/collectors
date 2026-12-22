@@ -49,3 +49,6 @@ def out(k):
 with ThreadPoolExecutor(4) as ex: n = sum(ex.map(out, range(256)))
 lo, hi = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from e").fetchone()
 store.put("src/chain/named/tron/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "services": [x[0] for x in c.execute("select distinct ex from named").fetchall()], "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
+sys.path.insert(0, os.path.dirname(__file__)); import exposure
+def r20(a): assert len(a) == 34 and a[0] == "T"; return raw(a)
+exposure.run(c, store, "tron", r20, lambda b: taddr(bytes(b)))

@@ -25,3 +25,6 @@ def out(k):
 with ThreadPoolExecutor(4) as ex: n = sum(ex.map(out, range(256)))
 lo, hi = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from e").fetchone()
 store.put("src/chain/named/eth/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "collecting_accounts": len(coll), "services": sorted({r["exchange"] for r in coll}), "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
+sys.path.insert(0, os.path.dirname(__file__)); import exposure, re
+def r20(a): assert re.fullmatch(r"0x[0-9a-fA-F]{40}", a); return bytes.fromhex(a[2:])
+exposure.run(c, store, "eth", r20, lambda b: bytes(b).hex())
