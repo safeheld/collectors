@@ -23,14 +23,18 @@ def scan(t):
         e = json.loads(line)
         if e.get("country") == "US" and usname(e.get("name")) in want: out.append((usname(e["name"]), 0 if b != "us-v1" else 1, e["bid"], bool(e.get("tickers"))))
     return out
-canon = groups.load(); H = collections.defaultdict(lambda: [set(), set(), set()])
+canon = groups.load(); N = collections.Counter(); H = collections.defaultdict(lambda: [set(), set(), set()])
 with get_context("fork").Pool(4) as pool:
     for o in pool.imap_unordered(scan, [(b, i) for b in ("uk-v1", "sec-v1", "us-v1") for i in range(NS)]):
-        for n, k, b, listed in o: H[n][k].add(canon.get(b, b)); listed and H[n][2].add(canon.get(b, b))
-W = Writer("cfpb-v1", ["links"]); now = int(DAY[:4])
+        for n, k, b, listed in o: H[n][k].add(canon.get(b, b)); listed and H[n][2].add(canon.get(b, b)); N[(n, canon.get(b, b))] += 1
+W = Writer("cfpb-v1", ["entities", "links"]); now = int(DAY[:4])
 for co, c in C.items():
     h = H.get(usname(co)) or [set(), set(), set()]; pick = next((s for s in (h[2], h[0], h[1]) if len(s) == 1), None)
-    if not pick: st["not_joined"] += 1; st["complaints_not_joined"] += sum(c["y"].values()); continue
+    if not pick:   # one name in several states: the company registered in clearly the most of them; otherwise the firm stands under the regulator's own name for it
+        r = sorted(((N[(usname(co), b)], b) for b in h[0] | h[1]), reverse=True)
+        if r and (len(r) == 1 or r[0][0] > r[1][0]): pick = {r[0][1]}; st["joined_most_states"] += 1
+        elif sum(c["y"].values()) >= 5: b = company_bid("US-CFPB", co); pick = {b}; W.put("entities", b, {"bid": b, "kind": "company", "name": co, "country": "US", "identity": "unresolved", "ev": {"src": "us-cfpb-complaints", "seen": DAY}}); st["own_record"] += 1
+        else: st["not_joined"] += 1; st["complaints_not_joined"] += sum(c["y"].values()); continue
     b = next(iter(pick)); two = sum(v for y, v in c["y"].items() if int(y) >= now - 1); st["joined"] += 1
     W.put("links", b, {"from": b, "to": b, "type": "consumer_complaints", "by_year": {str(y): c["y"].get(str(y), 0) for y in range(now - 4, now + 1)}, "total": sum(c["y"].values()), "products": [p for p, _ in c["p"].most_common(3) if p], "issues": [i for i, _ in c["i"].most_common(3) if i],
                        "answered_on_time": round(c["t"] / two, 3) if two else None, "closed_with_relief": round(c["r"] / two, 3) if two else None, "to_date": c["last"], "status": "active" if c["last"] >= str(now - 1) else "ended", "named_as": co, "basis": "buckingham_infers", "conf": 0.9, "method": "full_legal_name",
