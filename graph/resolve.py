@@ -21,7 +21,7 @@ def _registered(t):
     for line in _read(*t):
         if not line or '"kind":"company"' not in line or '"unresolved"' in line: continue
         e = json.loads(line)
-        if e.get("kind") != "company" or not e.get("ids"): continue
+        if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed"): continue
         for nm in {e.get("name"), e.get("name_en")} - {None}:
             k = key((e.get("country") or "")[:2].upper(), nm)
             if k in NEED: out.append((k, e["bid"], (e.get("ev") or {}).get("src") == "gleif"))

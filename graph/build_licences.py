@@ -26,11 +26,11 @@ def number_bids(r):
         return [company_bid(NUM[c], v)]
     j = json.loads(r["detail"]).get("jcn") if r.get("detail") else None
     return [company_bid("JP-CN", re.sub(r"\D", "", j))] if j and re.sub(r"\D", "", j) else []
-DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed", re.I)
+DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed|removed|struck", re.I)
 want = {b for r in rows for b in number_bids(r)}; have_num = set()
 US = {"PENNSYLVANIA": "PA", "NEW YORK": "NY", "TEXAS": "TX", "COLORADO": "CO", "CONNECTICUT": "CT", "OREGON": "OR"}
 num = lambda c, x: (c, re.sub(r"[^A-Z0-9]", "", str(x).upper()).lstrip("0C" if c == "IE" else "0"))
-BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
+BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
 def scan(t):   # one shard of one register: what it says about the names and numbers wanted
     b, kind, i = t; d = store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz"); out = []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
