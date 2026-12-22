@@ -1,0 +1,143 @@
+"""Company accounts from official open data, in one shape: {"id": "<scheme>:<number>", "d": period end, "ccy", "cur": {...}, "prev": {...}}.
+fr  France: turnover, profits and solvency ratios from accounts filed at the commercial courts (INPI / Ministry of the Economy open data)
+lv  Latvia: annual report figures (Register of Enterprises open data)      ee  Estonia: annual report elements (e-Business Register open data)
+us  SEC: annual figures of every 10-K, 20-F and 40-F filer, with listing, sector, state of incorporation and address (public domain)
+Usage: world_accounts.py fr|lv|ee|us. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
+import collections, csv, datetime, gzip, io, json, os, re, sys, time, urllib.request, zipfile
+from multiprocessing import get_context
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
+UA = {"User-Agent": "Buckingham Intelligence data@buckinghamcapitalconsulting.co.uk"}; csv.field_size_limit(1 << 24)
+def fetch(u, f):
+    for t in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=600) as r, open(f, "wb") as w:
+                n = 0
+                while True:
+                    b = r.read(1 << 22)
+                    if not b: break
+                    w.write(b); n += len(b)
+            print("read", u.rsplit("/", 1)[-1][:80], n, flush=True); return f
+        except Exception as e: print("retry", type(e).__name__, getattr(e, "code", ""), flush=True); time.sleep(20 * (t + 1))
+    raise SystemExit("not available: " + u)
+def num(x):
+    try: v = float(str(x).replace(",", ".").replace(" ", "")); return None if v != v else int(v) if v == int(v) else round(v, 4)
+    except ValueError: return None
+def save(cc, rows, st):
+    b = gzip.compress(("\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in rows) + "\n").encode())
+    store.put(f"src/fin/{cc}/latest.jl.gz", b); st["companies"] = len(rows); st["with_previous_year"] = sum(1 for r in rows if r["prev"]); print("accounts", cc, dict(st), len(b), flush=True)
+def two(by):   # {id: {date: figures}} -> the latest year and the one before it
+    out = []
+    for i, d in by.items():
+        ds = sorted(d, reverse=True)
+        prev = next((x for x in ds[1:] if 250 <= (datetime.date.fromisoformat(ds[0]) - datetime.date.fromisoformat(x)).days <= 560), None)
+        out.append((i, ds[0], d[ds[0]], d[prev] if prev else {}))
+    return out
+def fr():
+    f = fetch("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/ratios_inpi_bce/exports/csv?use_labels=false&delimiter=%3B", "/tmp/fr.csv")
+    M = {"chiffre_d_affaires": "turnover", "marge_brute": "gross_margin", "ebe": "ebitda", "ebit": "operating_profit", "resultat_net": "profit_after_tax", "autonomie_financiere": "equity_ratio_pct", "ratio_de_liquidite": "liquidity_ratio_pct", "taux_d_endettement": "debt_ratio_pct"}
+    st = collections.Counter(); by = {}
+    with open(f, encoding="utf-8-sig", newline="") as h:
+        R = csv.DictReader(h, delimiter=";"); print("fields", R.fieldnames, flush=True)
+        for r in R:
+            st["filings"] += 1; s = (r["siren"] or "").strip().zfill(9); d = (r["date_cloture_exercice"] or "")[:10]
+            if r.get("confidentialite", r.get("confidentiality")) not in (None, "", "Public"): st["not_public"] += 1; continue
+            if not re.match(r"\d{4}-\d\d-\d\d$", d) or not "2021" <= d[:4] <= "2027": st["old_or_bad_date"] += 1; continue
+            v = {k: num(r[c]) for c, k in M.items() if num(r.get(c)) is not None}
+            t = r.get("type_bilan"); st["type_" + str(t)] += 1; e = by.setdefault(s, {}); o = e.get(d)
+            if o is None or (o[0] == "K" and t != "K"): e[d] = (t, v)   # the company's own accounts before group accounts
+    out = [{"id": "FR-SIREN:" + i, "d": d, "ccy": "EUR", "cur": c[1], "prev": p[1] if p else {}, **({"group_accounts": True} if c[0] == "K" else {})} for i, d, c, p in two(by)]
+    save("fr", out, st)
+def lv():
+    B = "https://data.gov.lv/dati/dataset/8d31b878-536a-44aa-a013-8bc6b669d477/resource/"; st = collections.Counter()
+    F = fetch(B + "27fcc5ec-c63b-4bfd-bb08-01f073a52d04/download/financial_statements.csv", "/tmp/a.csv"); G = fetch(B + "50ef4f26-f410-4007-b296-22043ca3dc43/download/balance_sheets.csv", "/tmp/b.csv"); I = fetch(B + "d5fd17ef-d32e-40cb-8399-82b780095af0/download/income_statements.csv", "/tmp/c.csv")
+    def rows(f):
+        h = open(f, encoding="utf-8-sig", newline=""); d = ";" if ";" in h.readline() else ","; h.seek(0); R = csv.DictReader(h, delimiter=d); print("fields", R.fieldnames, flush=True); return R
+    S, by = {}, {}
+    for r in rows(F):
+        st["statements"] += 1; d = (r.get("year_ended_on") or "")[:10]
+        if not "2021" <= d[:4] <= "2027": continue
+        S[r["id"]] = (r["legal_entity_registration_number"].strip(), d, 1000 if "THOUS" in (r.get("rounded_to_nearest") or "") else 1000000 if "MILL" in (r.get("rounded_to_nearest") or "") else 1, r.get("currency") or "EUR", (r.get("source_type") or ""), num(r.get("employees")))
+        by.setdefault(S[r["id"]][0], {}).setdefault(d, {}).update({"employees": num(r.get("employees"))} if num(r.get("employees")) is not None else {})
+    M1 = {"cash": "cash", "accounts_receivable": "debtors", "inventories": "stock", "total_current_assets": "current_assets", "fixed_assets": "fixed_assets", "total_assets": "total_assets", "current_liabilities": "creditors_within_one_year", "non_current_liabilities": "creditors_after_one_year", "equity": "net_assets"}
+    M2 = {"net_turnover": "turnover", "income_before_income_taxes": "profit_before_tax", "net_income": "profit_after_tax"}
+    for f, M in ((G, M1), (I, M2)):
+        for r in rows(f):
+            s = S.get(r.get("statement_id"))
+            if not s or "UKGP" in s[4] or "KONS" in s[4].upper(): continue
+            dst = by[s[0]][s[1]]
+            for c, k in M.items():
+                v = num(r.get(c))
+                if v is not None: dst[k] = v * s[2]
+    out = [{"id": "LV-REG:" + i, "d": d, "ccy": "EUR", "cur": c, "prev": p} for i, d, c, p in two(by) if set(c) - {"employees"}]
+    print("source types", collections.Counter(s[4] for s in S.values()).most_common(8), flush=True); save("lv", out, st)
+def ee():
+    B = "https://avaandmed.ariregister.rik.ee"; p = urllib.request.urlopen(urllib.request.Request(B + "/et/avaandmete-allalaadimine", headers=UA), timeout=120).read().decode("utf-8", "ignore")
+    z = sorted(set(re.findall(r'href="([^"]+\.zip)"', p))); gen = next(x for x in z if "/1.aruannete" in x); els = sorted(x for x in z if re.search(r"/4\.20\d\d_aruannete_elemendid", x))[-3:]; st = collections.Counter()
+    def rows(u):
+        f = fetch(B + u, "/tmp/ee.zip"); a = zipfile.ZipFile(f); return csv.reader(io.TextIOWrapper(a.open(a.namelist()[0]), encoding="utf-8-sig"), delimiter=";")
+    r = rows(gen); print("fields", next(r), flush=True); rep = {}
+    for x in r:
+        try: a, b, c = x[8].split("."); rep[x[0]] = (x[2].strip(), f"{c}-{b}-{a}", x[17].strip() != "", x[6] == "Jah"); st["reports"] += 1
+        except (IndexError, ValueError): st["bad"] += 1
+    W = {"Equity": "net_assets", "CurrentAssets": "current_assets", "Assets": "total_assets", "CashAndCashEquivalents": "cash", "Revenue": "turnover", "TotalAnnualPeriodProfitLoss": "profit_after_tax", "AverageNumberOfEmployeesInFullTimeEquivalentUnits": "employees", "CurrentLiabilities": "creditors_within_one_year", "NonCurrentLiabilities": "creditors_after_one_year"}
+    by, flag = {}, {}
+    for u in els:
+        r = rows(u); next(r)
+        for x in r:
+            if len(x) < 5 or x[0] not in rep: continue
+            i, d, gc, cons = rep[x[0]]
+            if cons: continue   # the company's own accounts, not its group's
+            if x[1].startswith("Likvideerimise") or x[1] == "Lõppbilanss": flag.setdefault(i, {})["accounts_in_liquidation"] = True
+            if gc: flag.setdefault(i, {})["auditor_note_" + d] = True
+            k = W.get(x[3]); v = num(x[4])
+            if k and v is not None: by.setdefault(i, {}).setdefault(d, {}).setdefault(k, v)
+    out = []
+    for i, d, c, p in two(by):
+        fl = flag.get(i, {}); e = {"id": "EE-REG:" + i.zfill(8), "d": d, "ccy": "EUR", "cur": c, "prev": p}
+        if fl.get("accounts_in_liquidation"): e["accounts_in_liquidation"] = True
+        if fl.get("auditor_note_" + d): e["going_concern_doubt"] = True; st["doubt"] += 1
+        out.append(e)
+    save("ee", out, st)
+C = {"net_assets": [("us-gaap", "StockholdersEquity"), ("us-gaap", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"), ("us-gaap", "PartnersCapital"), ("us-gaap", "MembersEquity"), ("ifrs-full", "Equity"), ("ifrs-full", "EquityAttributableToOwnersOfParent")],
+     "total_assets": [("us-gaap", "Assets"), ("ifrs-full", "Assets")], "current_assets": [("us-gaap", "AssetsCurrent"), ("ifrs-full", "CurrentAssets")], "creditors_within_one_year": [("us-gaap", "LiabilitiesCurrent"), ("ifrs-full", "CurrentLiabilities")],
+     "cash": [("us-gaap", "CashAndCashEquivalentsAtCarryingValue"), ("us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"), ("us-gaap", "Cash"), ("ifrs-full", "CashAndCashEquivalents")],
+     "turnover": [("us-gaap", "Revenues"), ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"), ("us-gaap", "SalesRevenueNet"), ("us-gaap", "RevenueFromContractWithCustomerIncludingAssessedTax"), ("us-gaap", "RevenuesNetOfInterestExpense"), ("ifrs-full", "Revenue"), ("ifrs-full", "RevenueFromContractsWithCustomers")],
+     "profit_after_tax": [("us-gaap", "NetIncomeLoss"), ("us-gaap", "ProfitLoss"), ("ifrs-full", "ProfitLoss"), ("ifrs-full", "ProfitLossAttributableToOwnersOfParent")]}
+DUR = {"turnover", "profit_after_tax"}; ANNUAL = {"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A", "10-KT"}
+day = datetime.date.fromisoformat
+def series(facts, key):   # per year end, the first concept in the list that reports it; later filings overwrite, so restated figures win
+    best = {}
+    for ns, c in C[key]:
+        pts = {}
+        for unit, L in facts.get(ns, {}).get(c, {}).get("units", {}).items():
+            for x in L:
+                if x.get("form") not in ANNUAL or key in DUR and not (x.get("start") and 340 <= (day(x["end"]) - day(x["start"])).days <= 380): continue
+                pts[x["end"]] = (x["val"], unit)
+        for e, v in pts.items(): best.setdefault(e, v)
+    return best
+Z = {}
+def sec(nm):
+    if not Z: Z["f"], Z["s"] = zipfile.ZipFile("/tmp/facts.zip"), zipfile.ZipFile("/tmp/subs.zip"); Z["n"] = set(Z["s"].namelist())
+    d = json.loads(Z["f"].read(nm)); f = d.get("facts") or {}
+    s = {k: series(f, k) for k in C}; ends = sorted(set(s["net_assets"]) | set(s["turnover"]) | set(s["profit_after_tax"]), reverse=True)
+    if nm not in Z["n"]: return None
+    m = json.loads(Z["s"].read(nm)); a = (m.get("addresses") or {}).get("business") or {}
+    r = {"id": "SEC-CIK:" + str(int(m["cik"])), "name": m.get("name"), "lei": m.get("lei"), "ein": None if set(m.get("ein") or "0") <= {"0"} else m.get("ein"), "tickers": m.get("tickers") or [], "exchanges": [x for x in (m.get("exchanges") or []) if x], "sector": m.get("sicDescription"),
+         "formed_in": m.get("stateOfIncorporationDescription") or m.get("stateOfIncorporation"), "address": ", ".join(str(a[k]) for k in ("street1", "street2", "city", "stateOrCountryDescription", "zipCode") if a.get(k)), "city": a.get("city"), "region": a.get("stateOrCountry"), "postcode": a.get("zipCode"),
+         "former_names": [x.get("name") for x in m.get("formerNames") or []][:6], "last_filing": max(((m.get("filings") or {}).get("recent") or {}).get("filingDate") or [""])}
+    r = {k: v for k, v in r.items() if v}
+    if ends and ends[0] >= "2021":
+        at = lambda e: {k: s[k][e][0] for k in s if e in s[k]}
+        prev = next((x for x in ends[1:] if 250 <= (day(ends[0]) - day(x)).days <= 480), None)
+        r.update({"d": ends[0], "ccy": next((s[k][ends[0]][1] for k in ("turnover", "net_assets", "profit_after_tax") if ends[0] in s[k]), "USD"), "cur": at(ends[0]), "prev": at(prev) if prev else {}})
+    else: r["prev"] = {}
+    return r
+def us():
+    fetch("https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip", "/tmp/facts.zip"); fetch("https://www.sec.gov/Archives/edgar/daily-index/bulkdata/submissions.zip", "/tmp/subs.zip")
+    names = [n for n in zipfile.ZipFile("/tmp/facts.zip").namelist() if n.endswith(".json")]; st = collections.Counter(files=len(names)); out = []
+    with get_context("fork").Pool(4) as pool:
+        for r in pool.imap_unordered(sec, names, chunksize=50):
+            if not r: st["no_submission_record"] += 1; continue
+            out.append(r); st["with_accounts"] += "d" in r; st["with_lei"] += "lei" in r; st["listed"] += "exchanges" in r
+    save("us", out, st)
+if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us}[sys.argv[1]]()
