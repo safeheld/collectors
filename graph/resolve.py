@@ -5,40 +5,48 @@ import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, SUF
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
+def _read(b, i):
+    d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
+    return gzip.decompress(d).decode().split("\n") if d else []
+def _unresolved(t):
+    out = []
+    for line in _read(*t):
+        if '"unresolved"' not in line: continue
+        try: e = json.loads(line)
+        except ValueError: continue
+        if e.get("identity") == "unresolved" and e.get("kind") == "company": out.append((e["bid"], e.get("country"), e.get("name"), t[0]))
+    return out
+def _registered(t):
+    out = []
+    for line in _read(*t):
+        if not line or '"kind":"company"' not in line or '"unresolved"' in line: continue
+        e = json.loads(line)
+        if e.get("kind") != "company" or not e.get("ids"): continue
+        for nm in {e.get("name"), e.get("name_en")} - {None}:
+            k = key((e.get("country") or "")[:2].upper(), nm)
+            if k in NEED: out.append((k, e["bid"], (e.get("ev") or {}).get("src") == "gleif"))
+    return out
 def pass1():
     global reg, reg_lei, todo
     reg, reg_lei, todo = {}, {}, []
     REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1"]
-    def shards(b):
-        for i in range(NS):
-            try: yield gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode()
-            except BaseException: continue
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
-    for b in REG_BUILDS + ["co-trade-v1"]:
-        for t in shards(b):
-            for line in t.strip("\n").split("\n"):
-                if '"unresolved"' not in line: continue
-                try: e = json.loads(line)
-                except ValueError: continue
-                if e.get("identity") == "unresolved" and e.get("kind") == "company": todo.append((e["bid"], e.get("country"), e.get("name"), b))
+    from multiprocessing import get_context
+    ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
+    with ctx.Pool(4, maxtasksperchild=64) as pool:
+        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1"]), chunksize=4): todo += r
     need = {k for k in (key((c or "")[:2].upper(), n) for _, c, n, _ in todo) if k}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
     import groups
     canon = groups.load(skip=("resolve-v1",)); lead = lambda b: canon.get(b, b)   # records already joined as one company are not rivals for its name
     # 2) registered companies in every national register (official ID present), kept only where a name is wanted
-    for b in REG_BUILDS:
-        for t in shards(b):
-            for line in t.strip("\n").split("\n"):
-                try: e = json.loads(line)
-                except ValueError: continue
-                if e.get("kind") != "company" or e.get("identity") == "unresolved" or not e.get("ids"): continue
-                for nm in {e.get("name"), e.get("name_en")} - {None}:
-                  k = key((e.get("country") or "")[:2].upper(), nm)
-                  if k not in need: continue
-                  # national register records first; an LEI record only fills a name no national record holds
-                  d = reg_lei if (e.get("ev") or {}).get("src") == "gleif" else reg
-                  d[k] = None if (k in d and d[k] != lead(e["bid"])) else lead(e["bid"])
-        print("registered names found", b, len(reg), flush=True)
+    global NEED; NEED = need
+    with ctx.Pool(4, maxtasksperchild=64) as pool:
+        for r in pool.imap_unordered(_registered, tasks(REG_BUILDS), chunksize=4):
+            for k, b, is_lei in r:   # national register records first; an LEI record only fills a name no national record holds
+                d = reg_lei if is_lei else reg; b = lead(b)
+                d[k] = None if (k in d and d[k] != b) else b
+    print("registered names found", len(reg), "LEI", len(reg_lei), flush=True)
     W = Writer("resolve-v1", ["links"]); st = collections.Counter()
     for bid, c, n, src in todo:
         k = key((c or "")[:2].upper(), n)

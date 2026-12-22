@@ -30,30 +30,41 @@ DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq
 want = {b for r in rows for b in number_bids(r)}; have_num = set()
 US = {"PENNSYLVANIA": "PA", "NEW YORK": "NY", "TEXAS": "TX", "COLORADO": "CO", "CONNECTICUT": "CT", "OREGON": "OR"}
 num = lambda c, x: (c, re.sub(r"[^A-Z0-9]", "", str(x).upper()).lstrip("0C" if c == "IE" else "0"))
-for b in ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"):
-    for kind in (("ids", "entities") if b in ("uk-v1", "fr-v1") else ("entities",)):
-        for i in range(NS):
-            try: t = gzip.decompress(store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz")).decode()
-            except BaseException: continue
-            for line in t.strip("\n").split("\n"):
-                try: r = json.loads(line)
-                except ValueError: continue
-                if kind == "ids":
-                    if r.get("id", "").startswith("LEI:"): lei_bid[r["id"][4:]] = r["bid"]
-                elif r.get("kind") == "company" and r.get("ids") and r.get("identity") != "unresolved":
-                    if r["bid"] in want: have_num.add(r["bid"])
-                    c = (r.get("country") or "")[:2].upper(); k = key(c, r.get("name"))
-                    if (r.get("ev") or {}).get("src") == "gleif" and len(r["ids"]) > 1:   # LEI holders by their own national number, kept with the name as a cross-check
-                        lei_num[num(c, r["ids"][1].partition(":")[2])] = (r["bid"], k)
-                    if not (k and k in need): continue
-                    if b == "us-v1":   # a US name only counts inside its own state: the same name can be another firm elsewhere
-                        ks = (k, r.get("region")); live = not DEAD.search(str(r.get("status") or "")); old = names_us.get(ks); b2 = lead(r["bid"])
-                        if old is None or live and not old[1]: names_us[ks] = (b2, live)               # a live company takes the name from a dissolved one
-                        elif live == old[1] and old[0] != b2: names_us[ks] = (None, live)              # two equal claimants: no match
-                        continue
-                    d = names_lei if (r.get("ev") or {}).get("src") == "gleif" else names   # national register first, LEI record only as fallback
-                    d[k] = None if (k in d and d[k] != lead(r["bid"])) else lead(r["bid"])
-    print("index", b, "LEIs", len(lei_bid), "names", len(names), flush=True)
+BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
+def scan(t):   # one shard of one register: what it says about the names and numbers wanted
+    b, kind, i = t; d = store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz"); out = []
+    for line in gzip.decompress(d).decode().split("\n") if d else []:
+        if not line: continue
+        if kind == "ids":
+            if '"LEI:' in line: r = json.loads(line); out.append(("L", r["id"][4:], r["bid"]))
+            continue
+        if '"kind":"company"' not in line or '"unresolved"' in line: continue
+        r = json.loads(line)
+        if r.get("kind") != "company" or not r.get("ids"): continue
+        if r["bid"] in want: out.append(("N", r["bid"]))
+        c = (r.get("country") or "")[:2].upper(); gl = (r.get("ev") or {}).get("src") == "gleif"
+        for nm in {r.get("name"), r.get("name_en")} - {None}:
+            k = key(c, nm)
+            if gl and len(r["ids"]) > 1: out.append(("G", num(c, r["ids"][1].partition(":")[2]), r["bid"], k))   # LEI holders by their own national number, kept with the name as a cross-check
+            if not (k and k in need): continue
+            if b == "us-v1": out.append(("U", (k, r.get("region")), r["bid"], not DEAD.search(str(r.get("status") or ""))))   # a US name only counts inside its own state: the same name can be another firm elsewhere
+            else: out.append(("E" if gl else "R", k, r["bid"]))
+    return out
+from multiprocessing import get_context
+with get_context("fork").Pool(4, maxtasksperchild=64) as pool:
+    for res in pool.imap_unordered(scan, [(b, kind, i) for b in BUILDS for kind in (("ids", "entities") if b in ("uk-v1", "fr-v1") else ("entities",)) for i in range(NS)], chunksize=4):
+        for x in res:
+            if x[0] == "L": lei_bid[x[1]] = x[2]
+            elif x[0] == "N": have_num.add(x[1])
+            elif x[0] == "G": lei_num[x[1]] = (x[2], x[3])
+            elif x[0] == "U":
+                ks, b2, live = x[1], lead(x[2]), x[3]; old = names_us.get(ks)
+                if old is None or live and not old[1]: names_us[ks] = (b2, live)               # a live company takes the name from a dissolved one
+                elif live == old[1] and old[0] != b2: names_us[ks] = (None, live)              # two equal claimants: no match
+            else:
+                d = names_lei if x[0] == "E" else names; b2 = lead(x[2])                        # national register first, LEI record only as fallback
+                d[x[1]] = None if (x[1] in d and d[x[1]] != b2) else b2
+print("index: LEIs", len(lei_bid), "names", len(names), "US names", len(names_us), "numbers", len(have_num), flush=True)
 LEI = re.compile(r"\b([A-Z0-9]{18}[0-9]{2})\b")
 W = Writer("licences-v1", ["entities", "ids", "links"]); st = collections.Counter(); regs = set()
 for r in rows:
