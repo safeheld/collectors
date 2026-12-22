@@ -14,7 +14,8 @@ for y in range(17, 41, 2):
     b = get(f"https://data.gov.hk/en-data/api/3/action/package_show?id=hk-cr-crdata-list-newly-registered-companies-{y}{y + 1}")
     for r in ((json.loads(b).get("result") or {}).get("resources", []) if b else []):
         u = r.get("url") or ""; m = re.search(r"/([^/]+)\.(csv|xls)$", u)
-        if m and (m.group(1) not in files or m.group(2) == "csv"): files[m.group(1)] = u
+        n = re.sub(r"[^A-Za-z0-9_-]+", "-", m.group(1)) if m else None
+        if n and (n not in files or m.group(2) == "csv"): files[n] = u
 have = {k.split("/")[-1][:-3] for k, _ in store.ls("src/reg-files/hk/")}; print("lists published", len(files), "held", len(have), flush=True)
 def table(u, b):
     if u.endswith(".csv"):
@@ -25,7 +26,7 @@ def table(u, b):
     s = xlrd.open_workbook(file_contents=b, logfile=open(os.devnull, "w")).sheet_by_index(0)
     return [[(str(int(c.value)) if c.ctype == 2 and c.value == int(c.value) else "%02d-%02d-%04d" % xlrd.xldate_as_tuple(c.value, 0)[2::-1] if c.ctype == 3 else str(c.value)).strip() for c in s.row(i)] for i in range(s.nrows)]
 def fetch(n):
-    b = get(files[n]); time.sleep(0.3)
+    b = get(files[n].replace("&", "%26") if "%26" not in files[n] else files[n]) or get(files[n]); time.sleep(0.3)
     if not b: return n, None
     try: T = table(files[n], b)
     except Exception as e: return n, type(e).__name__
