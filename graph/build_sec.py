@@ -1,0 +1,112 @@
+"""US-listed and SEC-reporting companies into the graph: listing, sector and state of incorporation (SEC submissions), annual accounts
+(SEC company facts) and the subsidiaries each company lists in its annual report (Exhibit 21 / Exhibit 8). US public domain.
+A filer or subsidiary joins an existing record only on its full legal name plus the state or country it was formed in, or its ZIP
+code; an ambiguous name stays its own record. Prints counts only."""
+import collections, gzip, json, os, re, sys, time
+from multiprocessing import get_context
+sys.path.insert(0, os.path.dirname(__file__)); from core import *
+from resolve_us import name as usname, state as usstate, DEAD, CODES
+from fin import link as accounts_link
+import groups
+DAY = time.strftime("%Y-%m-%d")
+CTRY = {"UNITED KINGDOM": "GB", "ENGLAND": "GB", "ENGLAND AND WALES": "GB", "UK": "GB", "U K": "GB", "SCOTLAND": "GB", "GREAT BRITAIN": "GB", "IRELAND": "IE", "FRANCE": "FR", "GERMANY": "DE", "NETHERLANDS": "NL", "THE NETHERLANDS": "NL", "LUXEMBOURG": "LU", "BELGIUM": "BE", "SPAIN": "ES", "ITALY": "IT", "PORTUGAL": "PT", "AUSTRIA": "AT", "SWITZERLAND": "CH", "SWEDEN": "SE", "NORWAY": "NO", "DENMARK": "DK", "FINLAND": "FI", "POLAND": "PL", "CZECH REPUBLIC": "CZ", "CZECHIA": "CZ", "SLOVAKIA": "SK", "HUNGARY": "HU", "ROMANIA": "RO", "GREECE": "GR", "TURKEY": "TR", "ISRAEL": "IL", "CANADA": "CA", "ONTARIO": "CA", "BRITISH COLUMBIA": "CA", "ALBERTA": "CA", "QUEBEC": "CA", "MEXICO": "MX", "BRAZIL": "BR", "ARGENTINA": "AR", "CHILE": "CL", "COLOMBIA": "CO", "PERU": "PE", "CHINA": "CN", "PRC": "CN", "PEOPLE S REPUBLIC OF CHINA": "CN", "HONG KONG": "HK", "TAIWAN": "TW", "JAPAN": "JP", "KOREA": "KR", "SOUTH KOREA": "KR", "KOREA REPUBLIC OF": "KR", "REPUBLIC OF KOREA": "KR", "SINGAPORE": "SG", "MALAYSIA": "MY", "THAILAND": "TH", "VIETNAM": "VN", "PHILIPPINES": "PH", "INDONESIA": "ID", "INDIA": "IN", "AUSTRALIA": "AU", "NEW ZEALAND": "NZ", "SOUTH AFRICA": "ZA", "UNITED ARAB EMIRATES": "AE", "UAE": "AE", "SAUDI ARABIA": "SA", "EGYPT": "EG", "NIGERIA": "NG", "KENYA": "KE", "CAYMAN ISLANDS": "KY", "BERMUDA": "BM", "BRITISH VIRGIN ISLANDS": "VG", "VIRGIN ISLANDS BRITISH": "VG", "BVI": "VG", "JERSEY": "JE", "GUERNSEY": "GG", "ISLE OF MAN": "IM", "GIBRALTAR": "GI", "MALTA": "MT", "CYPRUS": "CY", "MARSHALL ISLANDS": "MH", "PANAMA": "PA", "LIBERIA": "LR", "MAURITIUS": "MU", "BARBADOS": "BB", "BAHAMAS": "BS", "ESTONIA": "EE", "LATVIA": "LV", "LITHUANIA": "LT", "SLOVENIA": "SI", "CROATIA": "HR", "BULGARIA": "BG", "SERBIA": "RS", "UKRAINE": "UA", "RUSSIA": "RU", "ICELAND": "IS", "COSTA RICA": "CR", "URUGUAY": "UY", "PUERTO RICO": "PR"}
+def place(x):   # "Delaware, U.S." -> ("US", "DE"); "Ontario, Canada" -> ("CA", None)
+    s = " ".join(norm(re.sub(r"\([^)]*\)", " ", x or ""))); s = re.sub(r"^(THE )?(STATE OF|COMMONWEALTH OF|PROVINCE OF|REPUBLIC OF(?! KOREA)|FEDERAL REPUBLIC OF|THE) ", "", s); s = re.sub(r" (U S A?|USA?|UNITED STATES( OF AMERICA)?)$", "", s)
+    if s in CTRY and s not in ("GEORGIA",): return CTRY[s], None
+    t = usstate(s)
+    if t: return "US", t
+    for part in reversed([p.strip() for p in (x or "").split(",")]):
+        q = " ".join(norm(part))
+        if q in CTRY: return CTRY[q], None
+        if usstate(q): return "US", usstate(q)
+    return None
+HEAD = re.compile(r"^(name|subsidiar|legal name|entity|company|jurisdiction|state|country|organi[sz]ed|incorporat|percent|ownership|exhibit|ex-|document|\*|\(|note|the following|list of|page|\d+$|100|parent|direct|registrant|domestic|foreign|international|other)", re.I)
+ORG = re.compile(r"\b(LLC|L L C|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|LP|L P|LLP|TRUST|BANK|GMBH|AG|KG|B ?V|N ?V|S ?A|S ?A ?S|S ?R ?L|S ?A ?R ?L|PLC|PTY|PTE|A ?B|A ?S|OY|S ?P ?A|LTDA|ULC|K ?K|S L|SL|UAB|CV|ASSOCIATION|PARTNERSHIP|HOLDINGS?|GROUP|SCA|EOOD|D O O|DOO|SP Z O O|KFT|BHD|LDA|C V|ASSURANCE|INSURANCE|N A)$")
+def subs(text):   # (name, place, percent) for each line or line pair that reads as a subsidiary and where it was formed
+    out, L = {}, [x.strip() for x in re.sub("[\u200b\u200c\ufeff\xa0]", " ", text).split("\n") if x.strip()]
+    def ok(n): return 4 <= len(n) <= 140 and re.search(r"[A-Za-z]{2}", n) and (ORG.search(" ".join(norm(n))) or not HEAD.search(n)) and not n.endswith(":") and len(n.split()) <= 16
+    for i, line in enumerate(L):
+        c = [x.strip() for x in line.split("|") if x.strip()]
+        if len(c) >= 2:
+            p = next(((place(x), j) for j, x in enumerate(c[1:], 1) if len(x) < 45 and place(x)), None)
+            if p and ok(c[0]):
+                pc = next((float(m.group(1)) for x in c[1:] for m in [re.match(r"(\d{1,3}(?:\.\d+)?) ?%?$", x)] if m and 0 < float(m.group(1)) <= 100 and ("%" in x or float(m.group(1)) == 100)), None)
+                out.setdefault(c[0], (p[0], pc))
+        elif i and len(line) < 45 and place(line) and not place(L[i - 1]) and ok(L[i - 1]) and "|" not in L[i - 1]: out.setdefault(L[i - 1], (place(line), None))
+        elif len(line) < 180:
+            m = re.match(r"(.{4,130}?)\s*[(,–-]\s*(?:an?\s+)?([A-Z][A-Za-z .]{3,28}?)\s*(?:corporation|limited liability company|company|limited partnership|partnership)?\)?$", line)
+            if m and place(m.group(2)) and ORG.search(" ".join(norm(m.group(1)))): out.setdefault(m.group(1).strip(" ,"), (place(m.group(2)), None))
+    return [(re.sub(r"\s*\(?\d?\)?\*+$|\s*\(\d+\)$", "", re.sub(r"^[>*•·\-–\s]+", "", n)).strip(), p, pc) for n, (p, pc) in out.items()]
+REG = {"GB": "uk-v1", "FR": "fr-v1", "NO": "no-v1", "FI": "fi-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "CA": "ca-v1", "MX": "mx-v1", "ES": "es-v1", "EE": "ee-v1", "LV": "lv-v1", "BR": "br-v1-0"}
+NEED = set()   # ("US", name, state) | ("Z", name, zip) | ("N", name) | ("C", country, exact name)
+def scan(t):   # US names from the state registers and every country's names from LEI holders and national registers
+    b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
+    for line in gzip.decompress(d).decode().split("\n") if d else []:
+        if not line or '"kind":"company"' not in line or '"unresolved"' in line: continue
+        e = json.loads(line); gl = (e.get("ev") or {}).get("src") == "gleif"; c = str(e.get("country") or ""); n = usname(e.get("name"))
+        if len(n) < 4: continue
+        live = not DEAD.search(str(e.get("status") or ""))
+        if c[:2] == "US":
+            f = (c[3:] if c[3:] in CODES else None) if gl else usstate(e.get("formed_in")) or None
+            z = re.sub(r"\D", "", e.get("postcode") or "")[:5]; r = 0 if gl else 1 if f and f == e.get("region") else 2
+            for k in (("US", n, f), ("Z", n, z), ("N", n) if gl else None):
+                if k and k in NEED: out.append((k, r, e["bid"], live))
+        else:
+            k = ("C", c[:2], " ".join(norm(e.get("name"))))
+            if k in NEED: out.append((k, 0 if not gl else 1, e["bid"], live))
+    return out
+def main():
+    rows = [json.loads(x) for x in gzip.decompress(store.get("src/fin/us/latest.jl.gz")).decode().split("\n") if x]; by = {r["id"][8:]: r for r in rows}
+    ex = {}
+    for x in gzip.decompress(store.get("src/notices/us/ex21.jsonl.gz")).decode().split("\n"):
+        if x:
+            r = json.loads(x); c = str(int(r["cik"]))
+            if c not in ex or r["date"] > ex[c]["date"]: ex[c] = r
+    S = {c: (r, subs(r["text"])) for c, r in ex.items()}; st = collections.Counter(filers=len(rows), exhibits=len(S), exhibits_read=sum(1 for _, s in S.values() if s), subsidiaries=sum(len(s) for _, s in S.values()))
+    print(dict(st), flush=True)
+    clean = lambda n: re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", (n or "").strip(), flags=re.I)
+    def cand(n, pl, z=None, single=False):
+        u = usname(n)
+        if pl and pl[0] != "US": return [("C", pl[0], " ".join(norm(n)))]
+        return ([("US", u, pl[1])] if pl and pl[1] else []) + ([("Z", u, z[:5])] if z and re.match(r"\d{5}", z) else []) + ([("N", u)] if single else [])
+    F = {c: cand(clean(r["name"]), place(r.get("formed_in")), r.get("postcode"), bool(r.get("exchanges"))) for c, r in by.items()}
+    for ks in F.values(): NEED.update(ks)
+    for _, s in S.values():
+        for n, p, _ in s: NEED.update(cand(n, p))
+    NEED.discard(("US", "", None)); hit = collections.defaultdict(dict); canon = groups.load(skip=("sec-v1",)); lead = lambda b: canon.get(b, b)
+    with get_context("fork").Pool(4, maxtasksperchild=32) as pool:
+        for res in pool.imap_unordered(scan, [(b, i) for b in ("us-v1", *REG.values()) for i in range(NS)], chunksize=4):
+            for k, r, b, live in res: x = hit[k]; b = lead(b); x[b] = min(x.get(b, (9, 9)), (0 if live else 1, r))
+    def pick(k):   # the one company that fits: a live record beats a dissolved one; two equal claimants give no match
+        x = hit.get(k)
+        if not x: return None
+        best = min(x.values()); w = [b for b, v in x.items() if v == best] if len(x) > 1 and best[0] == 0 and len([1 for v in x.values() if v[0] == 0]) == 1 else list(x) if len(x) == 1 else [b for b, v in x.items() if v[0] == 0]
+        return w[0] if len(w) == 1 else None
+    METH = {"US": ("us_legal_name+formation_state", 0.93), "Z": ("us_legal_name+zip", 0.9), "N": ("us_legal_name+formation_state", 0.88), "C": ("country+unique_legal_name", 0.9)}
+    W = Writer("sec-v1", ["entities", "ids", "links"]); seen = set()
+    def both(l): W.put("links", l["from"], l); (l["to"] != l["from"] and W.put("links", l["to"], l))
+    BID = {}
+    for c, r in by.items():
+        b = company_bid("SEC-CIK", c); m = k = None
+        for k in F[c]:
+            m = pick(k)
+            if m: break
+        BID[c] = m or b; pl = place(r.get("formed_in"))
+        W.put("entities", b, {x: v for x, v in {"bid": b, "kind": "company", "name": clean(r["name"]), "ids": [r["id"]], "country": pl[0] if pl else None if re.match(r"[A-Z]\d|\d", r.get("region") or "") else "US", "formed_in": pl[1] if pl else None, "region": r.get("region"), "city": r.get("city"), "postcode": r.get("postcode"),
+              "address": r.get("address"), "sector": r.get("sector"), "tickers": r.get("tickers"), "exchanges": r.get("exchanges"), "former_names": r.get("former_names"), "status": "Reporting to the SEC" if (r.get("last_filing") or "") >= str(int(DAY[:4]) - 1) else None,
+              "ev": {"src": "us-sec-edgar", "seen": DAY, "url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={c}"}}.items() if v})
+        W.put("ids", b, {"id": r["id"], "bid": b, "method": "official_id"}); st["listed"] += bool(r.get("exchanges"))
+        if m: both({"from": b, "to": m, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": METH[k[0]][1], "method": METH[k[0]][0], "ev": {"src": "buckingham-resolver", "seen": DAY}}); st["filers_joined_" + k[0]] += 1; st["listed_joined"] += bool(r.get("exchanges"))
+        a = accounts_link(b, r, "us-sec-edgar", f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={c}&type=10-K", DAY)
+        if a: W.put("links", b, a); st["accounts"] += 1; st["standing_" + a["standing"]] += 1
+    for c, (r, s) in S.items():
+        if c not in BID: st["exhibit_without_filer"] += 1; continue
+        for n, p, pc in s:
+            k = cand(n, p); m = next((x for x in map(pick, k) if x), None); st["subs_joined" if m else "subs_own_record"] += 1
+            if not m:
+                m = company_bid("SEC-SUB", f"{p[0]}-{p[1] or ''}|{usname(n)}")
+                if m not in seen: seen.add(m); W.put("entities", m, {"bid": m, "kind": "company", "name": n, "country": p[0], **({"formed_in": p[1]} if p[1] else {}), "identity": "unresolved", "ev": {"src": "us-sec-edgar", "url": r["url"], "seen": DAY}})
+            if m == BID[c]: continue
+            both({"from": company_bid("SEC-CIK", c), "to": m, "type": "parent_of", "pct": pc, "status": "active", "from_date": None, "as_of": r["date"], "basis": "source_states", "conf": 0.95, "method": "annual_report_subsidiary_list", "ev": {"src": "us-sec-edgar", "file": r["form"] + " subsidiary list", "url": r["url"], "seen": DAY}}); st["parent_links"] += 1
+    print("sec", dict(st), flush=True); W.close(dict(st))
+if __name__ == "__main__": main()
