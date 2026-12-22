@@ -68,7 +68,7 @@ def main():
     for p in [p for p in O if len(O[p]) + len(P[p]) > 40]: st["nominees_left_out"] += 1; del O[p]   # formation agents and nominee directors
     NEED.update(O); NEED.update(c for p in O for c in P[p]); NEED.update(c for p in O for c in O[p]); nm, dead = {}, set()
     with ctx.Pool(4) as pool:
-        for o, _, d in pool.imap_unordered(names, T(PEOPLE)): nm.update(o); dead |= d
+        for o, _, d in pool.imap_unordered(names, T(PEOPLE + ("notices-v1",))): nm.update({k: v for k, v in o.items() if v and (k not in nm or not nm[k])}); dead |= d
     N.update(" ".join(norm(nm.get(p))) for p in O); cnt = collections.Counter()
     with ctx.Pool(4) as pool:
         for _, c, _ in pool.imap_unordered(names, T(("uk-v1",))): cnt.update(c)
