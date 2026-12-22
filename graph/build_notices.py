@@ -72,7 +72,8 @@ def fr():
             m = NAT.search(line); d = DT.search(line); y = fr_kind(m.group(1)) if m else None
             if not re.match(r"\d{9}$", s) or not y: st["skipped"] += 1; continue
             dd = d.group(1) if d and "2000" < d.group(1) <= x[0] else x[0]
-            by[s].append((dd, x[0], y, '"type": "annulation"' in line))
+            r = (dd, x[0], y, '"type": "annulation"' in line)
+            if r not in by[s][-12:]: by[s].append(r)
     out = {}
     for s, L in by.items():
         ep = []

@@ -1,0 +1,15 @@
+name: Official gazettes, daily
+on:
+  workflow_dispatch: { inputs: { back: { default: "8", description: "days back" } } }
+  schedule: [{ cron: "11 6 * * *" }]
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { cc: [gb, fr, es] } }
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.cc == 'es'
+        run: sudo apt-get install -y -qq poppler-utils >/dev/null
+      - run: python3 registers/gazettes.py ${{ matrix.cc }} ${{ inputs.back || '8' }}

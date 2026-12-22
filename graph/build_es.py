@@ -23,10 +23,17 @@ def ckey(n):
     return s if len(s) >= 5 else None
 FIRST = re.compile(r"^(.{3,120}?\b(?:S\.? ?L\.? ?[UPL]?\.?|S\.? ?A\.? ?[UL]?\.?|SOCIEDAD (?:DE RESPONSABILIDAD )?LIMITADA|SOCIEDAD AN[OÓ]NIMA)(?: UNIPERSONAL| PROFESIONAL| LABORAL)?)(?=[.,;\s]|$)", re.I)
 def lines(y): 
-    d = store.get(f"src/notices/es/{y}.tsv.gz")
-    for line in gzip.decompress(d).decode("utf-8", "ignore").split("\n") if d else []:
-        x = line.split("\t")
-        if len(x) >= 6 and re.match(r"\d{4}-\d\d-\d\d$", x[0]): yield x
+    seen = set()   # the year's history, then the daily files, which overlap by a few days
+    for k in [f"src/notices/es/{y}.tsv.gz"] + sorted(k for k, _ in store.ls("src/notices/es/d") if k.startswith(f"src/notices/es/d{y}")):
+        d = store.get(k)
+        for line in gzip.decompress(d).decode("utf-8", "ignore").split("\n") if d else []:
+            x = line.split("\t")
+            if len(x) < 6 or not re.match(r"\d{4}-\d\d-\d\d$", x[0]): continue
+            if x[0] >= f"{y}-12-01" or "/d" in k:   # only the overlap needs checking
+                h = hash((x[0], x[2], x[3], x[4], x[5][:150]))
+                if h in seen: continue
+                seen.add(h)
+            yield x
 def names(y):   # pass 1: every company name, the names companies were formed under, and the name changes
     ks, born, ren = set(), set(), []
     for x in lines(y):
