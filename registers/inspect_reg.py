@@ -1,15 +1,27 @@
-# which further national registers can be read from here: prints status, size and headers only
-import subprocess, functools, re, json
+# headers and counts of four further national registers (no personal values)
+import subprocess, functools, re, json, zipfile, io, collections
 print = functools.partial(print, flush=True); UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-def head(u): return [x for x in subprocess.run(["curl", "-sSILk", "--max-time", "40", "-A", UA, u], capture_output=True).stdout.decode("utf8", "replace").split("\r\n") if re.match(r"(?i)HTTP|content-(type|length)|last-mod|location", x)][-6:]
-def get(u, n=600): return subprocess.run(["curl", "-sSLk", "--max-time", "60", "-A", UA, u], capture_output=True).stdout.decode("utf8", "replace")[:n]
-for name, u in (("EC directory", "https://mercadodevalores.supercias.gob.ec/reportes/directorioCompanias.jsf"), ("EC file", "https://mercadodevalores.supercias.gob.ec/reportes/excel/directorio_companias.xlsx"), ("KZ stat", "https://stat.gov.kz/ru/juridical/"), ("KZ api", "https://stat.gov.kz/api/juridical/counter/api/?bin=000740001307&lang=ru"),
-                ("MD dataset", "https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu"), ("TH dbd", "https://opendata.dbd.go.th/"), ("BG tr", "https://data.egov.bg/organisation/datasets/a4c46a49-1ddf-4c8b-8a5c-8c8e2e2f3a01"), ("BG search", "https://data.egov.bg/data?q=%D1%82%D1%8A%D1%80%D0%B3%D0%BE%D0%B2%D1%81%D0%BA%D0%B8+%D1%80%D0%B5%D0%B3%D0%B8%D1%81%D1%82%D1%8A%D1%80"),
-                ("IS", "https://www.skatturinn.is/fyrirtaekjaskra/"), ("HR", "https://sudreg-data.gov.hr/api/javni/subjekti?limit=2"), ("HK", "https://data.gov.hk/en-data/dataset/hk-cr-crdata-list-newly-registered-companies-00/resource/x"), ("LU", "https://data.public.lu/api/1/datasets/?q=registre%20commerce"), ("BE", "https://kbopub.economie.fgov.be/kbo-open-data/"),
-                ("DK", "https://datacvr.virk.dk/"), ("GR", "https://publicity.businessportal.gr/"), ("PT", "https://dados.gov.pt/api/1/datasets/?q=empresas"), ("UY", "https://catalogodatos.gub.uy/api/3/action/package_search?q=empresas"), ("DO", "https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip"), ("CR", "https://www.hacienda.go.cr/"), ("PY", "https://www.dnit.gov.py/web/portal-institucional/listado-de-ruc-con-sus-equivalencias"), ("RS", "https://data.gov.rs/api/1/datasets/?q=apr"), ("GE", "https://enreg.reestri.gov.ge/"), ("AM", "https://www.e-register.am/en/"), ("KG", "https://register.minjust.gov.kg/register/SearchAction.seam"), ("VN", "https://dangkykinhdoanh.gov.vn/"), ("ZA", "https://www.cipc.co.za/"), ("PH", "https://www.sec.gov.ph/"), ("PK", "https://www.secp.gov.pk/data-and-statistics/"), ("IN", "https://www.mca.gov.in/content/mca/global/en/data-and-reports/company-statistics/master-details-companies-llps.html"), ("NZ", "https://companies-register.companiesoffice.govt.nz/")):
-    print("P", name, head(u))
-print("PP DO", get("https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip", 0) == "")
-for q in ("https://data.public.lu/api/1/datasets/?q=registre%20commerce", "https://dados.gov.pt/api/1/datasets/?q=empresas", "https://data.gov.rs/api/1/datasets/?q=apr"):
-    try: j = json.loads(get(q, 10**7)); print("PQ", q[8:30], [(d["title"][:60], [r["url"][-60:] for r in d["resources"][:2]]) for d in j["data"][:6]])
-    except Exception as e: print("PQ", q[8:30], str(e)[:80])
-t = get("https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu", 10**7); print("PQ MD", re.findall(r'href="([^"]+\.(?:xlsx|csv|zip|xls))"', t)[:6])
+def dl(u, f): subprocess.run(["curl", "-sSLk", "--retry", "4", "--max-time", "900", "-A", UA, "-o", f, u]); return f
+subprocess.run(["pip", "install", "-q", "openpyxl"]); import openpyxl
+def book(f, tag, n=6):
+    w = openpyxl.load_workbook(f, read_only=True)
+    for s in w.worksheets[:3]:
+        k = 0; C = collections.defaultdict(collections.Counter)
+        for r in s.iter_rows(values_only=True):
+            k += 1
+            if k <= n: print(tag, s.title, k, [str(x)[:28] for x in r if x is not None][:30] if k <= 5 or tag == "EC" else "")
+            elif k < 60000:
+                for i, x in enumerate(r): C[i][str(x)[:24]] += 1
+        print(tag, s.title, "rows", k, {i: v.most_common(7) for i, v in C.items() if len(v) < 60})
+book(dl("https://mercadodevalores.supercias.gob.ec/reportes/excel/directorio_companias.xlsx", "/tmp/ec.xlsx"), "EC", 5)
+t = subprocess.run(["curl", "-sSLk", "-A", UA, "https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu"], capture_output=True).stdout.decode("utf8", "replace")
+L = re.findall(r'href="([^"]+\.(?:xlsx|csv|zip|xls))"', t); print("MD last", L[-5:]); book(dl(L[-1], "/tmp/md.xlsx"), "MD", 4)
+z = zipfile.ZipFile(dl("https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip", "/tmp/do.zip")); print("DO", z.namelist())
+b = z.open(z.namelist()[0]).read().decode("latin-1").split("\n"); C = collections.defaultdict(collections.Counter); print("DO rows", len(b))
+for r in b:
+    x = r.strip("\r").split("|"); C["cols"][len(x)] += 1; C["idlen"][len(x[0])] += 1
+    for i in range(3, len(x)):
+        if len(C[i]) < 400: C[i][x[i][:30]] += 1
+print("DO", {k: v.most_common(8) for k, v in C.items()})
+h = subprocess.run(["curl", "-sSLk", "-D", "-", "--max-time", "60", "-A", UA, "https://sudreg-data.gov.hr/api/javni/subjekti?limit=2"], capture_output=True).stdout.decode("utf8", "replace"); print("HR", h[:1500].replace("\n", " "))
+p = subprocess.run(["curl", "-sSLk", "--max-time", "60", "-A", UA, "https://www.dnit.gov.py/web/portal-institucional/listado-de-ruc-con-sus-equivalencias"], capture_output=True).stdout.decode("utf8", "replace"); print("PY", re.findall(r'href="([^"]+ruc[^"]*\.zip[^"]*)"', p)[:4])
