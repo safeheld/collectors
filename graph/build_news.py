@@ -96,7 +96,7 @@ print("names", dict(st), flush=True)
 def hit(k, hw, t):   # the company's own words, in order, in the headline
     core = [x for x in k.split() if x not in FORM] or k.split()
     j = " ".join(core); return j if f" {j} " in f" {t} " else None
-stories = {}
+stories, recent = {}, collections.defaultdict(list)
 for f in files:
     for line in gzip.decompress(store.get(f)).decode().split("\n"):
         try: a = json.loads(line)
@@ -109,12 +109,16 @@ for f in files:
             if t is None: t = " ".join(norm(headline(a)))
             j = hit(k, w, t) if t else None
             if not j: st["not_in_headline"] += 1; continue
-            sk = (m[0], " ".join(t.split()[:9])); s = stories.get(sk)
+            tw = frozenset(x for x in t.split() if len(x) > 2); sk = (m[0], " ".join(t.split()[:9])); s = stories.get(sk)
+            if not s:   # the same story reworded by another paper: most words shared, a few days apart
+                for sk2 in recent[m[0]][-150:]:
+                    s2 = stories[sk2]
+                    if abs(int(s2["date"]) - int(a["date"])) <= 3 and len(tw & s2["tw"]) >= 0.6 * min(len(tw), len(s2["tw"])) and len(tw & s2["tw"]) >= 4: s = s2; break
             if s:
                 if a["url"] not in s["urls"]: s["n"] += 1; s["urls"] = (s["urls"] + [a["url"]])[:3]
                 continue
             c, wd = judge(t, j)
-            stories[sk] = {"n": 1, "urls": [a["url"]], "date": a["date"], "tone": a["tone"], "src": a["source"], "title": headline(a)[:240], "c": c, "w": wd, "m": m, "o": o}
+            recent[m[0]].append(sk); stories[sk] = {"tw": tw, "n": 1, "urls": [a["url"]], "date": a["date"], "tone": a["tone"], "src": a["source"], "title": headline(a)[:240], "c": c, "w": wd, "m": m, "o": o}
 W = Writer("news-v1", ["links"])
 for (b, _), s in stories.items():
     adverse = bool(s["c"])

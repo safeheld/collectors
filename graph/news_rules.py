@@ -27,5 +27,8 @@ def judge(t, name):
         if c == "governance_and_legal":   # the company bringing the case is not the accused
             m = [x for x in m if not (x in ("SUES", "SUING") and t.find(name) < t.find(x))]
             m = [x for x in m if not re.search(re.escape(name) + r"\b.*\bTO " + re.escape(x), t)]   # "X hires staff to probe AI threat"
+        if m:   # the accusing word must stand near the company's name: a long headline can hold two unrelated things
+            at = [len(t[:x.start()].split()) for x in re.finditer(re.escape(name), t)]
+            m = [x for x in m if any(abs(len(t[:y.start()].split()) - a) <= 10 for y in re.finditer(r"\b" + re.escape(x) + r"\b", t) for a in at)] if at else m
         if m: cats.append(c); words += m
     return cats, sorted(set(words))
