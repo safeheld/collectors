@@ -28,12 +28,14 @@ def name_out(e):
     if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None})   # also the English name (e.g. Japanese companies)
     w = norm(e.get("name"))
     if not w or e.get("kind") not in ("company", "person", "regulator", "registration"): return
+    if w[-3:] == ["P", "L", "C"]: w = w[:-3] + ["PLC"]
     j = "".join(w); keys = {j[:3]} if len(j) >= 3 else {j} if len(j) == 2 else set()
     short = "".join(x for x in w if x not in SUF)
     if len(short) == 2: keys.add(short)                       # "BP" finds BP PLC
     if not keys: return
     r = {"b": e["bid"], "n": e.get("name"), "c": (e.get("country") or "")[:2] or None if "-" in (e.get("country") or "") else e.get("country"), "k": e.get("kind")}
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
+    if groups.KIDS[e["bid"]]: r["w"] = groups.KIDS[e["bid"]]
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
     for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
