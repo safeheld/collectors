@@ -10,7 +10,13 @@ day = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y-%m-%d", time.gmtim
 def bid_of(x):
     if x.startswith(("co_", "pe_")): return x
     sch, _, v = x.partition(":")
-    return (person_bid(x) if "PERSON" in sch else company_bid(sch, v))
+    if "PERSON" in sch: return person_bid(x)
+    h = h16(f"{sch}:{v.strip().upper()}")   # a number filed under another record of the company (an LEI, a tax number)
+    for n in range(8):
+        d = store.get(f"src/serve/ids/{h[:3]}.{n}.gz")
+        for l in gzip.decompress(d).decode().split("\n") if d else []:
+            if l.startswith(h[3:] + " "): return l.split(" ")[1]
+    return company_bid(sch, v)
 n_all = [0]; COVER = False   # set when any watchlist also wants newly covered companies
 def lines(path):
     try: t = gzip.decompress(store.get(path)).decode()
