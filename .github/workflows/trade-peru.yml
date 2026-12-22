@@ -1,0 +1,12 @@
+name: Trade Peru
+on: { workflow_dispatch: { inputs: { parts: { required: false, default: "[0,1,2,3,4,5]" }, only: { required: false, default: "" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { p: "${{ fromJSON(inputs.parts || '[0,1,2,3,4,5]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy
+      - run: python3 trade/peru.py ${{ matrix.p }} 6 ${{ inputs.only }}
