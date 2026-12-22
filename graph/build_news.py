@@ -10,7 +10,7 @@ from resolve_keys import SUF
 from news_rules import judge
 SUF = SUF | {"PUBLIC", "ASA", "OYJ", "PJSC", "JSC", "KK", "SAB", "SAA"}
 FORM = {"HOLDINGS", "HOLDING", "GROUP", "GROUPE", "GRUPO", "GRUPPE", "BANK", "BANCO", "BANQUE", "MOTOR", "MOTORS", "INTERNATIONAL", "GLOBAL", "INDUSTRIES"}
-GENERIC = {"BANK", "GROUP", "GOVERNMENT", "POLICE", "COURT", "MINISTRY", "UNIVERSITY", "COMPANY", "INTERNATIONAL", "NATIONAL", "UNITED", "GLOBAL", "HOLDINGS", "HOLDING", "CAPITAL", "TRUST", "FUND", "CENTRAL",
+GENERIC = {"CREDIT", "BANK", "GROUP", "GOVERNMENT", "POLICE", "COURT", "MINISTRY", "UNIVERSITY", "COMPANY", "INTERNATIONAL", "NATIONAL", "UNITED", "GLOBAL", "HOLDINGS", "HOLDING", "CAPITAL", "TRUST", "FUND", "CENTRAL",
            "FIRST", "GENERAL", "AMERICAN", "EUROPEAN", "WORLD", "STATE", "PUBLIC", "SERVICES", "MEDIA", "NEWS", "TIMES", "POST", "PRESS", "PARLIAMENT", "CONGRESS", "SENATE", "COUNCIL", "COMMISSION", "UNION", "PARTY", "CLUB", "SCHOOL",
            "HOSPITAL", "INSURANCE", "ENERGY", "HEALTH", "FINANCE", "INVESTMENT", "INVESTMENTS", "PROPERTIES", "PARTNERS", "MANAGEMENT", "CITY", "ROYAL", "SUPREME", "HIGH"}
 def words(n): return [x for x in norm(n) if x not in SUF]
@@ -21,6 +21,7 @@ last = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "99999999"
 cut = (datetime.date.today() - datetime.timedelta(days=90)).strftime("%Y%m%d")
 files = sorted(k for k, _ in store.ls("src/news/") if k.endswith(".jl.gz") and cut <= k.split("/")[-1][:8] <= last)
 def headline(a):
+    if a.get("title"): a["title"] = re.sub(r"\((?:NASDAQ|NYSE|LSE|TSX|ASX|OTC\w*|NSE|BSE)[^)]*\)", " ", a["title"], flags=re.I)   # a stock code is not a mention of the exchange
     if a.get("title"):   # drop the paper's own name at the end: "... | The Straits Times"
         h = re.split(r"\s[|\u2013\u2014-]\s", a["title"]); keep = " - ".join(h[:-1]) if len(h) > 1 and len(h[-1].split()) <= 6 else a["title"]
         return keep if len(keep.split()) >= 4 else a["title"]
