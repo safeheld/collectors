@@ -54,6 +54,8 @@ def name_out(e):
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; fam = "p-" if r["k"] == "person" else ""   # people are kept apart, so a company search reads companies only
     for q in {(x[:3], x[:15]) for x in keys}: nbuf.setdefault(fam + q[0], []).append(q[1] + "\t" + line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
+def latin(s): a = [ch for ch in str(s or "") if ch.isalpha()]; return not a or sum(ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF for ch in a) >= 0.6 * len(a)
+def show(e): return e.get("name") if latin(e.get("name")) or not e.get("name_en") else e["name_en"]
 STEPS = {3: 5, 5: 8, 8: 12, 12: 15}
 def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("SOCIEDAD", "INVERSIONES") is split again by more characters
     rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3"
@@ -83,7 +85,7 @@ with ThreadPoolExecutor(16) as ex:
                 h = h16(f"{sch}:{v.strip().upper()}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {r['bid']}")
                 if re.match(r"LEI|[A-Z]{2}-[A-Z]", sch): also.setdefault(r["bid"], {})[r["id"]] = 1
         for kind in ("entities", "links"):
-            buckets, cnt = {}, {}
+            buckets, cnt, nm = {}, {}, {}
             for b in builds:
                 p = f"src/graph/{b}/{kind}/{i:03d}.jl.gz"
                 if p not in have: continue
@@ -95,7 +97,11 @@ with ThreadPoolExecutor(16) as ex:
                     except ValueError: continue
                     if b == "ro-v1" and kind == "entities" and obj.get("status") not in (None, "Active", "Struck off"): obj.pop("status"); line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))   # status codes whose meaning is not confirmed are not shown
                     if kind == "entities":
-                        keys = {obj["bid"][3:7]}; name_out(obj); more = [x for x in also.get(obj["bid"], ()) if x not in (obj.get("ids") or ())] if obj.get("ids") else None
+                        keys = {obj["bid"][3:7]}; name_out(obj); q = obj["bid"]; have_ = nm.get(q)   # a small card per record (name, kind, country, birth, nationality), read when it is somebody's neighbour
+                        if have_ is None:
+                            if not obj.get("alias"): nm[q] = [show(obj), obj.get("kind") or "", (obj.get("country") or "")[:2], str(obj.get("birth") or "")[:7], obj.get("nationality") or ""]
+                        elif obj.get("alias") == "en" and not latin(have_[0]): have_[0] = obj["name"]
+                        more = [x for x in also.get(obj["bid"], ()) if x not in (obj.get("ids") or ())] if obj.get("ids") else None
                         if more: obj["ids"] = obj["ids"] + more[:8]; line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
                     else:   # under every end in this shard; a hub (a formation agent, a nominee owner) keeps its first 4,000 so one record never slows its neighbours
                         keys = set()
@@ -105,6 +111,9 @@ with ThreadPoolExecutor(16) as ex:
                             if cnt[x] <= 4000 or obj.get("type") in ("same_as", "sanctioned_as", "accounts", "ultimate_parent_of"): keys.add(x[3:7])
                     for k in keys: buckets.setdefault(k, []).append(line)
             for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
+            cards = {}
+            for q, v in nm.items(): cards.setdefault(q[3:7], []).append("\t".join([q, *(str(x).replace("\t", " ").replace("\n", " ") for x in v)]))
+            for k, lines in cards.items(): gate.acquire(); ex.submit(up, f"src/serve/cards/{k}.gz", lines); n += 1
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
 flush_names(); names = sorted(os.listdir(NAMEDIR)); nf = 0
 with ThreadPoolExecutor(10) as ex:
