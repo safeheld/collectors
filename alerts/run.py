@@ -84,8 +84,22 @@ print("signals today", n + n_all[0], "real changes", n, flush=True)
 def story(a):   # headlines about one company, one theme and one day are one alert, with the number of stories
     l = a["signal"].get("link") or {}
     return (a["watched"], a.get("linked_party"), l.get("from"), l.get("from_date"), tuple(l.get("categories") or ())) if l.get("event") == "adverse_media" else id(a)
+TELLS = ("share_band", "share_pct", "role", "control", "status", "class")   # what a reader would call a change in an existing relationship
+def settle(alerts):   # one relationship removed and added again on one day is a change to it, or nothing at all, never an ending and a beginning
+    pair = {}
+    for a in alerts:
+        s = a["signal"]; l = s.get("link") or {}
+        if s.get("signal") in ("link_added", "link_removed") and l.get("type") not in (None, "event", "accounts"): pair.setdefault((a["watched"], l.get("from"), l.get("to"), l["type"], l.get("licence_type")), {}).setdefault(s["signal"], []).append(a)
+    drop = set()
+    for g in pair.values():
+        if len(g) < 2: continue
+        old, new = g["link_removed"][0]["signal"]["link"], g["link_added"][0]["signal"]["link"]; diff = {k: [old.get(k), new.get(k)] for k in TELLS if old.get(k) != new.get(k) and (old.get(k) or new.get(k))}
+        for a in g["link_removed"] + g["link_added"][1:]: drop.add(id(a))
+        if diff: g["link_added"][0]["signal"] = {**g["link_added"][0]["signal"], "signal": "link_changed", "changed": diff}
+        else: drop.add(id(g["link_added"][0]))
+    return [a for a in alerts if id(a) not in drop]
 for client, w, watched, via, alerts in W:
-    first = {}
+    alerts[:] = settle(alerts); first = {}
     for a in alerts:
         x = first.setdefault(story(a), a)
         if x is not a: x["stories"] = x.get("stories", 1) + 1
