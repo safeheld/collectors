@@ -119,10 +119,17 @@ with ThreadPoolExecutor(16) as ex:
             for q, v in nm.items(): cards.setdefault(q[3:7], []).append("\t".join([q, *(str(x).replace("\t", " ").replace("\n", " ") for x in v)]))
             for k, lines in cards.items(): gate.acquire(); ex.submit(up, f"src/serve/cards/{k}.gz", lines); n += 1
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
-flush_names(); names = sorted(os.listdir(NAMEDIR)); nf = 0
-with ThreadPoolExecutor(10) as ex:
-    for fn in names:
-        for o, ls in name_files(fn): gate.acquire(); ex.submit(up, o, ls); nf += 1
+flush_names(); names = sorted(os.listdir(NAMEDIR), key=lambda x: -os.path.getsize(f"{NAMEDIR}/{x}")); nf = 0
+def name_batch(k):   # one of four processes: splitting and packing use the processor, so they are shared out, the largest starts first
+    global gate, fails
+    gate, fails = threading.Semaphore(48), []; n = 0
+    with ThreadPoolExecutor(16) as ex:
+        for fn in names[k::4]:
+            for o, ls in name_files(fn): gate.acquire(); ex.submit(up, o, ls); n += 1
+    return n, fails
+import multiprocessing
+with multiprocessing.get_context("fork").Pool(4) as pool:
+    for n_, f_ in pool.imap_unordered(name_batch, range(4)): nf += n_; fails += f_; print("name files", nf, "failed", len(fails), flush=True)
 with ThreadPoolExecutor(10) as ex:
     for k, v in alias.items(): gate.acquire(); ex.submit(up, f"src/serve/ids/{k}.{JOB}.gz", v)
 print("aliases", sum(map(len, alias.values())), "serve files", n, "name files", nf, "failed", len(fails), flush=True)
