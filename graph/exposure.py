@@ -6,12 +6,13 @@ sanctioned owners together hold 50% or more is flagged, counting each share band
 import gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from functools import lru_cache
-from concurrent.futures import ThreadPoolExecutor
-@lru_cache(maxsize=1024)
+from multiprocessing import get_context
+@lru_cache(maxsize=8)
 def shard_text(pre):
     try: return gzip.decompress(store.get(f"src/serve/links4/{pre}.jl.gz")).decode()
     except BaseException: return ""
-def links_of(b):
+TYPES = {"controls", "beneficial_owner_of", "parent_of", "ultimate_parent_of"}
+def links_of(b):   # what this company owns or stands over
     t = shard_text(b[3:7])
     if not t: return []
     out = []
@@ -19,7 +20,7 @@ def links_of(b):
         if b not in line: continue
         try: l = json.loads(line)
         except ValueError: continue
-        if l.get("from") == b or l.get("to") == b: out.append(l)
+        if l.get("from") == b and l.get("type") in TYPES: out.append(l)
     return out
 CONTROL = {"75-to-100", "50-to-75"}
 seeds = {}
@@ -32,7 +33,7 @@ for i in range(NS):
         if l.get("type") == "sanctioned_as" and l.get("from"): seeds[l["from"]] = {"list": l.get("list"), "listing": l.get("to")}
 print("sanctioned registered companies", len(seeds), flush=True)
 W = Writer("exposure-v1", ["links"]); st = collections.Counter(); seen = set(seeds)
-frontier = sorted([(b, [b], 0) for b in seeds], key=lambda x: x[0][3:7], reverse=True)   # pop() walks seeds grouped by file
+frontier = sorted([(b, [b], 0) for b in seeds], key=lambda x: x[0][3:7])
 LOW = {"25-to-50": 25, "50-to-75": 50, "75-to-100": 75}
 agg = collections.defaultdict(dict)   # company -> {sanctioned or flagged owner: lowest share held}
 def share_low(l):
@@ -44,11 +45,13 @@ def share_low(l):
         for k, v in LOW.items():
             if k in str(c): return v
     return None
-def walk():
+def walk():   # one level at a time, each level read by 16 processes; files are grouped so one is read once
+  global frontier
   while frontier:
-    b, path, depth = frontier.pop()
-    if depth >= 3: continue
-    for l in links_of(b):
+   level, frontier = [x for x in frontier if x[2] < 3], []
+   with get_context("fork").Pool(16) as pool: found = pool.map(links_of, [x[0] for x in level], chunksize=8)
+   for (b, path, depth), ls in zip(level, found):
+    for l in ls:
         child = None
         if l.get("type") in ("controls", "beneficial_owner_of") and l.get("from") == b and l.get("status") != "ended":
             pct = share_low(l)
