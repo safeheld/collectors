@@ -6,7 +6,7 @@ jobs:
   serve:
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/serve.py ${{ matrix.job }} 4
+      - run: python3 graph/serve.py ${{ matrix.job }} 8

@@ -44,7 +44,7 @@ def name_out(e):
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"
     for k in keys: nbuf.setdefault(k, []).append(line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
-with ThreadPoolExecutor(24) as ex:
+with ThreadPoolExecutor(16) as ex:
     for i in range(JOB, NS, JOBS):
         for kind in ("entities", "links"):
             buckets, cnt = {}, {}
@@ -68,7 +68,7 @@ with ThreadPoolExecutor(24) as ex:
             for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
 flush_names(); names = sorted(os.listdir(NAMEDIR))
-with ThreadPoolExecutor(16) as ex:
+with ThreadPoolExecutor(10) as ex:
     for fn in names: gate.acquire(); ex.submit(up, f"src/serve/names3/{fn[:-3]}.{JOB}.jl.gz", open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n"))
 print("serve files", n, "name files", len(names), "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
