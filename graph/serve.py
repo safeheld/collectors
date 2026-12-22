@@ -61,7 +61,7 @@ with ThreadPoolExecutor(24) as ex:
                     else:   # under every end in this shard; a hub (a formation agent, a nominee owner) keeps its first 4,000 so one record never slows its neighbours
                         keys = set()
                         for x in {obj.get("from"), obj.get("to"), *(obj.get("candidates") or [])} - {None}:
-                            if shard(x) != i: continue
+                            if not x or shard(x) != i: continue
                             cnt[x] = cnt.get(x, 0) + 1
                             if cnt[x] <= 4000 or obj.get("type") in ("same_as", "sanctioned_as", "accounts", "ultimate_parent_of"): keys.add(x[3:7])
                     for k in keys: buckets.setdefault(k, []).append(line)
