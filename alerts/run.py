@@ -47,6 +47,7 @@ for src, wk in [("store", k) for k in lists] + local:
 anyw = set().union(*[set(x[2]) | set(x[3]) for x in W]) if W else set()
 COVER = any(x[1].get("include_coverage") for x in W); n = 0
 recent = (datetime.date.fromisoformat(day) - datetime.timedelta(days=5)).isoformat()
+gazette = (datetime.date.fromisoformat(day) - datetime.timedelta(days=45)).isoformat()   # official gazettes publish court proceedings weeks after they open
 for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of millions of signals
     build = k.split("/")[2]
     for s in lines(k):
@@ -58,7 +59,9 @@ for k in sig_files:   # one file at a time: a heavy rebuild day writes tens of m
             if str(s.get("signal", "")).startswith("restated_"): continue
             if build.startswith("resolve") and not w.get("include_matching"): continue
             lk = s.get("link") or {}
-            if lk.get("type") == "event" and (lk.get("event") == "news_mention" or str(lk.get("from_date") or "") < recent or s.get("signal") == "link_removed"): continue   # only fresh adverse events alert
+            if lk.get("type") == "accounts" and s.get("signal") == "link_removed": continue   # last year's accounts giving way to this year's
+            if lk.get("type") == "event" and (lk.get("event") in ("news_mention", "solvent_liquidation") or s.get("signal") == "link_removed"
+                                              or max(str(lk.get("from_date") or ""), str(lk.get("to_date") or "")) < (recent if lk.get("event") == "adverse_media" else gazette)): continue   # only fresh adverse events alert
             hit = next((x for x in ends if x in watched), None)
             if hit: alerts.append({"client": client, "date": day, "reason": "direct", "watched": watched[hit], "build": build, "signal": s}); continue
             hit = next((x for x in ends if x in via), None)
@@ -74,9 +77,9 @@ for client, w, watched, via, alerts in W:
             r = urllib.request.Request(f"{store.STORE}/gh/risk?bid={b}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"})
             rk = json.load(urllib.request.urlopen(r, timeout=120))
         except Exception: continue
-        now[b] = {"score": rk["score"], "band": rk["band"], "factors": [f["factor"] for f in rk["factors"]]}
+        now[b] = {"score": rk["score"], "band": rk["band"], "factors": [f["factor"] for f in rk["factors"]], "model": rk.get("method")}
         p = prev.get(b)
-        if p and (p["band"] != rk["band"] or abs(p["score"] - rk["score"]) >= 15):
+        if p and p.get("model") == rk.get("method") and (p["band"] != rk["band"] or abs(p["score"] - rk["score"]) >= 15):
             alerts.append({"client": client, "date": day, "reason": "risk change", "watched": label, "signal": {"signal": "risk_changed", "bid": b,
                            "before": p, "after": now[b], "new_factors": [f for f in now[b]["factors"] if f not in p.get("factors", [])]}})
     store.put(f"src/alerts/{client}/scores.json", json.dumps({**prev, **now}).encode())
