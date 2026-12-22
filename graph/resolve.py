@@ -34,7 +34,7 @@ def pass1():
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1"]), chunksize=4): todo += r
+        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1"]), chunksize=4): todo += r
     need = {k for k in (key((c or "")[:2].upper(), n) for _, c, n, _ in todo) if k}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
     import groups
