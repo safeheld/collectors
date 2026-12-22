@@ -201,7 +201,7 @@ for r in rows:
     for c, num in set(r["regs"]):
         if c and num:
             own = foreign_ids.national(c, num)   # the company's own record in its home register, where we hold that register
-            if own: cb = company_bid(*own.split(":", 1))
+            if own and not own.startswith("PL-NIP"): cb = company_bid(*own.split(":", 1))
             else:
                 # any other country: the same ID the UK ownership register uses for a foreign owner (country + registration number),
                 # so a sanctioned Russian or other foreign company that owns a UK company is joined directly
