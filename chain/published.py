@@ -55,10 +55,9 @@ def sheet(b):   # the part of the file that lists addresses, with the exchange's
         if "address" in low: at = low.index("address"); continue
         if at is not None and len(r) > at: out += words(r[at].encode())
     return out
-B = "https://www.bybit.com/common-static/cht-static/por/Bybit_PoR_Audit_"; today = time.strftime("%Y-%m-%d")
+today = time.strftime("%Y-%m-%d")
 LISTS = [("binance", "https://www.binance.com/bapi/apex/v1/public/apex/market/por/address", feed, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today),
-         ("kucoin", "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", words, "2022-11-11")] + [
-         ("bybit", B + f + ".pdf", lambda b: words(pdf(b)), d) for f, d in (("2026_Dec_1", "2026-12-01"), ("2026_Sep_23", "2026-09-23"), ("2026_Aug_26", "2026-08-26"), ("2026_Jul_22", "2026-07-22"), ("2026_May_27", "2026-05-27"), ("2026_Apr_22", "2026-04-22"), ("2026_Mar_18", "2026-03-18"), ("2026_Feb_26", "2026-02-26"), ("2025_Dec_17", "2025-12-17"), ("2025_Feb_23", "2025-02-23"), ("Nov", "2024-11-14"))]
+         ("kucoin", "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", words, "2022-11-11")]
 URLS = {"okx": "https://www.okx.com/proof-of-reserves"}
 for who, u, read, day in LISTS:
     L = {(key(a), good(a)) for a in read(get(u))}; L = {x for x in L if x[1]}; new = 0
@@ -67,7 +66,11 @@ for who, u, read, day in LISTS:
         if x is None: x = A[(who, a)] = {"net": set(), "last": day, "first": day}; new += 1
         x["net"].add(net); x["first"] = min(x["first"], day); x["last"] = max(x["last"], day)
     print(who, day, "addresses", len(L), "new", new, dict(collections.Counter(n for _, n in L)), flush=True)
-    if L: URLS.setdefault(who, u if who != "bybit" else "https://www.bybit.com/app/user/proof-of-reserve")
+    if L: URLS.setdefault(who, u)
+# Bybit's site does not serve files to machines: the addresses of its audited report of 1 December 2026 (Hacken) are kept beside this script, each passing its checksum
+L = {(a, good(a)) for a in words(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bybit_2026-12-01.txt"), "rb").read())}; L = {x for x in L if x[1]}; URLS["bybit"] = "https://www.bybit.com/common-static/cht-static/por/Bybit_PoR_Audit_2026_Dec_1.pdf"
+for a, net in L: A.setdefault(("bybit", a), {"net": {net}, "last": "2026-12-01", "first": "2026-12-01"})
+print("bybit addresses", len(L), flush=True)
 two = collections.Counter(a for _, a in A); shared = {a for a, n in two.items() if n > 1}
 for k in [k for k in A if k[1] in shared]: del A[k]                      # claimed by two exchanges: a contract or a custodian, so it names neither
 print("claimed by more than one exchange, left out", len(shared), flush=True)
