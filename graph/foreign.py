@@ -38,6 +38,7 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "NO" and re.match(r"\d{9}", n): return "NO-ORG:" + n[:9]
     if c == "FI" and re.match(r"\d{7,8}$", n): n = n.zfill(8); return f"FI-YTUNNUS:{n[:7]}-{n[7]}"
     if c == "SE" and re.match(r"(16)?\d{10}$", n): return "SE-ORGNR:" + n[-10:]
+    if c == "DK" and re.match(r"\d{8}$", n): return "DK-CVR:" + n
     if c == "EE" and re.match(r"\d{8}$", n): return "EE-REG:" + n
     if c == "LV" and re.match(r"\d{11}$", n): return "LV-REG:" + n
     if c == "CH" and re.match(r"(CHE)?\d{9}$", n): return "CH-UID:CHE" + n[-9:]
