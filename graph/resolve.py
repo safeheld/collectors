@@ -98,7 +98,7 @@ def pass2():
                 P.put("links", x, l); P.put("links", y, l)
     P.close(dict(ps))
 
-SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK"}
+SCHEME_C = {"CA-CORP": "CA", "EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK"}
 def pass3():
     global reg, reg_lei, todo
     # Pass 3: foreign owners named with a registration number (in the UK and Estonian ownership registers) joined to the
@@ -117,10 +117,11 @@ def pass3():
                     c = (e.get("country") or "").upper()[:2]; ids = e.get("ids") or []
                     if c in ("GB", "FR") or len(ids) < 2 or not e["bid"].startswith("co_"): continue
                     ra = (ids[1].partition(":")[2] if ":" in ids[1] else "")
+                    if c == "CA" and not ids[1].startswith("RA000072:"): continue   # a provincial number is not a federal one
                     for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg.setdefault((c, n), []).append((e["bid"], e.get("name")))
                     continue
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1"):
+    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1"):
         for i in range(NS):
             try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
             except BaseException: continue
@@ -175,7 +176,7 @@ def _home(t):
     for line in _read(*t):
         if '"kind":"company"' not in line or '"unresolved"' in line: continue
         e = json.loads(line); c = (e.get("country") or "")[:2].upper()
-        if not any(SCHEME_C.get(str(x).split(":")[0]) == c for x in e.get("ids") or []): continue
+        if not any(SCHEME_C.get(str(x).split(":")[0]) == c or str(x).startswith("LEI:") for x in e.get("ids") or []): continue   # its own register, or its global company ID
         for nm in {e.get("name"), e.get("name_en")} - {None}:
             k = key(c, nm)
             if k in NEED:
@@ -186,7 +187,7 @@ def pass4():
     from multiprocessing import get_context
     import groups
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]; canon = groups.load(skip=("resolve-abroad-v1",)); lead = lambda b: canon.get(b, b)
-    HB = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
+    HB = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
     todo, homes, st = [], collections.defaultdict(dict), collections.Counter()
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_abroad, tasks(HB + ["sec-v1", "more-v1", "es-v1", "mx-v1"]), chunksize=4): todo += r

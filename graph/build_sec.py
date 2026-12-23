@@ -44,6 +44,8 @@ FORM = {"PLC", "SA", "SAB", "SABDECV", "DE", "CV", "CORP", "CORPORATION", "CO", 
 def words(c, n):   # the distinctive words in any order: "Petrobras - Petroleo Brasileiro SA" is "Petroleo Brasileiro S.A. Petrobras"; for the UK a public company stays apart from a private one
     s = re.sub(r"\b([A-Z0-9]) (?=[A-Z0-9]\b)", r"\1", " ".join(norm(n))); w = s.split(); k = sorted({x for x in w if x not in FORM})
     return f"{'PLC ' if c == 'GB' and 'PLC' in w else ''}{' '.join(k)}" if len("".join(k)) >= (2 if c == "GB" and "PLC" in w else 4) else None
+from resolve_us import REP
+same = lambda n: " ".join(REP.get(w, w) for w in norm(n))   # "Limited" and "Ltd", "Corporation" and "Corp" are one word
 NEED = set()   # ("US", name, state) | ("Z", name, zip) | ("N", name) | ("C", country, exact name)
 def scan(t):   # US names from the state registers and every country's names from LEI holders and national registers
     b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
@@ -58,7 +60,8 @@ def scan(t):   # US names from the state registers and every country's names fro
             for k in (("US", n, f), ("Z", n, z), ("N", n) if gl else None):
                 if k and k in NEED: out.append((k, r, e["bid"], live))
         else:
-            k = ("C", c[:2], " ".join(norm(e.get("name"))))
+            if not e.get("ids"): continue   # an owner named in another register, without a register number of its own, is no rival for the name
+            k = ("C", c[:2], same(e.get("name")))
             if k in NEED: out.append((k, 0 if not gl else 1, e["bid"], live))
             for nm in {e.get("name"), e.get("name_en")} - {None}:
                 k = ("K", c[:2], words(c[:2], nm))
@@ -76,7 +79,7 @@ def main():
     clean = lambda n: re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", (n or "").strip(), flags=re.I).rstrip(" /")
     def cand(n, pl, z=None, single=False, listed=False):
         u = usname(n)
-        if pl and pl[0] != "US": return [("C", pl[0], " ".join(norm(n)))] + ([("K", pl[0], words(pl[0], n))] if listed and words(pl[0], n) else [])
+        if pl and pl[0] != "US": return [("C", pl[0], same(n))] + ([("K", pl[0], words(pl[0], n))] if listed and words(pl[0], n) else [])
         return ([("US", u, pl[1])] if pl and pl[1] else []) + ([("Z", u, z[:5])] if z and re.match(r"\d{5}", z) else []) + ([("N", u)] if single else [])
     def filer(r):   # where it was formed, then where it sits: Grab is a Cayman company run from Singapore
         n, listed = clean(r["name"]), bool(r.get("exchanges") or r.get("tickers")); k = cand(n, place(r.get("formed_in")), r.get("postcode"), bool(r.get("exchanges")), listed); a = ABROAD.get(r.get("region"))
