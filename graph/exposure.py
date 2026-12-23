@@ -3,7 +3,7 @@ walk down ownership: a company is flagged when a flagged owner holds 50% or more
 consolidating parent (GLEIF). Up to 3 levels. Each flag carries the full evidence path. Buckingham inference, shown as such.
 (Like the OFAC 50 percent rule and UK ownership tests. Holdings of several sanctioned owners are added up: a company whose
 sanctioned owners together hold 50% or more is flagged, counting each share band at its lower bound.)"""
-import gzip, json, os, sys, collections
+import re, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from functools import lru_cache
 from multiprocessing import get_context
@@ -22,7 +22,7 @@ def links_of(b):   # what this company owns or stands over
         except ValueError: continue
         if l.get("from") == b and l.get("type") in TYPES: out.append(l)
     return out
-CONTROL = {"75-to-100", "50-to-75"}
+CONTROL = {"75-to-100", "50-to-75", "50-to-67", "67-to-90", "90-to-100", "100%"}
 seeds = {}
 for i in range(NS):
     try: t = gzip.decompress(store.get(f"src/graph/sanctions-v1/links/{i:03d}.jl.gz")).decode()
@@ -41,6 +41,8 @@ def share_low(l):
         try: return float(l["share_pct"])
         except (TypeError, ValueError): return None
     if l.get("share_band") in LOW: return LOW[l["share_band"]]
+    m = re.match(r"(\d+)-to-\d+$", str(l.get("share_band") or ""))
+    if m: return int(m.group(1))
     for c in l.get("control") or []:
         for k, v in LOW.items():
             if k in str(c): return v
