@@ -12,7 +12,7 @@ jobs:
         run: |
           pip install -q duckdb==1.4.2 pyarrow numpy
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift; df -h / | tail -1; free -g | head -2
-          for r in $RUNS; do for k in 1 2 3 4; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "btcf-*" -D "/tmp/in/$r" \&\& break; rm -rf "/tmp/in/$r"; sleep 20; done; done
+          for r in $RUNS; do for k in 1 2 3 4; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "btcf-*" -D "/tmp/in/$r" && break; rm -rf "/tmp/in/$r"; sleep 20; done; done
           du -sh /tmp/in; python3 chain/btcf_name.py /tmp/in ${{ inputs.keep }}
       - uses: actions/upload-artifact@v4
         with: { name: "btcf-names", path: /tmp/names, retention-days: 30, compression-level: 0 }

@@ -12,5 +12,5 @@ jobs:
         run: |
           pip install -q duckdb pyarrow
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift; df -h / /mnt | tail -2
-          for r in $RUNS; do for k in 1 2 3 4; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "$C-*" -D "/tmp/in/$r" \&\& break; rm -rf "/tmp/in/$r"; sleep 20; done; done; df -h / | tail -1
+          for r in $RUNS; do for k in 1 2 3 4; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "$C-*" -D "/tmp/in/$r" && break; rm -rf "/tmp/in/$r"; sleep 20; done; done; df -h / | tail -1
           du -sh /tmp/in; python3 chain/eth_name.py /tmp/in "$C"; python3 chain/service_stats.py
