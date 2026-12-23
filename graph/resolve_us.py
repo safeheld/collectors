@@ -15,7 +15,7 @@ def name(n):
     s = " ".join(REP.get(w, w) for w in norm(n)); s = re.sub(r"\bL L C\b", "LLC", s); s = re.sub(r"\bL L P\b", "LLP", s); s = re.sub(r"\bL P\b", "LP", s)
     return re.sub(r"^THE ", "", s)
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed", re.I)
-SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11}
+SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12}
 h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
 def scan(t):
     b, i = t; out = []
@@ -37,7 +37,7 @@ def scan(t):
 def main():
     parts = []
     with get_context("fork").Pool(4, maxtasksperchild=16) as pool:
-        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1") for i in range(NS)])):
+        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1") for i in range(NS)])):
             if r: parts.append(r)
     A, Z, B, S, L, H = (np.concatenate([p[k] for p in parts]) for k in range(6)); del parts
     print("records", len(B), "with formation state", int((A > 0).sum()), "with ZIP", int((Z > 0).sum()), flush=True)
