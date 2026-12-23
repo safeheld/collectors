@@ -1,5 +1,5 @@
 """Shared legal-name key: country + cleaned legal name without company-type words."""
-import unicodedata
+import re, unicodedata
 from core import norm
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "SAS", "SL", "GMBH", "BV", "CO", "CORP", "CORPORATION", "SRL", "SPA", "AG", "NV", "DE", "CV",
        "THE", "PLC", "LLP", "AB", "AS", "OY", "SARL", "LTDA", "PTY", "KG", "SE", "BVBA", "SPRL", "SOCIEDAD", "ANONIMA", "COMPANY", "INCORPORATED"} | set(
@@ -11,3 +11,8 @@ def key(c, n):
     if other_script(n): return None   # the Latin letters inside a Japanese, Greek or Cyrillic name are not the name
     w = [x for x in norm(n) if x not in SUF]
     return f"{c}|{' '.join(w)}" if c and len(w) >= 1 and len(" ".join(w)) >= 4 else None
+def tight(k):   # the same key without its spaces: how a company's name is written in its web address
+    if not k: return None
+    c, w = k.split("|", 1); w = re.sub(r"( [A-Z]){1,3}$", "", w).replace(" ", ""); return f"{c}|~{w}" if len(w) >= 5 else None
+def domain_key(c, d):   # airpowergroup.com in Italy: IT|~AIRPOWERGROUP
+    lab = "".join(ch for ch in str(d or "").split(".")[0].upper() if ch.isalnum()); return f"{c}|~{lab}" if c and len(lab) >= 5 else None

@@ -3,7 +3,7 @@ without a registry number) to registered companies when exactly one registered c
 cleaned legal name. Output: probable same_as links (Buckingham inference, evidence attached), never silent merges."""
 import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from resolve_keys import key, SUF
+from resolve_keys import key, tight, domain_key, SUF
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
 def _read(b, i):
     d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
@@ -14,7 +14,7 @@ def _unresolved(t):
         if '"unresolved"' not in line: continue
         try: e = json.loads(line)
         except ValueError: continue
-        if e.get("identity") == "unresolved" and e.get("kind") == "company": out.append((e["bid"], e.get("country"), e.get("name"), t[0]))
+        if e.get("identity") == "unresolved" and e.get("kind") == "company": out.append((e["bid"], e.get("country"), "~" + str(e.get("website")) if e.get("method") == "web_domain" else e.get("name"), t[0]))
     return out
 def _registered(t):
     out = []
@@ -24,7 +24,8 @@ def _registered(t):
         if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed"): continue
         for nm in {e.get("name"), e.get("name_en")} - {None}:
             k = key((e.get("country") or "")[:2].upper(), nm)
-            if k in NEED: out.append((k, e["bid"], (e.get("ev") or {}).get("src") == "gleif"))
+            for k in {k, tight(k)} - {None}:
+                if k in NEED: out.append((k, e["bid"], (e.get("ev") or {}).get("src") == "gleif"))
     return out
 def pass1():
     global reg, reg_lei, todo
@@ -34,8 +35,9 @@ def pass1():
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1"]), chunksize=4): todo += r
-    need = {k for k in (key((c or "")[:2].upper(), n) for _, c, n, _ in todo) if k}
+        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1"]), chunksize=4): todo += r
+    want = lambda c, n: domain_key((c or "")[:2].upper(), n[1:]) if str(n or "").startswith("~") else key((c or "")[:2].upper(), n)   # a supplier known by its web domain
+    need = {k for k in (want(c, n) for _, c, n, _ in todo) if k}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
     import groups
     canon = groups.load(skip=("resolve-v1",)); lead = lambda b: canon.get(b, b)   # records already joined as one company are not rivals for its name
@@ -49,7 +51,7 @@ def pass1():
     print("registered names found", len(reg), "LEI", len(reg_lei), flush=True)
     W = Writer("resolve-v1", ["links"]); st = collections.Counter()
     for bid, c, n, src in todo:
-        k = key((c or "")[:2].upper(), n)
+        k = want(c, n)
         if not k: st["no_key"] += 1; continue
         tgt = reg.get(k, "missing")
         if tgt == "missing": tgt = reg_lei.get(k, "missing")
@@ -57,8 +59,8 @@ def pass1():
         if tgt is None: st["ambiguous"] += 1; continue
         if tgt == bid: continue
         st["matched_" + src] += 1
-        l = {"from": bid, "to": tgt, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.8,
-             "method": "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
+        l = {"from": bid, "to": tgt, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.7 if "|~" in k else 0.8,
+             "method": "country+web_domain_name_unique" if "|~" in k else "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
         W.put("links", bid, l); W.put("links", tgt, l)
     W.close(dict(st))
 

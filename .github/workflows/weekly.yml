@@ -22,10 +22,12 @@ jobs:
     if: (inputs.from || 'registers') == 'registers'
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    strategy: { fail-fast: false, matrix: { t: [uktrade, co, petrade] } }
+    strategy: { fail-fast: false, matrix: { t: [uktrade, co, coimp, petrade] } }
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy py7zr openpyxl xlrd
+      - run: pip install -q numpy py7zr python-calamine openpyxl xlrd
+      - if: matrix.t == 'coimp'
+        run: python3 trade/colombia_imports.py $(date +%Y)
       - if: matrix.t == 'co'
         run: python3 trade/colombia_exports.py $(date +%Y)
       - if: matrix.t == 'petrade'
