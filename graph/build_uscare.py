@@ -11,11 +11,13 @@ def curl(u):
     raise SystemExit("not reachable: " + u[:120])
 KIND = {"Hospital": "Hospital", "Skilled Nursing Facility": "Nursing home", "Home Health Agency": "Home health agency", "Hospice": "Hospice", "Federally Qualified Health Center": "Community health centre", "Rural Health Clinic": "Rural health clinic"}
 cat = json.loads(curl("https://data.cms.gov/data.json"))["dataset"]; FILES = {}
-for d in cat:
-    t = clean(d.get("title")); k = next((k for k in KIND if t in (f"{k} All Owners", f"{k} Enrollments")), None)
+for d in cat:   # one entry per quarter: "Hospital All Owners : 2026-10-01"
+    t, _, day_ = clean(d.get("title")).partition(" : "); k = next((k for k in KIND if t in (f"{k} All Owners", f"{k} Enrollments")), None)
     if not k: continue
-    C = [(x.get("temporal") or x.get("modified") or x.get("title") or "", x["downloadURL"]) for x in d.get("distribution") or [] if (x.get("downloadURL") or "").lower().endswith(".csv")]
-    if C: FILES[t] = max(C)[1]
+    for x in d.get("distribution") or []:
+        u = x.get("downloadURL") or ""
+        if u.lower().endswith(".csv"): FILES[t] = max(FILES.get(t, ("", "")), (day_ or (x.get("title") or "").partition(" : ")[2] or x.get("modified") or "", u))
+print("latest", {k: v[0] for k, v in FILES.items()}, flush=True); FILES = {k: v[1] for k, v in FILES.items()}
 print("files", sorted(FILES), flush=True); assert sum("Owners" in t for t in FILES) >= 5, [d["title"] for d in cat if "Owner" in d["title"]][:20]
 def rows(t): return csv.DictReader(io.StringIO(curl(FILES[t]).decode("utf-8-sig", "replace")))
 def iso(s): m = re.match(r"(\d\d)/(\d\d)/(\d{4})", s or ""); return f"{m.group(3)}-{m.group(1)}-{m.group(2)}" if m else (s or "")[:10] or None
