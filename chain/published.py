@@ -56,7 +56,13 @@ def sheet(b):   # the part of the file that lists addresses, with the exchange's
         if at is not None and len(r) > at: out += words(r[at].encode())
     return out
 today = time.strftime("%Y-%m-%d")
-LISTS = [("binance", "https://www.binance.com/bapi/apex/v1/public/apex/market/por/address", feed, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today),
+def lines(b):   # one address a line, then the coin; forks of Bitcoin that share its address form are left out
+    out = []
+    for l in b.decode("utf8", "ignore").split("\n"):
+        a, _, w = l.partition(" - ")
+        if re.search(r"(?i)\b(btc|bitcoin)\b(?! cash| sv| gold)|eth/erc20|tron|trc20|polygon|avalanche \(c", w): out += words(a.encode())
+    return out
+LISTS = [("bitfinex", "https://raw.githubusercontent.com/bitfinexcom/pub/main/wallets.txt", lines, today), ("binance", "https://www.binance.com/bapi/apex/v1/public/apex/market/por/address", feed, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today),
          ("kucoin", "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", words, "2022-11-11")]
 URLS = {"okx": "https://www.okx.com/proof-of-reserves"}
 for who, u, read, day in LISTS:
@@ -71,6 +77,11 @@ for who, u, read, day in LISTS:
 L = {(a, good(a)) for a in words(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bybit_2026-12-01.txt"), "rb").read())}; L = {x for x in L if x[1]}; URLS["bybit"] = "https://www.bybit.com/common-static/cht-static/por/Bybit_PoR_Audit_2026_Dec_1.pdf"
 for a, net in L: A.setdefault(("bybit", a), {"net": {net}, "last": "2026-12-01", "first": "2026-12-01"})
 print("bybit addresses", len(L), flush=True)
+# Crypto.com's chief executive published its reserve addresses on 11 November 2022 (reported the same day by Finance Magnates)
+for a in ("bc1qpy4jwethqenp4r7hqls660wy8287vw0my32lmy", "3LhhDLBVWBZChNQv8Dn4nDKFnCyojG1FqN", "3QsGsAXQ4rqRNvh5pEW55hf3F9PEyb7rVq", "bc1qr4dl5wa7kl8yu792dceg9z5knl2gkn220lk7a9", "bc1q4c8n5t00jmj8temxdgcc3t32nkg2wjwz24lywv", "14m3sd9HCCFJW4LymahJCKMabAxTK4DAqW",
+          "0x72A53cDBBcc1b9efa39c834A540550e23463AAcB", "0x7758e507850da48cd47df1fb5f875c23e3340c50", "0xcffad3200574698b78f32232aa9d63eabd290703", "0x6262998Ced04146fA42253a5C0AF90CA02dfd2A3"):
+    if good(a): A.setdefault(("crypto-com", key(a)), {"net": {good(a)}, "last": "2022-11-11", "first": "2022-11-11"})
+URLS["crypto-com"] = "https://www.financemagnates.com/cryptocurrency/cryptocom-releases-cold-wallet-addresses-of-select-largest-assets/"
 two = collections.Counter(a for _, a in A); shared = {a for a, n in two.items() if n > 1}
 for k in [k for k in A if k[1] in shared]: del A[k]                      # claimed by two exchanges: a contract or a custodian, so it names neither
 print("claimed by more than one exchange, left out", len(shared), flush=True)
