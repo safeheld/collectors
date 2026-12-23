@@ -1,0 +1,29 @@
+name: Bitcoin in full, addresses read back
+on:
+  workflow_dispatch: { inputs: { names: { required: true, description: "run that made the list" }, months: { required: true } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}", R: "${{ inputs.names }}" }
+        run: |
+          pip install -q duckdb==1.4.2; for k in 1 2 3 4; do gh run download "$R" -R "$GITHUB_REPOSITORY" -n btcf-names -D /tmp/n && break; rm -rf /tmp/n; sleep 20; done
+          python3 chain/btcf_text.py ${{ matrix.m }} /tmp/n/names.parquet /tmp/btct-${{ matrix.m }}.parquet
+      - uses: actions/upload-artifact@v4
+        with: { name: "btct-${{ matrix.m }}", path: "/tmp/btct-${{ matrix.m }}.parquet", retention-days: 30, compression-level: 0 }
+  store:
+    needs: month
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "btct-*" }
+      - env: { GH_TOKEN: "${{ github.token }}", R: "${{ inputs.names }}" }
+        run: |
+          pip install -q duckdb==1.4.2 pyarrow; gh run download "$R" -R "$GITHUB_REPOSITORY" -n btcf-names -D /tmp/n
+          python3 chain/btcf_store.py /tmp/in /tmp/n/names.json; python3 chain/service_stats.py
