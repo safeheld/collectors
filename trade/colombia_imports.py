@@ -92,10 +92,9 @@ for i, l in enumerate(links):
                 fp = os.path.join(root, f); e = f.lower().rsplit(".", 1)[-1]
                 if e in ("xlsx", "xlsm"):
                     import python_calamine
-                    wb = python_calamine.CalamineWorkbook.from_path(fp)
-                    try: sheets = [wb.get_sheet_by_name(s).iter_rows() for s in wb.sheet_names]
-                    except python_calamine.CalamineError as x:
-                        if "Cell limit" not in str(x): raise
+                    try: wb = python_calamine.CalamineWorkbook.from_path(fp); sheets = [wb.get_sheet_by_name(s).iter_rows() for s in wb.sheet_names]
+                    except python_calamine.CalamineError as x:   # too many cells, or a packing fault the fast reader refuses
+                        if not re.search("Cell limit|Zip", type(x).__name__ + str(x)): raise
                         sheets = big(fp); st["read_row_by_row"] += 1
                     for s in sheets: take(s)
                 elif e in ("csv", "txt", "dat"):
