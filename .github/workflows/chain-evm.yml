@@ -1,0 +1,15 @@
+name: Arbitrum and Base payments
+on:
+  workflow_dispatch: { inputs: { chain: { required: true, description: "arb or base" }, months: { required: true, description: "list of months" } } }
+permissions: { contents: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { C: "${{ inputs.chain }}", M: "${{ matrix.m }}" }
+        run: pip install -q duckdb && python3 chain/evm_month.py "$C" "$M" "/tmp/$C-$M.parquet"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ inputs.chain }}-${{ matrix.m }}", path: "/tmp/${{ inputs.chain }}-${{ matrix.m }}.parquet", retention-days: 3, compression-level: 0 }
