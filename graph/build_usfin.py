@@ -33,7 +33,7 @@ def link(l):
 # ---------- Form ADV ----------
 def day(s): m = re.match(r"(\d\d?)/(\d\d?)/(\d{4})", s or ""); return f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}" if m else ""
 latest, sched = {}, collections.defaultdict(list); L = zips("/foia-services/frequently-requested-documents/form-adv-data")
-print("adviser files", len(L), flush=True); keep = [u for u in L if not re.search(r"part2|adv-?w|crs", u, re.I)]
+print("adviser files", len(L), flush=True); keep = [u for u in L if re.search(r"adv[-_]filing[-_]data", u, re.I) and not re.search(r"part2|20111104", u, re.I)]
 def members(z, rx): return [n for n in z.namelist() if re.search(rx, n, re.I) and n.lower().endswith(".csv")]
 for u in keep:
     try: z = zipfile.ZipFile(curl(u, "/tmp/adv.zip"))
@@ -46,7 +46,7 @@ for u in keep:
         for r in csv.DictReader(io.TextIOWrapper(z.open(n), encoding="latin1")):
             crd, nm, d = clean(r.get("1E1")), clean(r.get("1A")), day(r.get("DateSubmitted"))
             if not crd.isdigit() or not nm or not d or crd in latest and latest[crd][0] > d: continue
-            latest[crd] = (d, r["FilingID"], nm, reg, {k: clean(r.get(k)) for k in ("1B1", "1F1-Street 1", "1F1-City", "1F1-State", "1F1-Country", "1F1-Postal", "3A", "3C-State", "3C-Country", "1P", "5F2c", "5A")}); new.add(crd)
+            latest[crd] = (d, r["FilingID"], nm, reg, {k: clean(r.get(k)) for k in ("1B1", "1F1-Private", "1F1-Street 1", "1F1-City", "1F1-State", "1F1-Country", "1F1-Postal", "3A", "3C-State", "3C-Country", "1P", "5F2c", "5A")}); new.add(crd)
     fid = {latest[c][1]: c for c in new}
     for c in new: sched.pop(c, None)
     for n in members(z, r"Schedule_A_B"):
@@ -60,7 +60,8 @@ for c, v in latest.items(): byname[" ".join(norm(v[2]))].add(c)
 A = {"A": "5 to 10%", "B": "10 to 25%", "C": "25 to 50%", "D": "50 to 75%", "E": "75 to 100%"}; TITLE = re.compile(r"director|officer|ceo|cfo|coo|cco|president|chair|chief|manager|counsel|secretary|treasurer|principal|partner|trustee", re.I)
 for c, (d, f, nm, reg, r) in latest.items():
     b = CRD[c]; cc = iso(r["1F1-Country"]) or "US"; ev = {"src": "us-sec-adv", "seen": DAY, "as_of": d, "url": f"https://adviserinfo.sec.gov/firm/summary/{c}"}; st["advisers"] += 1
-    W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "ids": [f"US-CRD:{c}"], "country": cc, "region": "CRD" if cc == "US" else None, "legal_form": r["3A"] or None, "formed_in": r["3C-State"] or r["3C-Country"] or None, "address": r["1F1-Street 1"], "city": r["1F1-City"], "state": r["1F1-State"], "postcode": r["1F1-Postal"],
+    W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "ids": [f"US-CRD:{c}"], "country": cc, "region": "CRD" if cc == "US" else None, "legal_form": r["3A"] or None, "formed_in": r["3C-State"] or r["3C-Country"] or None, "address": r["1F1-Street 1"] if r["1F1-Private"] != "Y" else None, "city": r["1F1-City"], "state": r["1F1-State"], "postcode": r["1F1-Postal"] if r["1F1-Private"] != "Y" else None,   # a home office is not shown
+                                
                                  "trading_name": r["1B1"] if r["1B1"] and r["1B1"].upper() != nm.upper() else None, "status": ("Investment adviser registered with the SEC" if reg else "Adviser exempt from registration, reporting to the SEC") + f", filing of {d}", "website": None, "ev": ev}))
     W.put("ids", b, {"id": f"US-CRD:{c}", "bid": b})
     for o in sched.get(c, ()):
