@@ -1,0 +1,11 @@
+name: More government contracts
+on: { workflow_dispatch: { inputs: { modes: { default: '["probe"]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { m: "${{ fromJSON(inputs.modes) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 contracts/more.py ${{ matrix.m }}
