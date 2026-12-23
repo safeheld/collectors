@@ -1,0 +1,16 @@
+name: Who paid whom
+on:
+  workflow_dispatch: { inputs: { chain: { default: "eth" }, runs: { description: "payment runs to read", required: true }, parts: { default: '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { p: "${{ fromJSON(inputs.parts) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}", CH: "${{ inputs.chain }}" }
+        run: |
+          pip install -q duckdb pyarrow
+          for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "$CH-*" -D "/tmp/in/$r"; done
+          du -sh /tmp/in; df -h / | tail -1; python3 chain/flow.py "$CH" /tmp/in ${{ matrix.p }} 16

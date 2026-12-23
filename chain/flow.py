@@ -1,0 +1,59 @@
+"""Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
+list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
+Usage: flow.py eth|tron DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+import csv, gzip, hashlib, io, json, os, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
+from concurrent.futures import ThreadPoolExecutor
+chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60
+AL = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; IX = {c: i for i, c in enumerate(AL)}
+def raw(a):
+    if chain == "eth": assert len(a) == 42; return bytes.fromhex(a[2:])
+    n = 0
+    for ch in a: n = n * 58 + IX[ch]
+    b = n.to_bytes(25, "big"); assert b[0] == 0x41 and hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:]; return b[1:21]
+def text(b):
+    if chain == "eth": return b.hex()
+    p = b"\x41" + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
+    while n: n, r = divmod(n, 58); s = AL[r] + s
+    return s
+lab = {}
+def named(k):
+    d = store.get(f"src/chain/named/{chain}/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
+def pub(k):
+    d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
+with ThreadPoolExecutor(12) as ex:
+    for R in ex.map(named, range(256)):
+        for r in R: lab[bytes.fromhex(r[0]) if chain == "eth" else raw(r[0])] = r[1]          # customer account at an exchange
+    for R in ex.map(pub, range(256)):
+        for r in R:
+            if (chain == "eth" and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34):
+                try: lab.setdefault(raw(r[0]), "=" + r[1])                                    # "=": the exchange's own address
+                except (AssertionError, KeyError, OverflowError, ValueError): pass
+if chain == "eth":
+    for r in csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode())): lab[raw(r["address"])] = "=" + r["exchange"]
+for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]:
+    try: lab[raw(w["a"])] = "!" + w["b"]                                                       # "!": on a sanctions list
+    except Exception: pass
+print("labels", len(lab), flush=True)
+c = duckdb.connect("/tmp/f.db"); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
+c.register("g_", pa.table({"a": pa.array(list(lab), pa.binary()), "g": list(lab.values())})); c.execute("create table g as select * from g_"); del lab
+w = 256 // parts; lo, hi = part * w, (part + 1) * w; B = lambda x: f"'\\x{x:02X}'::blob"
+rng = lambda col: f"{col}>={B(lo)}" + (f" and {col}<{B(hi)}" if hi < 256 else "")
+c.execute(f"""create table m as select * from (select t a, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from read_parquet('{src}/**/*.parquet') where {rng('t')} group by 1,2,3
+  union all select f, 1, t, sum(v), sum(n), min(t0), max(t1) from read_parquet('{src}/**/*.parquet') where {rng('f')} group by 1,2,3)""")
+print("rows", c.execute("select count(*), count(distinct a) from m").fetchone(), flush=True)
+c.execute("create table tot as select a, d, sum(v) v, sum(n) n, count(*) k, min(t0) t0, max(t1) t1 from m group by 1,2")
+c.execute(f"create table top as select m.*, g.g from (select *, row_number() over (partition by a,d order by v desc) r from m) m left join g on m.p=g.a where r<={TOP} or g.g like '!%'")
+print("kept", c.execute("select count(*) from top").fetchone(), flush=True); day = lambda x: "strftime(" + x + ",'%Y%m%d')"
+def one(h):   # one of 256 slices by first byte, written as 256 files by second byte
+    k = c.cursor(); q = f"a>={B(h)}" + (f" and a<{B(h + 1)}" if h < 255 else ""); T, F = {}, {}
+    for a, d, v, n, m, t0, t1 in k.execute(f"select a,d,round(v),n,k,{day('t0')},{day('t1')} from tot where {q}").fetchall(): T.setdefault(a, [None, None])[d] = [int(v), int(n), m, t0, t1]
+    P = {}
+    for a, d, p, v, n, t0, t1, g in k.execute(f"select a,d,p,round(v),n,{day('t0')},{day('t1')},g from top where {q} order by v desc").fetchall(): P.setdefault(a, [[], []])[d].append([text(p), int(v), int(n), t0, t1, g] if g else [text(p), int(v), int(n), t0, t1])
+    for a, t in T.items(): F.setdefault(a[1], []).append(json.dumps([text(a), *t, *P.get(a, [[], []])], separators=(",", ":")))
+    for b, L in F.items(): store.put(f"src/chain/flow/{chain}/{h:02x}{b:02x}.jl.gz", gzip.compress(("\n".join(sorted(L)) + "\n").encode(), 6))
+    return len(T)
+with ThreadPoolExecutor(3) as ex: n = sum(ex.map(one, range(lo, hi)))
+a, b = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from tot").fetchone()
+if part == 0: store.put(f"src/chain/flow/{chain}/meta.json", json.dumps({"from": a, "to": b, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+print("accounts written", n, a, b, flush=True)
