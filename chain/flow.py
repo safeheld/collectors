@@ -33,6 +33,8 @@ if chain == "eth":
     for r in csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode())): lab[raw(r["address"])] = "=" + r["exchange"]
     d = store.get("src/chain/collecting_eth_learned.json")
     for a, x, _ in json.loads(d) if d else []: lab[bytes.fromhex(a)] = "=" + x
+if chain == "tron":
+    for a, x in json.loads(store.get("src/chain/collecting_tron_learned.json") or b"[]"): lab[bytes.fromhex(a)] = "=" + x
 for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]:
     try: lab[raw(w["a"])] = "!" + w["b"]                                                       # "!": on a sanctions list
     except Exception: pass
