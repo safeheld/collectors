@@ -1,6 +1,6 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|arb|base|tron DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|arb|base|bnb|tron DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
@@ -22,7 +22,7 @@ def named(k, chain=chain):
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 with ThreadPoolExecutor(12) as ex:
-    if chain in ("arb", "base"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
+    if chain in ("arb", "base", "bnb"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
         for R in ex.map(lambda k: named(k, "eth"), range(256)):
             for r in R:
                 if r[2] == 1: lab[bytes.fromhex(r[0])] = r[1]
@@ -48,8 +48,8 @@ c = duckdb.connect("/tmp/f.db"); c.execute("set memory_limit='11GB'; set temp_di
 c.register("g_", pa.table({"a": pa.array(list(lab), pa.binary()), "g": list(lab.values())})); c.execute("create table g as select * from g_"); del lab
 w = 256 // parts; lo, hi = part * w, (part + 1) * w; B = lambda x: f"'\\x{x:02X}'::blob"
 rng = lambda col: f"{col}>={B(lo)}" + (f" and {col}<{B(hi)}" if hi < 256 else "")
-c.execute(f"""create table m as select * from (select t a, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from read_parquet('{src}/**/*.parquet') where {rng('t')} group by 1,2,3
-  union all select f, 1, t, sum(v), sum(n), min(t0), max(t1) from read_parquet('{src}/**/*.parquet') where {rng('f')} group by 1,2,3)""")
+c.execute(f"""create table m as select * from (select t a, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from read_parquet('{src}/**/{chain}-*.parquet') where {rng('t')} group by 1,2,3
+  union all select f, 1, t, sum(v), sum(n), min(t0), max(t1) from read_parquet('{src}/**/{chain}-*.parquet') where {rng('f')} group by 1,2,3)""")
 print("rows", c.execute("select count(*), count(distinct a) from m").fetchone(), flush=True)
 c.execute("create table tot as select a, d, sum(v) v, sum(n) n, count(*) k, min(t0) t0, max(t1) t1 from m group by 1,2")
 c.execute(f"create table top as select m.*, g.g from (select *, row_number() over (partition by a,d order by v desc) r from m) m left join g on m.p=g.a where r<={TOP} or g.g like '!%'")

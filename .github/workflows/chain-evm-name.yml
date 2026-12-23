@@ -1,6 +1,6 @@
 name: Arbitrum and Base accounts named
 on:
-  workflow_dispatch: { inputs: { chain: { required: true, description: "arb or base" }, runs: { description: "payment runs to read, separated by spaces", required: true } } }
+  workflow_dispatch: { inputs: { chain: { required: true, description: "arb, base or bnb" }, runs: { description: "payment runs to read, separated by spaces", required: true } } }
 permissions: { contents: read, id-token: write, actions: read }
 jobs:
   name:
@@ -11,5 +11,5 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}", C: "${{ inputs.chain }}" }
         run: |
           pip install -q duckdb pyarrow
-          for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "$C-*" -D "/tmp/in/$r"; done
+          for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "$C-*" -D "/tmp/in/$r"; done; df -h / | tail -1
           du -sh /tmp/in; python3 chain/eth_name.py /tmp/in "$C"; python3 chain/service_stats.py

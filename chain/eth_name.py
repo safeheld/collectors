@@ -1,7 +1,7 @@
 """Which exchange each Ethereum account belongs to, worked out from payments alone. An exchange gives every customer a paying-in account and sweeps the money
 into one collecting account. An account whose every payment out goes to one exchange's collecting accounts, after money came in from outside, is a customer
 account at that exchange. No person is named or looked for.
-With "arb" or "base" as the second word it does the same for Arbitrum and Base. An exchange holds the same address on all three, so it starts from every collecting
+With "arb", "base" or "bnb" as the second word it does the same for Arbitrum, Base and BNB Chain. An exchange holds the same address on all three, so it starts from every collecting
 account known on Ethereum and from the addresses the exchanges publish as their own; an address must really collect from many there before it counts.
 Confirmed: what came in went out within the period. Probable: every payment out goes to one exchange, but part of the money is older or still there."""
 import collections, csv, gzip, io, json, os, sys, time
@@ -22,13 +22,17 @@ files = sorted(glob.glob(src + f"/**/{CH}-*.parquet", recursive=True)); year = l
 if CH != "eth":
     c.execute("insert into s select p.a, p.ex from pb p join (select t from read_parquet(?) group by 1 having count(distinct f)>=300) x on x.t=p.a where p.a not in (select a from s)", [files])
     c.execute("delete from s where a not in (select t from read_parquet(?) group by 1 having count(distinct f)>=20)", [files]); print("collecting accounts in use on", CH, c.execute("select ex,count(*) from s group by 1 order by 2 desc").fetchall(), flush=True)
+FIL = ""
+if CH == "bnb":   # the files there hold every transaction, so the rule is stricter: the account never did anything but send, and never sent anything of any kind to anybody but that exchange
+    c.execute(f"create table ob as select f, unhex(substr(min(d0),3)) d0, unhex(substr(max(d1),3)) d1 from read_parquet('{src}/**/bnbo-*.parquet') group by f having sum(calls)=0")
+    c.execute("create view act as select ob.f from ob join s s1 on ob.d0=s1.a join s s2 on ob.d1=s2.a where s1.ex=s2.ex"); FIL = " and o.a in (select f from act)"; print("payers that only ever sent", c.execute("select count(*) from ob").fetchone()[0], flush=True)
 c.execute("create table ny(a blob, ex varchar, g int, vi double, vo double, np bigint, fi timestamp, lo timestamp, y varchar)"); c.execute("create table sy as select a, ex, 'given' y from s")
 for y in reversed(Y):
     c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [[f for f in files if year(f) == y]])
     for step in range(2):
         c.execute("create or replace table o as select f a,count(distinct coalesce(s.ex,'?')) nx,max(s.ex) ex,bool_and(s.ex is not null) ok,sum(v) vo,max(t1) lo from e left join s on t=s.a group by 1")
         c.execute("create or replace table i as select t a,sum(v) vi,sum(case when s.ex is null then v else 0 end) vext,count(*) np,min(t0) fi from e left join s on f=s.a group by 1")
-        c.execute("""create or replace table nm as select o.a,ex,case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g,vi,vo,np,fi,lo from o join i using(a) where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""")
+        c.execute("""create or replace table nm as select o.a,ex,case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g,vi,vo,np,fi,lo from o join i using(a) where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""" + FIL)
         if step: break
         # a collecting account not seen before: at least 300 accounts already known as customers of one exchange paid it, and none known as another's; most of its money is swept straight on or held by that exchange
         c.execute("create or replace table known as select a, any_value(ex) ex from (select a, ex from nm where g=1 union all select a, ex from ny where g=1) group by a having count(distinct ex)=1")
@@ -54,7 +58,7 @@ for step in (1, 2):   # the second pass starts from the customers the first one 
     if new: c.executemany("insert into sy values (?,?,?)", new); c.executemany("insert into s values (?,?)", [(a, x) for a, x, _ in new])
     c.execute("create or replace table o as select f a,count(distinct coalesce(s.ex,'?')) nx,max(s.ex) ex,bool_and(s.ex is not null) ok,sum(v) vo,max(t1) lo from e left join s on t=s.a group by 1")
     c.execute("create or replace table i as select t a,sum(v) vi,sum(case when s.ex is null then v else 0 end) vext,count(*) np,min(t0) fi from e left join s on f=s.a group by 1")
-    c.execute("""create or replace table named as select o.a,ex,case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g,vi,vo,np,fi,lo from o join i using(a) where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""")
+    c.execute("""create or replace table named as select o.a,ex,case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g,vi,vo,np,fi,lo from o join i using(a) where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""" + FIL)
     print("pass", step, "accounts", c.execute("select count(*) from named").fetchone()[0], flush=True)
     if step == 1: c.execute("create table yk as select * from known")
     if not new: break
@@ -78,7 +82,7 @@ if CH != "eth":   # an address is one account on every blockchain of this kind: 
     print("of those, paid somebody other than an exchange here", c.execute("select en.ex, en.g, count(*), round(sum(vo)) from o join en using(a) where not ok and o.a not in (select a from s) group by 1,2 order by 3 desc limit 12").fetchall(), flush=True)
     print("whom they paid", c.execute("select substr(lower(hex(e.t)),1,10), count(distinct e.f) n, max(en.ex), count(distinct en.ex) from e join en on e.f=en.a where e.t not in (select a from s) and e.f not in (select a from s) group by 1 order by 2 desc limit 15").fetchall(), flush=True)
 store.put(f"src/chain/collecting_{CH}_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'").fetchall()]).encode())
-c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/*.parquet')")
+c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/{CH}-*.parquet')")
 def out(k):
     R = c.cursor().execute("select lower(hex(a)),ex,g,round(vi),round(vo),np,strftime(fi,'%Y-%m-%d'),strftime(lo,'%Y-%m-%d') from named where substr(lower(hex(a)),1,2)=? order by 1", [f"{k:02x}"]).fetchall()
     store.put(f"src/chain/named/{CH}/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
