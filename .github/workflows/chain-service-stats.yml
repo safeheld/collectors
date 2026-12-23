@@ -1,0 +1,11 @@
+name: Exchange totals
+on:
+  workflow_dispatch: {}
+permissions: { contents: read, id-token: write }
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 chain/service_stats.py

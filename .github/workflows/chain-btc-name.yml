@@ -12,4 +12,4 @@ jobs:
         run: |
           pip install -q duckdb pyarrow
           for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p 'btc-*' -D "/tmp/in/$r"; done
-          du -sh /tmp/in; python3 chain/btc_name.py /tmp/in
+          du -sh /tmp/in; python3 chain/btc_name.py /tmp/in; python3 chain/service_stats.py
