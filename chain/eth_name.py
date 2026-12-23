@@ -86,7 +86,7 @@ if CH != "eth":   # an address is one account on every blockchain of this kind: 
     print("named on Ethereum and paid out here", c.execute("select count(*), sum(ok::int) from o join en using(a) where o.a not in (select a from s)").fetchone(), flush=True)
     print("of those, paid somebody other than an exchange here", c.execute("select en.ex, en.g, count(*), round(sum(vo)) from o join en using(a) where not ok and o.a not in (select a from s) group by 1,2 order by 3 desc limit 12").fetchall(), flush=True)
     print("whom they paid", c.execute("select substr(lower(hex(e.t)),1,10), count(distinct e.f) n, max(en.ex), count(distinct en.ex) from e join en on e.f=en.a where e.t not in (select a from s) and e.f not in (select a from s) group by 1 order by 2 desc limit 15").fetchall(), flush=True)
-store.put(f"src/chain/collecting_{CH}_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'").fetchall()]).encode())
+store.put(f"src/chain/collecting_{CH}_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'" if CH == "eth" else "select a,ex,'full' from s").fetchall()]).encode())
 c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/{CH}-*.parquet')")
 def out(k):
     R = c.cursor().execute("select lower(hex(a)),ex,g,round(vi),round(vo),np,strftime(fi,'%Y-%m-%d'),strftime(lo,'%Y-%m-%d') from named where substr(lower(hex(a)),1,2)=? order by 1", [f"{k:02x}"]).fetchall()
