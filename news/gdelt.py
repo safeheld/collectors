@@ -25,6 +25,7 @@ def cats(themes):
             if any(t.startswith(k) or k in t for k in keys): out.add(c)
     return out
 # FEED=x reads the other GDELT feed: articles in 65 other languages, themes and names worked out from GDELT's own machine translation, headline kept as published
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from news_lang import issues; from build_news_title import headline
 X = os.environ.get("FEED") == "x"; DEST = "src/news_x" if X else "src/news"
 day = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else (datetime.datetime.utcnow() - datetime.timedelta(days=1)).strftime("%Y%m%d")
 if os.environ.get("SKIP") and any(k.endswith(f"/{day}.jl.gz") for k, _ in store.ls(f"{DEST}/{day}")): print("already held", DEST, day); sys.exit()
@@ -47,6 +48,8 @@ for u in urls:
         ti = re.search(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", r[26], re.S) if len(r) > 26 else None
         title = html.unescape(ti.group(1)).strip()[:300] if ti else None
         st["with_title"] += bool(title)
+        lg = re.search(r"srclc:(\w+)", r[25]) if X and len(r) > 25 else None
+        if day < "20250101" and not issues(headline({"title": title, "url": r[4]}), lg.group(1) if lg else "eng"): continue   # older years: only headlines that accuse somebody of something are kept
         lang = re.search(r"srclc:(\w+)", r[25]) if X and len(r) > 25 else None
         out.append(json.dumps({**({"lang": lang.group(1) if lang else None} if X else {}), "date": r[1][:8], "url": r[4], "title": title, "source": r[3], "categories": sorted(c), "themes": sorted({t for t in themes if cats([t])})[:20],
                                "orgs": orgs[:30], "countries_fips": locs[:20], "tone": float(tone) if re.fullmatch(r"-?\d+(\.\d+)?", tone or "") else None}, ensure_ascii=False))

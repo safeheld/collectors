@@ -16,7 +16,7 @@ jobs:
           P
   month:
     needs: plan
-    strategy: { fail-fast: false, max-parallel: 12, matrix: { include: "${{ fromJson(needs.plan.outputs.m) }}" } }
+    strategy: { fail-fast: false, max-parallel: 10, matrix: { include: "${{ fromJson(needs.plan.outputs.m) }}" } }
     name: "${{ matrix.f }} ${{ matrix.m }}"
     runs-on: ubuntu-latest
     timeout-minutes: 340
