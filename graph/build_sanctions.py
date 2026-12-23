@@ -220,7 +220,7 @@ try:
         nm = " ".join(x for x in (g(r, "First name"), g(r, "Middle name(s)"), g(r, "Last name")) if x) if typ == "Individual" else g(r, "First name") or g(r, "Name of Asset") or g(r, "Last name")
         if not nm: continue
         nz += 1; rows.append({"list": "NZ-MFAT", "uid": g(r, "Unique Identifier"), "name": nm, "type": "individual" if typ == "Individual" else "vessel" if typ == "Asset" else "entity", "programs": "Russia Sanctions Act 2022", "regs": [], "listed": dday(g(r, "Date of Sanction")),
-                              "aliases": [x.strip() for x in g(r, "Alias/Alternate Spellings").split(";") if len(x.strip()) >= 4], "dob": [int(y) for k in ix if "birth" in k.lower() for y in re.findall(r"\b(19\d{2}|20\d{2})\b", g(r, k))],
+                              "aliases": [x.strip() for x in g(r, "Alias/Alternate Spellings").split(";") if len(x.strip()) >= 4], "dob": [int(y) for k in ix if k == "DOB" for y in re.findall(r"\b(19\d{2}|20\d{2})\b", g(r, k))],
                               "countries": [c for c in (iso(g(r, k)) for k in ("Citizenship", "Citizenship 2", "Citizenship 3")) if c]})
     print("NZ-MFAT", nz, "columns", [str(k) for k in ix], flush=True)
 except Exception as e: print("NZ-MFAT error", type(e).__name__, str(e)[:120], flush=True)
