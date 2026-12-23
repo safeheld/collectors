@@ -56,7 +56,13 @@ for y in reversed(Y):
     c.execute("insert into ny select *, ? from nm", [y]); print(y, "pairs", c.execute("select count(*),sum(n),sum(v) from e").fetchone(), "confirmed", c.execute("select count(*) from nm where g=1").fetchone()[0], "probable", c.execute("select count(*) from nm where g=2").fetchone()[0], flush=True)
 c.execute("create or replace table known as select a, any_value(ex) ex from ny group by a having count(distinct ex)=1")
 # the whole history decides. A year on its own can mistake a personal account that used one exchange that year for a customer account at it; so the years only serve to find the older collecting accounts
-c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [files])
+if CH == "bnb":   # too many payments for one machine: only those of accounts that passed in at least one year, and those around accounts on a sanctions list, are read whole
+    c.execute("drop table if exists e; drop table if exists o; drop table if exists i; create table cand(a blob)"); c.execute("insert into cand select distinct a from ny")
+    ls = [bytes.fromhex(w["a"][2:]) for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"] if w["a"].startswith("0x") and len(w["a"]) == 42]; c.execute("create table lw(a blob)"); c.executemany("insert into lw values (?)", [(x,) for x in set(ls)])
+    c.execute("insert into cand select distinct x from (select f x from read_parquet(?) where t in (select a from lw) union select t from read_parquet(?) where f in (select a from lw) union select a from lw) where x not in (select a from cand) and x not in (select a from s)", [files, files]); print("accounts read whole", c.execute("select count(*) from cand").fetchone()[0], flush=True)
+    c.execute("create table e(f blob, t blob, v double, n hugeint, t0 timestamp, t1 timestamp)")
+    for z in range(8): c.execute("insert into e select f,t,sum(v),sum(n),min(t0),max(t1) from read_parquet(?) where hash(f)%8=? and (f in (select a from cand) or t in (select a from cand)) group by 1,2", [files, z]); print("part", z + 1, c.execute("select count(*) from e").fetchone()[0], flush=True)
+else: c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [files])
 c.execute("create table tot as select t, count(*) n from e group by 1 having count(*)>=100")
 for step in (1, 2):   # the second pass starts from the customers the first one found
     got = c.execute("""with k as (select e.t, known.ex, count(*) n from e join known on e.f=known.a where e.t not in (select a from s) group by 1,2)   -- an older collecting account may itself have been emptied into the exchange, so it can look like a customer
@@ -87,7 +93,7 @@ if CH != "eth":   # an address is one account on every blockchain of this kind: 
     print("of those, paid somebody other than an exchange here", c.execute("select en.ex, en.g, count(*), round(sum(vo)) from o join en using(a) where not ok and o.a not in (select a from s) group by 1,2 order by 3 desc limit 12").fetchall(), flush=True)
     print("whom they paid", c.execute("select substr(lower(hex(e.t)),1,10), count(distinct e.f) n, max(en.ex), count(distinct en.ex) from e join en on e.f=en.a where e.t not in (select a from s) and e.f not in (select a from s) group by 1 order by 2 desc limit 15").fetchall(), flush=True)
 store.put(f"src/chain/collecting_{CH}_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'" if CH == "eth" else "select a,ex,'full' from s").fetchall()]).encode())
-c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/{CH}-*.parquet')")
+if CH != "bnb": c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/{CH}-*.parquet')")
 def out(k):
     R = c.cursor().execute("select lower(hex(a)),ex,g,round(vi),round(vo),np,strftime(fi,'%Y-%m-%d'),strftime(lo,'%Y-%m-%d') from named where substr(lower(hex(a)),1,2)=? order by 1", [f"{k:02x}"]).fetchall()
     store.put(f"src/chain/named/{CH}/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
