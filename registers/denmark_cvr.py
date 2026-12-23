@@ -45,7 +45,9 @@ def whole(j):   # a search that some of the register's machines did not answer i
     s = j.get("_shards") or {}
     if s.get("failed") or j.get("timed_out"): raise SystemExit(f"the register answered only in part: {s}")
     return j
-j = whole(ask("/cvr-permanent/virksomhed/_search?scroll=10m", q)); t = j["hits"]["total"]; print("companies in this part", t if isinstance(t, int) else t.get("value"), flush=True); first = True
+j = whole(ask("/cvr-permanent/virksomhed/_search?scroll=10m", q)); t = j["hits"]["total"]; t = t if isinstance(t, int) else t.get("value"); c = whole(ask("/cvr-permanent/virksomhed/_search", {"size": 0, "query": q["query"]}))["hits"]["total"]; c = c if isinstance(c, int) else c.get("value")
+print("companies in this part", t, "counted apart", c, flush=True); first = True
+if t < c * 0.999 or not t: raise SystemExit("the register returned fewer companies than it counts: try again later")
 while j["hits"]["hits"]:
     for x in j["hits"]["hits"]:
         v = x["_source"]["Vrvirksomhed"]; md = v.get("virksomhedMetadata") or {}
@@ -55,5 +57,5 @@ while j["hits"]["hits"]:
             "a": adr(md.get("nyesteBeliggenhedsadresse")), "i": (md.get("nyesteHovedbranche") or {}).get("branchetekst"), "w": (last(v.get("hjemmeside")) or {}).get("kontaktoplysning"), "p": v.get("reklamebeskyttet"), "m": {k: (md.get(k) or {}).get("intervalKodeAntalAnsatte") for k in ("nyesteAarsbeskaeftigelse", "nyesteErstMaanedsbeskaeftigelse") if md.get(k)}, "r": R}, ensure_ascii=False, separators=(",", ":")))
     if len(buf) >= 20000: flush(); print(dict(st), flush=True)
     j = whole(ask("/_search/scroll", {"scroll": "10m", "scroll_id": j["_scroll_id"]}))
-flush(); print(dict(st), "kinds", types.most_common(12), "attributes", attrs.most_common(30), flush=True); assert st["companies"] > 1000
+flush(); print(dict(st), "kinds", types.most_common(12), "attributes", attrs.most_common(30), flush=True); assert st["companies"] >= t * 0.999, "part not complete"
 store.put(done, json.dumps({"week": week, "files": nfile, **st}).encode())
