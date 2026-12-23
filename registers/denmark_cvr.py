@@ -18,7 +18,7 @@ def ask(path, body):
         except Exception as e: why = type(e).__name__
         print("retry", why, flush=True); time.sleep(10 * (t + 1))
     raise SystemExit("register not available")
-V = "Vrvirksomhed."; lo, hi = 10_000_000, 100_000_000; edge = [10_000_000, 20_000_000, 28_000_000, 35_000_000, 40_000_000, 100_000_000]; a, b = (edge[part], edge[part + 1]) if parts == 5 else (lo + (hi - lo) * part // parts, lo + (hi - lo) * (part + 1) // parts)
+V = "Vrvirksomhed."; lo, hi = 10_000_000, 100_000_000; edge = [10_000_000, 20_000_000, 28_000_000, 35_000_000, 40_000_000, 99_999_999]; a, b = (edge[part], edge[part + 1]) if parts == 5 else (lo + (hi - lo) * part // parts, lo + (hi - lo) * (part + 1) // parts)
 q = {"size": 500, "query": {"range": {V + "cvrNummer": {"gte": a, "lt": b}}}, "_source": [V + x for x in ("cvrNummer", "enhedsNummer", "reklamebeskyttet", "sidstOpdateret", "virksomhedMetadata", "livsforloeb", "binavne", "hjemmeside", "attributter", "deltagerRelation")]}
 last = lambda L: next((x for x in reversed(L or []) if not (x.get("periode") or {}).get("gyldigTil")), (L or [None])[-1]); st = collections.Counter(); types = collections.Counter(); attrs = collections.Counter(); buf, nfile = [], 0
 def adr(x): return {k: v for k, v in {"s": " ".join(str(y) for y in (x.get("vejnavn"), x.get("husnummerFra"), x.get("bogstavFra")) if y), "z": x.get("postnummer"), "c": x.get("postdistrikt"), "l": x.get("landekode"), "f": x.get("fritekst")}.items() if v} if x else None
