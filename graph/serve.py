@@ -69,6 +69,8 @@ def native_out(e, name):
     if wt: r["w"] = wt
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; nbuf.setdefault(k[:5], []).append(k[:15] + "\t" + line); nsize += len(line)
 def name_out(e):
+    for f in ("name", "name_local"):
+        if e.get(f) is not None and not isinstance(e[f], str): e[f] = str(e[f])   # a company can be called by a number
     global nsize
     if e.get("kind") == "company" and not e.get("alias") and not e.get("_en"):
         for x in {e.get("name"), e.get("name_local")} - {None, ""}:

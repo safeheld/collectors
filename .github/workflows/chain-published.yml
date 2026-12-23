@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: python3 chain/published.py
+      - run: sudo apt-get install -y -qq poppler-utils >/dev/null; python3 chain/published.py

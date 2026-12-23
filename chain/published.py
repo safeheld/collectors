@@ -23,13 +23,61 @@ for who, u, day in FILES:
             if len(x["net"]) == 0: new += 1
             x["net"].add(net); x["first"] = min(x["first"], day); x["last"] = max(x["last"], day)
     used.append(day); print(who, day, "rows", n, "new addresses", new, flush=True)
+# Exchanges that publish shorter lists: their own page, feed, file or audited report. An address is read by its form, and a Tron or old-style Bitcoin address must pass its own checksum.
+AL = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+def good(a):
+    if re.fullmatch(r"0x[0-9a-fA-F]{40}", a): return "ETH"
+    if re.fullmatch(r"bc1[02-9ac-hj-np-z]{39,59}", a): return "BTC"
+    if not re.fullmatch(r"[T13][1-9A-HJ-NP-Za-km-z]{25,33}", a): return None
+    n = 0
+    for ch in a: n = n * 58 + AL.index(ch)
+    b = n.to_bytes(25, "big") if n < 1 << 200 else b"\0" * 25
+    return ("TRX" if a[0] == "T" else "BTC") if hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:] else None
+def get(u, f="/tmp/l"):
+    r = subprocess.run(["curl", "-sSLf", "--retry", "3", "--max-time", "300", "-A", "Mozilla/5.0 (compatible; " + UA + ")", "-o", f, u], capture_output=True, text=True); return open(f, "rb").read() if not r.returncode else (print("not available", u.split("/")[2], r.stderr.strip()[-120:], flush=True), b"")[1]
+def words(b): return re.findall(r"0x[0-9a-fA-F]{40}(?![0-9a-fA-F])|\bbc1[02-9ac-hj-np-z]{39,59}\b|\b[T13][1-9A-HJ-NP-Za-km-z]{25,33}\b", b.decode("utf8", "ignore"))
+def pdf(b):
+    if b[:4] != b"%PDF": return b""
+    open("/tmp/r.pdf", "wb").write(b); return subprocess.run(["pdftotext", "-layout", "/tmp/r.pdf", "-"], capture_output=True).stdout
+def feed(b):   # any field named address in the answer; never a token contract
+    out = []
+    def walk(o, k=""):
+        if isinstance(o, dict): [walk(v, x) for x, v in o.items()]
+        elif isinstance(o, list): [walk(v, k) for v in o]
+        elif isinstance(o, str) and "address" in k.lower() and "contract" not in k.lower(): out.extend(words(o.encode()))
+    try: walk(json.loads(b))
+    except ValueError: pass
+    return out
+def sheet(b):   # the part of the file that lists addresses, with the exchange's signature
+    out, at = [], None
+    for r in csv.reader(io.StringIO(b.decode("utf8", "ignore"))):
+        low = [c.strip().lower() for c in r]
+        if "address" in low: at = low.index("address"); continue
+        if at is not None and len(r) > at: out += words(r[at].encode())
+    return out
+B = "https://www.bybit.com/common-static/cht-static/por/Bybit_PoR_Audit_"; today = time.strftime("%Y-%m-%d")
+LISTS = [("binance", "https://www.binance.com/bapi/apex/v1/public/apex/market/por/address", feed, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today),
+         ("kucoin", "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", words, "2022-11-11")] + [
+         ("bybit", B + f + ".pdf", lambda b: words(pdf(b)), d) for f, d in (("2026_Dec_1", "2026-12-01"), ("2026_Sep_23", "2026-09-23"), ("2026_Aug_26", "2026-08-26"), ("2026_Jul_22", "2026-07-22"), ("2026_May_27", "2026-05-27"), ("2026_Apr_22", "2026-04-22"), ("2026_Mar_18", "2026-03-18"), ("2026_Feb_26", "2026-02-26"), ("2025_Dec_17", "2025-12-17"), ("2025_Feb_23", "2025-02-23"), ("Nov", "2024-11-14"))]
+URLS = {"okx": "https://www.okx.com/proof-of-reserves"}
+for who, u, read, day in LISTS:
+    L = {(key(a), good(a)) for a in read(get(u))}; L = {x for x in L if x[1]}; new = 0
+    for a, net in L:
+        x = A.get((who, a))
+        if x is None: x = A[(who, a)] = {"net": set(), "last": day, "first": day}; new += 1
+        x["net"].add(net); x["first"] = min(x["first"], day); x["last"] = max(x["last"], day)
+    print(who, day, "addresses", len(L), "new", new, dict(collections.Counter(n for _, n in L)), flush=True)
+    if L: URLS.setdefault(who, u if who != "bybit" else "https://www.bybit.com/app/user/proof-of-reserve")
+two = collections.Counter(a for _, a in A); shared = {a for a, n in two.items() if n > 1}
+for k in [k for k in A if k[1] in shared]: del A[k]                      # claimed by two exchanges: a contract or a custodian, so it names neither
+print("claimed by more than one exchange, left out", len(shared), flush=True)
 S = collections.defaultdict(list)
 for (who, a), x in A.items():
     for n in x["net"]: C[who, n] += 1
     S[hashlib.sha1(a.encode()).hexdigest()[:2]].append(json.dumps([a, who, sorted(x["net"])[:4], x["first"], x["last"]]))
 print("addresses", len(A), "by network", C.most_common(20), flush=True)
 for k, v in S.items(): store.put(f"src/chain/published/{k}.jl.gz", gzip.compress(("\n".join(sorted(v)) + "\n").encode()))
-store.put("src/chain/published/meta.json", json.dumps({"addresses": len(A), "exchanges": {"okx": "https://www.okx.com/proof-of-reserves"}, "files": used, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+store.put("src/chain/published/meta.json", json.dumps({"addresses": len(A), "exchanges": URLS, "files": used, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
 # the test: accounts OKX says are its own, against the name the payments rule gave them without seeing this list
 own = {a[2:] for (w, a) in A if re.fullmatch(r"0x[0-9a-f]{40}", a)}; got = collections.Counter()
 for k in range(256):
