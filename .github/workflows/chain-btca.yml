@@ -1,0 +1,53 @@
+name: Bitcoin, the address behind each step
+on:
+  workflow_dispatch: { inputs: { months: { default: '["2026-10"]' }, days: { default: "", description: "read only the first days, to test" }, store: { default: "", description: "1 to store" } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { DAYS: "${{ inputs.days }}" }
+        run: pip install -q duckdb==1.4.2 pyarrow numpy && python3 chain/btca_month.py ${{ matrix.m }} /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-0-${{ matrix.m }}", path: /tmp/out/0, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-1-${{ matrix.m }}", path: /tmp/out/1, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-2-${{ matrix.m }}", path: /tmp/out/2, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-3-${{ matrix.m }}", path: /tmp/out/3, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-4-${{ matrix.m }}", path: /tmp/out/4, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-5-${{ matrix.m }}", path: /tmp/out/5, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-6-${{ matrix.m }}", path: /tmp/out/6, retention-days: 5, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "btca-7-${{ matrix.m }}", path: /tmp/out/7, retention-days: 5, compression-level: 0 }
+  part:
+    needs: month
+    if: inputs.store == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy: { fail-fast: false, matrix: { q: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; pip install -q numpy
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "btca-${{ matrix.q }}-*" }
+      - run: python3 chain/btca_store.py part ${{ matrix.q }} /tmp/in /tmp/rep
+      - uses: actions/upload-artifact@v4
+        with: { name: "btcrep-${{ matrix.q }}", path: /tmp/rep, retention-days: 5, compression-level: 0 }
+  rep:
+    needs: part
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/rep, pattern: "btcrep-*" }
+      - run: python3 chain/btca_store.py rep /tmp/rep
