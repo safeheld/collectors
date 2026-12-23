@@ -36,7 +36,16 @@ def rel(r):
 def flush():
     global buf, nfile
     if buf: store.put(f"src/reg/dk-cvr/{part}-{nfile:03d}.jl.gz", gzip.compress(("\n".join(buf) + "\n").encode())); nfile += 1; buf = []
-j = ask("/cvr-permanent/virksomhed/_search?scroll=10m", q); t = j["hits"]["total"]; print("companies in this part", t if isinstance(t, int) else t.get("value"), flush=True); first = True
+if os.environ.get("COUNT"):   # how many companies the register holds in each range of numbers
+    for lo in range(10, 100, 2):
+        r = ask("/cvr-permanent/virksomhed/_search", {"size": 0, "query": {"range": {V + "cvrNummer": {"gte": lo * 10**6, "lt": (lo + 2) * 10**6}}}}); n = r["hits"]["total"]; n = n if isinstance(n, int) else n.get("value")
+        if n or lo in (40, 42, 44, 46): print(lo, n, r.get("_shards"), r.get("timed_out"), flush=True)
+    raise SystemExit(0)
+def whole(j):   # a search that some of the register's machines did not answer is not a full answer
+    s = j.get("_shards") or {}
+    if s.get("failed") or j.get("timed_out"): raise SystemExit(f"the register answered only in part: {s}")
+    return j
+j = whole(ask("/cvr-permanent/virksomhed/_search?scroll=10m", q)); t = j["hits"]["total"]; print("companies in this part", t if isinstance(t, int) else t.get("value"), flush=True); first = True
 while j["hits"]["hits"]:
     for x in j["hits"]["hits"]:
         v = x["_source"]["Vrvirksomhed"]; md = v.get("virksomhedMetadata") or {}
@@ -45,6 +54,6 @@ while j["hits"]["hits"]:
         buf.append(json.dumps({"cvr": str(v["cvrNummer"]), "u": v.get("enhedsNummer"), "n": (md.get("nyesteNavn") or {}).get("navn"), "b": [y.get("navn") for y in v.get("binavne") or [] if not (y.get("periode") or {}).get("gyldigTil")][:10], "f": (md.get("nyesteVirksomhedsform") or {}).get("langBeskrivelse"), "fk": (md.get("nyesteVirksomhedsform") or {}).get("kortBeskrivelse"), "s": md.get("sammensatStatus"), "d": md.get("stiftelsesDato") or (lf.get("periode") or {}).get("gyldigFra"), "e": (lf.get("periode") or {}).get("gyldigTil"),
             "a": adr(md.get("nyesteBeliggenhedsadresse")), "i": (md.get("nyesteHovedbranche") or {}).get("branchetekst"), "w": (last(v.get("hjemmeside")) or {}).get("kontaktoplysning"), "p": v.get("reklamebeskyttet"), "m": {k: (md.get(k) or {}).get("intervalKodeAntalAnsatte") for k in ("nyesteAarsbeskaeftigelse", "nyesteErstMaanedsbeskaeftigelse") if md.get(k)}, "r": R}, ensure_ascii=False, separators=(",", ":")))
     if len(buf) >= 20000: flush(); print(dict(st), flush=True)
-    j = ask("/_search/scroll", {"scroll": "10m", "scroll_id": j["_scroll_id"]})
+    j = whole(ask("/_search/scroll", {"scroll": "10m", "scroll_id": j["_scroll_id"]}))
 flush(); print(dict(st), "kinds", types.most_common(12), "attributes", attrs.most_common(30), flush=True); assert st["companies"] > 1000
 store.put(done, json.dumps({"week": week, "files": nfile, **st}).encode())

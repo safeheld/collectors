@@ -1,6 +1,6 @@
 name: Denmark, full company register
 on:
-  workflow_dispatch: {}
+  workflow_dispatch: { inputs: { count: { default: "", description: "1 to count only" }, force: { default: "", description: "1 to read again this week" } } }
   schedule: [{ cron: "7,37 * * * *" }]   # starts by itself once the password is set; after a full read it waits for the next week
 permissions: { contents: read, id-token: write }
 concurrency: { group: dk-cvr, cancel-in-progress: false }
@@ -20,5 +20,5 @@ jobs:
     strategy: { fail-fast: false, max-parallel: 2, matrix: { p: [0, 1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
-      - env: { CVR_PASSWORD: "${{ secrets.CVR_PASSWORD }}" }
+      - env: { CVR_PASSWORD: "${{ secrets.CVR_PASSWORD }}", COUNT: "${{ inputs.count }}", FORCE: "${{ inputs.force }}${{ inputs.count }}" }
         run: python3 registers/denmark_cvr.py ${{ matrix.p }} 5
