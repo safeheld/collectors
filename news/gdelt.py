@@ -8,8 +8,8 @@ UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
 def get(u, t=300):
     for a in range(4):
         try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t).read()
-        except Exception:
-            if a == 3: raise
+        except Exception as e:
+            if a == 3 or getattr(e, "code", 0) == 404: raise
             time.sleep(10 * (a + 1))
 # risk themes, grouped into the categories clients see
 THEMES = {
@@ -24,11 +24,13 @@ def cats(themes):
         for c, keys in THEMES.items():
             if any(t.startswith(k) or k in t for k in keys): out.add(c)
     return out
-day = sys.argv[1] if len(sys.argv) > 1 else (datetime.datetime.utcnow() - datetime.timedelta(days=1)).strftime("%Y%m%d")
-master = get("http://data.gdeltproject.org/gdeltv2/masterfilelist.txt", 600).decode().split("\n") if day != "latest" else []
-urls = [l.split()[-1] for l in master if f"/{day}" in l and l.endswith(".gkg.csv.zip")]
+# FEED=x reads the other GDELT feed: articles in 65 other languages, themes and names worked out from GDELT's own machine translation, headline kept as published
+X = os.environ.get("FEED") == "x"; DEST = "src/news_x" if X else "src/news"
+day = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else (datetime.datetime.utcnow() - datetime.timedelta(days=1)).strftime("%Y%m%d")
+if os.environ.get("SKIP") and any(k.endswith(f"/{day}.jl.gz") for k, _ in store.ls(f"{DEST}/{day}")): print("already held", DEST, day); sys.exit()
+urls = [f"http://data.gdeltproject.org/gdeltv2/{day}{h:02d}{m:02d}00{'.translation' if X else ''}.gkg.csv.zip" for h in range(24) for m in (0, 15, 30, 45)]
 print("gkg files", day, len(urls), flush=True)
-out, st = [], collections.Counter()
+out, st, LG = [], collections.Counter(), collections.Counter()
 for u in urls:
     try: z = zipfile.ZipFile(io.BytesIO(get(u)))
     except Exception: st["file_errors"] += 1; continue
@@ -45,8 +47,11 @@ for u in urls:
         ti = re.search(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", r[26], re.S) if len(r) > 26 else None
         title = html.unescape(ti.group(1)).strip()[:300] if ti else None
         st["with_title"] += bool(title)
-        out.append(json.dumps({"date": r[1][:8], "url": r[4], "title": title, "source": r[3], "categories": sorted(c), "themes": sorted({t for t in themes if cats([t])})[:20],
+        lang = re.search(r"srclc:(\w+)", r[25]) if X and len(r) > 25 else None
+        out.append(json.dumps({**({"lang": lang.group(1) if lang else None} if X else {}), "date": r[1][:8], "url": r[4], "title": title, "source": r[3], "categories": sorted(c), "themes": sorted({t for t in themes if cats([t])})[:20],
                                "orgs": orgs[:30], "countries_fips": locs[:20], "tone": float(tone) if re.fullmatch(r"-?\d+(\.\d+)?", tone or "") else None}, ensure_ascii=False))
         st["risk_articles"] += 1
-store.put(f"src/news/{day}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
-print("news", day, dict(st), flush=True)
+        if X: LG[lang.group(1) if lang else "?"] += 1
+if st["file_errors"] > 60: print("::warning::most files missing", day, st["file_errors"])
+if out: store.put(f"{DEST}/{day}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
+print("news", DEST, day, dict(st), "MB", round(sum(map(len, out)) / 1e6), LG.most_common(30), flush=True)

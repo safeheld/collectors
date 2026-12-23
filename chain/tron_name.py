@@ -27,7 +27,10 @@ print("Tron addresses published first-hand", len(own), flush=True); assert len(o
 c = duckdb.connect("/tmp/n.db"); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
 import pyarrow as pa
 c.register("pub_", pa.table({"a": pa.array([x[0] for x in own], pa.binary()), "ex": [x[1] for x in own]})); c.execute("create table pub as select distinct a,ex from pub_")
-c.execute(f"create table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet('{sys.argv[1]}/**/*.parquet') group by 1,2"); print("paying pairs", c.execute("select count(*),sum(n),sum(v) from e").fetchone(), flush=True)
+c.execute("set threads=4"); c.execute("create table e (f blob, t blob, v double, n bigint, t0 timestamp, t1 timestamp)")
+for q in range(24):   # one twenty-fourth of the paying accounts at a time, so the sums fit in memory
+    c.execute(f"insert into e select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet('{sys.argv[1]}/**/*.parquet') where hash(f)%24={q} group by 1,2"); print("part", q, end=" ", flush=True)
+print("paying pairs", c.execute("select count(*),sum(n),sum(v) from e").fetchone(), flush=True)
 # collecting accounts of an exchange: paid by many of the accounts it publishes as its own, and hardly ever a mere customer account itself
 c.execute("""create table s as select t a, max(p.ex) ex, count(*) np from e join pub p on f=p.a group by 1 having count(*)>=200""")
 c.execute("insert into s select ?, 'binance', 0 where not exists (select 1 from s where a=?)", [raw("TV6MuMXfmLbBqPZvBHdwFsDnQeVfnmiuSi")] * 2)

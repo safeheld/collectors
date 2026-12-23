@@ -1,0 +1,27 @@
+name: News history, all languages
+on:
+  workflow_dispatch: { inputs: { from: { description: "first month, YYYYMM", required: true }, to: { description: "last month, YYYYMM", required: true }, feeds: { default: "x en" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { m: "${{ steps.p.outputs.m }}" }
+    steps:
+      - id: p
+        run: |
+          python3 - "${{ inputs.from }}" "${{ inputs.to }}" "${{ inputs.feeds }}" <<'P' >> "$GITHUB_OUTPUT"
+          import sys, json
+          a, b, f = sys.argv[1:]; n = lambda s: int(s[:4]) * 12 + int(s[4:]) - 1
+          print("m=" + json.dumps([{"m": f"{x//12}{x%12+1:02d}", "f": k} for x in range(n(b), n(a) - 1, -1) for k in f.split()]))
+          P
+  month:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { include: "${{ fromJson(needs.plan.outputs.m) }}" } }
+    name: "${{ matrix.f }} ${{ matrix.m }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env: { FEED: "${{ matrix.f }}", SKIP: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for d in $(seq 0 30); do x=$(date -u -d "${{ matrix.m }}01 +$d day" +%Y%m%d); [ "${x:0:6}" = "${{ matrix.m }}" ] && [ "$x" -lt "$(date -u +%Y%m%d)" ] && echo $x; done | xargs -P 5 -n 1 python3 news/gdelt.py
