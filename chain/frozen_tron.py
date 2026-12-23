@@ -30,8 +30,9 @@ while b <= head:
         step //= 2; continue
     for x in R:
         d = (x.get("data") or "0x")[2:]; k = EV[x["topics"][0]]; who = x["topics"][1][-40:] if len(x["topics"]) > 1 else d[24:64]; bn = int(x["blockNumber"], 16)
-        if bn not in when: when[bn] = int(rpc("eth_getBlockByNumber", [hex(bn), False])["timestamp"], 16)
-        out.write(json.dumps([taddr(who), "USDT", k, dt.datetime.fromtimestamp(when[bn], dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), int(d[-64:], 16) / 1e6 if k == "destroyed" and d else None, x.get("transactionHash")]) + "\n"); n += 1
+        if b not in when: when[b] = (bn, int(rpc("eth_getBlockByNumber", [hex(bn), False])["timestamp"], 16))   # one real clock reading per stretch; blocks come every 3 seconds
+        at = when[b][1] + 3 * (bn - when[b][0])
+        out.write(json.dumps([taddr(who), "USDT", k, dt.datetime.fromtimestamp(at, dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), int(d[-64:], 16) / 1e6 if k == "destroyed" and d else None, x.get("transactionHash")]) + "\n"); n += 1
     if calls % 500 == 0: print("at", e, "of", head, "events", n, "calls", calls, "s", round(time.time() - s0), flush=True); out.flush()
     b = e + 1
 print("events", n, "calls", calls, "seconds", round(time.time() - s0), flush=True)
