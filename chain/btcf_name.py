@@ -13,7 +13,7 @@ src = sys.argv[1]; KEEP = len(sys.argv) > 2; S = sorted(glob.glob(src + "/**/btc
 c = duckdb.connect(); c.execute("set memory_limit='5GB'; set temp_directory='/tmp/duck'"); say("months", len(S), "duckdb", duckdb.__version__)
 links = c.execute("select sum(num_rows) from parquet_file_metadata(?)", [S]).fetchone()[0]; bits = 28 if links < 150e6 else 29; assert L.uf_init(bits) == 0
 def cols(f, q):
-    for b in c.execute(f"select {q} from read_parquet('{f}')").to_arrow_reader(4_000_000): yield [x.to_numpy(zero_copy_only=False) for x in b.columns]
+    for b in c.execute(f"select {q} from read_parquet('{f}')").fetch_record_batch(4_000_000): yield [x.to_numpy(zero_copy_only=False) for x in b.columns]
 for f in S:
     for a, b in cols(f, "a,b"): L.uf_add(U(u8(a)), U(u8(b)), N(len(a)))
 say("links", links, "addresses", L.uf_used())
@@ -50,6 +50,6 @@ for f in Pf:
         a, t = u8(a), u8(t); ga = groups(a); ok = ga != NONE; j = np.full(len(a), -1, dtype=np.int32); j[ok] = idx[ga[ok]]; w = j >= 0; j, v, n, t = j[w], v[w].astype(float), n[w], t[w]; gt = groups(t)
         self_ = gt == big[j]; j, v, n, t, gt = j[~self_], v[~self_], n[~self_], t[~self_], gt[~self_]; np.add.at(out, j, v); np.add.at(cnt, j, n); e = ex_of(t, gt); q = e != 255; np.add.at(to, (j[q], e[q]), v[q]); np.add.at(tn, (j[q], e[q]), n[q])
 say("large groups", len(big)); best = to.argmax(1); share = to[np.arange(len(big)), best] / np.maximum(out, 1e-9); times = tn[np.arange(len(big)), best]; un = LB[big] == 255
-cand = [i for i in np.flatnonzero(un & (share >= 0.3) & (times >= 5))]; cand.sort(key=lambda i: -size[big[i]]); say("unnamed large groups sending 30% or more to one exchange", len(cand))
+cand = [i for i in np.flatnonzero(un & (share >= 0.3) & (times >= 5))]; cand.sort(key=lambda i: -int(size[big[i]])); say("unnamed large groups sending 30% or more to one exchange", len(cand))
 for i in cand[:60]: print("  addresses", sz(big[i]), "sent", round(out[i], 1), "btc in", int(cnt[i]), "payments, to", EX[best[i]], f"{share[i]:.0%}", "in", int(times[i]), "payments, next", f"{np.sort(to[i])[-2] / max(out[i], 1e-9):.0%}", flush=True)
 json.dump({"test": TEST, "by": dict(by)}, open("/tmp/btcf.json", "w")); say("done")

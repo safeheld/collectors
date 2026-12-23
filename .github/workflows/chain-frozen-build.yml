@@ -1,0 +1,14 @@
+name: Frozen accounts, one list
+on:
+  workflow_dispatch: { inputs: { runs: { required: true } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}" }
+        run: |
+          for r in $RUNS; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "frozen-*" -D "/tmp/in/$r"; done
+          python3 chain/frozen_build.py /tmp/in
