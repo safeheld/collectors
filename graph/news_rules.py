@@ -21,6 +21,8 @@ RX = {c: re.compile(r"\b(" + p + r")\b") for c, p in RULES.items()}
 def judge(t, name):
     """t: normalised headline; name: the company's words in it. Returns (categories, matched words); empty when not adverse to it."""
     if NOISE.search(t): return [], []
+    if re.search(r"\b(FABRICAT\w*|FAKED?|FORGED?|IMPERSONAT\w*|COUNTERFEIT|BOGUS|PHON(E)?Y) (\w+ ){0,2}?" + re.escape(name) + r"\b", t): return [], []   # somebody forged the company's papers: it is the victim
+    t = re.sub(r"\bNOT (AN? )?(ACTS? OF )?(FRAUD\w*|CORRUPT\w*|BRIBERY|GUILTY)\b", " ", t)
     who = re.match(r"(\w+ ){0,4}?(MAN|WOMAN|MEN|WOMEN|TEEN|TEENS|TEENAGER|SUSPECTS?|PAIR|DUO|COUPLE|MOTHER|FATHER|MOM|DAD|BOY|GIRL|SHOPPER|SHOPLIFTER|CUSTOMER)\b", t)
     if who and who.end() < t.find(name) and re.search(r"\b(AT|NEAR|OUTSIDE|INSIDE|BEHIND|FROM|IN|OF) (\w+ ){0,4}?" + re.escape(name) + r"\b", t) and not re.search(r"\b(SUES|SUING|LAWSUIT|SUED|EMPLOYEES?|WORKERS?|EXECUTIVES?|CEO|DIRECTORS?|STAFF|BANKERS?|TRADERS?|MANAGERS?|EXEC)\b", t): return [], []   # a person on trial for something that happened at a shop
     if PLACE.search(t) and not re.search(r"\b(LAWSUIT|SUED|FINED|SETTLE\w*|PENALT\w*)\b", t) \
