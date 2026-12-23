@@ -1,13 +1,15 @@
 """Which company a US Justice Department release is against, and what happened to it: pleaded guilty, deferred prosecution, settled, or was charged or sued.
 A company counts only where the release's own words make it the party that acted ("X Inc. has agreed to pay", "a complaint against X LLC"); victims, employers and banks that were robbed do not."""
 import re
-SUF = r"(?:Inc|Incorporated|LLC|L\.L\.C|Corp|Corporation|Ltd|Limited|LLP|LP|L\.P|PLC|plc|P\.C|PLLC|P\.A|S\.A\.S|S\.p\.A|S\.A|A\.G|AG|N\.V|B\.V|GmbH|Co|Company|N\.A|S\.A\.B\. de C\.V|S\.A\. de C\.V|S\.à\.? ?r\.l|A/S|AB|SE|KG|Pte|Pty|LLLP|Bank|Holdings?|Group|Hospital|Medical Center|Health System|Healthcare|Pharmacy|Laboratories|University|Associates|Partners)"
-W1 = r"(?:[A-Z0-9][\w&’'./+-]*|&|of|and|the|de|for|du|la)"
+HARD = r"(?:Inc|Incorporated|LLC|L\.L\.C|Corp|Corporation|Ltd|Limited|LLP|LP|L\.P|PLC|Plc|plc|P\.C|PLLC|P\.A|S\.A\.S|S\.p\.A|S\.A\.B\. de C\.V|S\.A\. de C\.V|S\.A|A\.G|AG|N\.V|B\.V|GmbH|S\.à\.? ?r\.l|A/S|AB|SE|KG|LLLP|N\.A|Sdn\. Bhd|Co|Company)"
+SOFT = r"(?:Bank|Holdings?|Group|Hospital|Medical Center|Health System|Healthcare|Pharmacy|Laboratories|University|Associates|Partners)"
+W1 = r"(?:[A-Z0-9][\w&’'./+-]*|\([A-Z][\w.]*(?: [A-Z][\w.]*)?\)|&|of|and|the|de|for|du|la)"
+SUF = rf"(?:{HARD}|{SOFT}(?!(?:,? (?!and\b){W1}){{0,5}},? {HARD}\b))"
 NAME = re.compile(rf"\b((?:The )?[A-Z0-9][\w&’'./+-]*(?:,? {W1}){{0,8}}?,? {SUF}\b\.?(?: of (?:North |South |New |the )?[A-Z]\w+)?(?:,? (?:Inc|LLC|Ltd|LP|L\.P|N\.A|Co|Corp|S\.A|LLP|PLC)\b\.?)*)")
 BAD = re.compile(r"\b(U\.S\.|United States|Department|Attorney|District|Justice|Office of|Inspector General|Internal Revenue|FBI|Bureau|Administration|Agency|Police|Sheriff|County|Court|Judge|Assistant|Special Agent|Division|Commission|Task Force|Section|Program|Medicare|Medicaid|Act)\b")
-GUILTY = r"plead(?:ed|s)? guilty|pled guilty|guilty pleas?|(?:was|were|been) convicted|found guilty|(?:was|were|has been|have been) sentenced|admitted (?:to|that|guilt)|agreed to plead"
+GUILTY = r"plead(?:ed|s|ing)? guilty|pled guilty|guilty pleas?|(?:was|were|been) convicted|found guilty|(?:was|were|has been|have been) sentenced|agreed to plead"
 DPA = r"deferred prosecution agreement|non-?prosecution agreement"
-SETTLE = r"(?:has|have)? ?(?:agreed|agrees?|agree) to (?:pay|\$|plead|enter|settle|resolve|a (?:settlement|civil)|forfeit|the entry)|will pay|(?:has|have)? ?paid|to pay|(?:has|have)? ?(?:settled|resolved)|(?:has|have)? ?(?:reached|entered into) (?:a|an) (?:settlement|agreement|consent|civil|resolution)|consent decree|was ordered to pay|were ordered to pay"
+SETTLE = r"admitted (?:to|that)|(?:has|have)? ?(?:agreed|agrees?|agree) to (?:pay|\$|plead|enter|settle|resolve|a (?:settlement|civil)|forfeit|the entry)|will pay|(?:has|have)? ?paid|to pay|(?:has|have)? ?(?:settled|resolved)|(?:has|have)? ?(?:reached|entered into) (?:a|an) (?:settlement|agreement|consent|civil|resolution)|consent decree|was ordered to pay|were ordered to pay"
 CHARGE = r"(?:was|were|has been|have been) (?:charged|indicted|sued)|(?:is|are) charged|violated"
 ACT = re.compile(rf"(?P<g>{GUILTY})|(?P<d>{DPA})|(?P<s>{SETTLE})|(?P<c>{CHARGE})")
 AGAINST = re.compile(r"(?:complaint|lawsuit|suit|indictment|charges|information|judgment|case|action|claims|allegations|settlement|agreement|resolution|consent decree)(?: \w+){0,6} (?:against|with|by)\s+(?:\w+-based )?(?:the )?$|(?:sued|charged|indicted|alleges? that|announced that|allegations that|settled with)\s+(?:the )?$", re.I)
@@ -18,7 +20,9 @@ MONEY = re.compile(r"\$\s?([\d,]+(?:\.\d+)?)\s*(million|billion|thousand|M|B|K)?
 def money(s):
     v = [float(a.replace(",", "") or 0) * {"m": 1e6, "b": 1e9, "t": 1e3, "k": 1e3}.get((u or " ")[0].lower(), 1) for a, u in MONEY.findall(s) if re.search(r"\d", a)]
     return max(v) if v else None
-def clean(n): return re.sub(r"^(?:The|A|An|And|Of|For|In|At|Today,?|Company|Defendants?)\s+", "", re.sub(r"\s+", " ", n.replace("’", "'"))).strip(" ,")
+def clean(n):
+    n = re.sub(r"^(?:(?:In |On )?(?:January|February|March|April|May|June|July|August|September|October|November|December)(?: \d{1,2})?,? ?(?:\d{4})?,? )|^(?:[A-Z][\w.]+(?: [A-Z][\w.]+)?, )?(?:New York|California|Texas|Florida|Brooklyn|Together|New Jersey|Illinois),? (?:and )?", "", n)
+    return re.sub(r"^(?:The|A|An|And|Of|For|In|At|Today,?|Company|Defendants?)\s+", "", re.sub(r"\s+", " ", n.replace("’", "'"))).strip(" ,")
 def sentences(t):   # "Goldman Sachs (Malaysia) Sdn. Bhd." is not the end of a sentence
     out = []
     for x in re.split(r"(?<=[a-z\d)]\.)\s+(?=[A-Z“\"])", t):
@@ -40,7 +44,6 @@ def parties(title, text):
                 a = ACT.search(after); near = after[:a.start()] if a else after[:60]
                 if AGAINST.search(before) and not PERSON.search(before[-45:]):
                     k = "s" if re.search(r"settle|agreement|resol|decree", before, re.I) else "c"
-                    if re.search(GUILTY, S): k = "g"
                 elif a and not re.search(r"\b(owner|founder|president|CEO|chief \w+ officer|executive|employee|manager|director|bookkeeper|worked|employed|vice president|partner|agent|officer)s?(?: and \w+)?(?:,| of| at| for| with| in)? (?:the )?(?:\S+ ){0,3}$", before, re.I) and not re.search(r"\b(of|at|from|for|defraud\w*|by|through|to|against|called|as|using|named|with)\s+(?:the )?$", before, re.I) \
                         and not re.search(r"\b(who|whose (?:owner|president|former)|(?:his|her) (?:employer|former))\b", near):
                     k = next(x for x in "gdsc" if a.group(x))
@@ -48,7 +51,8 @@ def parties(title, text):
                 else: continue
                 if k == "s" and re.search(DPA, S): k = "d"
                 lead = re.search(r"\b" + re.escape(n.split()[0]) + r"\b", title)
-                if lead and k in "sc" and re.search(r"plead(?:s|ed)? guilty|guilty plea|sentenced|convicted", title[lead.end():], re.I): k = "g"
+                if lead and k in "sc" and re.search(r"plead(?:s|ed)? guilty|guilty plea|sentenced|convicted", title[lead.end():], re.I) and not re.match(r"(?: \S+){0,2}(?:'s|s')? (?:\S+ ){0,3}(?:subsidiar|unit|affiliate|former|employee|trader|executive|banker)", title[lead.end():], re.I): k = "g"
+                if lead and k == "g" and re.match(r"(?: \S+){0,2}(?:'s|s') (?:\S+ ){0,3}(?:subsidiar|unit|affiliate)", title[lead.end():], re.I) or lead and k == "g" and re.match(r" \S+'s (?:\S+ ){0,3}(?:subsidiar|unit|affiliate)", title[lead.end():], re.I): k = "d" if re.search(DPA, t) else "s"   # its subsidiary was sentenced, not the bank itself
                 if k == "s" and lead and re.search(DPA, t): k = "d"
                 key = re.sub(r"\W", "", n.lower())
                 if key not in out or "gdsc".index(k) < "gdsc".index(out[key][1]): out[key] = (n, k)
