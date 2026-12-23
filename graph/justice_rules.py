@@ -32,13 +32,20 @@ def sentences(t):   # "Goldman Sachs (Malaysia) Sdn. Bhd." is not the end of a s
 def parties(title, text):
     """[(company name as written, what happened)]"""
     title = title.replace("’", "'"); text = text.replace("’", "'")
-    if re.match(r"(?:former|ex-|two|three|four|five|six|seven|eight|nine|ten|another|\d+) ?(?!.*\b(?:companies|firms|corporations|banks|hospitals|contractors|subsidiaries)\b)", title, re.I): return []   # people, not a company
+    if not re.search(r"plead|guilty|agree|\bpays?\b|paying|settl|resol|sentenc|convict|charg|indict|\bsue|lawsuit|complaint|\bfine|penalt|admit|consent|decree|judgment|order|prosecution|violat|reach|secur", title, re.I): return []
+    if re.match(r"(?:(?:second|third|another) )?(?:former|ex-)", title, re.I): return []
+    if re.match(r"(?:two|three|four|five|six|seven|eight|nine|ten|another|\d+) (?!.*\b(?:companies|firms|corporations|banks|hospitals|contractors|subsidiaries)\b)", title, re.I): return []   # people, not a company
+    subj = re.split(r"\b(?:pleads?|pled|admits?|admitted|sentenced|charged|convicted|indicted|found guilty|gets|arrested|to serve|caused)\b", title, maxsplit=1, flags=re.I)[0]
+    if re.search(r"\b(?:president|owner|founder|ceo|cfo|chief \w+ officer|executive|director|manager|employee|officer|bookkeeper|accountant|therapist|coordinator|nurse|physician|doctor|partner|trader|broker|agent|man|woman|resident|consultant|engineer|salesman|representative|administrator|operator|worker|contractor)s?(?: (?:of|at|for|from|in|with|who|and)\b|\s*$)", subj, re.I) and not re.search(r"(?:&|and) (?:his |her |their |its )?(?:compan|corporation|business|firm)|\b(?:inc|llc|ltd|corp)\b[^,]*(?:,|and|&) ", subj, re.I) and not re.match(r"[A-Z][\w&.'-]+(?: [A-Z][\w&.'-]+){0,3},? (?:and|&) (?:its |their )?(?:CEO|Founder|President|Owner|Chief|Former|Executives?)", title): return []
     if SOLO.search(title) and not FIRM.search(title) and not re.match(r"[A-Z][\w&.'-]+(?: [A-Z][\w&.'-]+){0,3},? (?:and|&) (?:its |their )?(?:CEO|Founder|President|Owner|Chief|Former|Executives?|Employees?)", title): return []
     t = re.sub(r"^[A-Z .,'-]{3,40}\s?(?:–|—|--|-|:)\s?", "", re.sub(r"\s+", " ", text))[:1500]; out = {}
     for src, weight in ((title, 1), (t, 0)):
         for S in sentences(src)[:5]:
             for m in NAME.finditer(S):
-                n = clean(m.group(1))
+                n = clean(m.group(1)); q = n.split()
+                if q and q[0].strip(",") not in title:   # a sub-heading ran into the name: start at the word the title also uses
+                    j = next((i for i, w in enumerate(q) if i and w[0].isupper() and len(w) > 3 and re.search(r"\b" + re.escape(w.strip(",.")) + r"\b", title) and not re.fullmatch(HARD + "|" + SOFT, w.strip(",."))), None)
+                    if j is not None: n = " ".join(q[j:])
                 if BAD.search(n) or len(n) < 5 or n.lower() in ("the company", "group", "bank"): continue
                 before, after = S[max(0, m.start() - 90):m.start()], S[m.end():m.end() + 600]
                 a = ACT.search(after); near = after[:a.start()] if a else after[:60]
