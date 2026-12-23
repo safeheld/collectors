@@ -1,21 +1,21 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|arb|base|bnb|tron DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|arb|base|bnb|tron|xrp DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
-chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain != "tron"
-AL = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; IX = {c: i for i, c in enumerate(AL)}
+chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain not in ("tron", "xrp"); xrp = chain == "xrp"
+AL = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz" if xrp else "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; VER = 0 if xrp else 0x41; IX = {c: i for i, c in enumerate(AL)}
 def raw(a):
     if evm: assert len(a) == 42; return bytes.fromhex(a[2:])
     n = 0
     for ch in a: n = n * 58 + IX[ch]
-    b = n.to_bytes(25, "big"); assert b[0] == 0x41 and hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:]; return b[1:21]
+    b = n.to_bytes(25, "big"); assert b[0] == VER and hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:]; return b[1:21]
 def text(b):
     if evm: return b.hex()
-    p = b"\x41" + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
+    p = bytes([VER]) + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
     while n: n, r = divmod(n, 58); s = AL[r] + s
-    return s
+    return AL[0] * (len(p) - len(p.lstrip(b"\0"))) + s
 lab = {}
 def named(k, chain=chain):
     d = store.get(f"src/chain/named/{chain}/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
@@ -30,7 +30,7 @@ with ThreadPoolExecutor(12) as ex:
         for r in R: lab[bytes.fromhex(r[0]) if evm else raw(r[0])] = r[1]          # customer account at an exchange
     for R in ex.map(pub, range(256)):
         for r in R:
-            if (evm and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34):
+            if (evm and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34) or (xrp and r[0][0] == "r" and 25 <= len(r[0]) <= 35 and "XRP" in str(r[2])):
                 try: lab.setdefault(raw(r[0]), "=" + r[1])                                    # "=": the exchange's own address
                 except (AssertionError, KeyError, OverflowError, ValueError): pass
 if evm:
