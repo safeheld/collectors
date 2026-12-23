@@ -45,13 +45,14 @@ print("rows", c.execute("select count(*), count(distinct a) from m").fetchone(),
 c.execute("create table tot as select a, d, sum(v) v, sum(n) n, count(*) k, min(t0) t0, max(t1) t1 from m group by 1,2")
 c.execute(f"create table top as select m.*, g.g from (select *, row_number() over (partition by a,d order by v desc) r from m) m left join g on m.p=g.a where r<={TOP} or g.g like '!%'")
 print("kept", c.execute("select count(*) from top").fetchone(), flush=True); day = lambda x: "strftime(" + x + ",'%Y%m%d')"
+UP = ThreadPoolExecutor(24)
 def one(h):   # one of 256 slices by first byte, written as 256 files by second byte
     k = c.cursor(); q = f"a>={B(h)}" + (f" and a<{B(h + 1)}" if h < 255 else ""); T, F = {}, {}
     for a, d, v, n, m, t0, t1 in k.execute(f"select a,d,round(v),n,k,{day('t0')},{day('t1')} from tot where {q}").fetchall(): T.setdefault(a, [None, None])[d] = [int(v), int(n), m, t0, t1]
     P = {}
     for a, d, p, v, n, t0, t1, g in k.execute(f"select a,d,p,round(v),n,{day('t0')},{day('t1')},g from top where {q} order by v desc").fetchall(): P.setdefault(a, [[], []])[d].append([text(p), int(v), int(n), t0, t1, g] if g else [text(p), int(v), int(n), t0, t1])
     for a, t in T.items(): F.setdefault(a[1], []).append(json.dumps([text(a), *t, *P.get(a, [[], []])], separators=(",", ":")))
-    for b, L in F.items(): store.put(f"src/chain/flow/{chain}/{h:02x}{b:02x}.jl.gz", gzip.compress(("\n".join(sorted(L)) + "\n").encode(), 6))
+    list(UP.map(lambda x: store.put(f"src/chain/flow/{chain}/{h:02x}{x[0]:02x}.jl.gz", gzip.compress(("\n".join(sorted(x[1])) + "\n").encode(), 6)), F.items()))
     return len(T)
 with ThreadPoolExecutor(3) as ex: n = sum(ex.map(one, range(lo, hi)))
 a, b = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from tot").fetchone()
