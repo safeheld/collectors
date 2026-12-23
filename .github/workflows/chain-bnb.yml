@@ -1,0 +1,15 @@
+name: BNB Chain payments
+on:
+  workflow_dispatch: { inputs: { months: { required: true, description: "list of months" }, days: { default: "", description: "first and last day, for a trial" } } }
+permissions: { contents: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, max-parallel: 12, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { M: "${{ matrix.m }}", D: "${{ inputs.days }}" }
+        run: pip install -q duckdb && python3 chain/bnb_month.py "$M" /tmp/out $D
+      - uses: actions/upload-artifact@v4
+        with: { name: "bnb-${{ matrix.m }}", path: "/tmp/out", retention-days: 5, compression-level: 0 }
