@@ -4,10 +4,10 @@ on:
 permissions: { contents: read, id-token: write }
 jobs:
   ethereum:
-    if: ${{ inputs.spans != '[]' }}
+    if: ${{ inputs.tron != 'only' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { s: "${{ fromJSON(inputs.spans == '[]' && '["none"]' || inputs.spans) }}" } }
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { s: "${{ fromJSON(inputs.spans) }}" } }
     steps:
       - uses: actions/checkout@v4
       - env: { S: "${{ matrix.s }}" }
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "frozen-eth-${{ env.N }}", path: /tmp/frozen.jsonl, retention-days: 90 }
   tron:
-    if: ${{ inputs.tron == 'yes' }}
+    if: ${{ inputs.tron == 'only' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy: { fail-fast: false, max-parallel: 1, matrix: { r: ["55000000 74000000", "74000000 999000000", "8418000 36000000", "36000000 55000000"] } }   # one at a time: the service is free and shared
