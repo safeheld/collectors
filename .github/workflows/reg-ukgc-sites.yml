@@ -1,0 +1,10 @@
+name: UK Gambling Commission, licensed web addresses
+on: { workflow_dispatch: {}, schedule: [{ cron: "41 4 * * 1,4" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/ukgc_sites.py
