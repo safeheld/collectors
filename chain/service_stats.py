@@ -9,7 +9,7 @@ def meta(k):
     b = store.get(k); return json.loads(b) if b else {}
 W = {w["a"].lower() if w["a"].startswith("0x") else w["a"]: w for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]}
 S = {}; per = {}
-for ch, unit in (("eth", "usd"), ("tron", "usd"), ("btc", "btc")):
+for ch, unit in (("eth", "usd"), ("tron", "usd"), ("arb", "usd"), ("base", "usd"), ("btc", "btc")):
     m = meta(f"src/chain/named/{ch}/meta.json")
     if not m: continue
     per[ch] = [m["from"], m["to"]]
@@ -22,7 +22,7 @@ for ch, unit in (("eth", "usd"), ("tron", "usd"), ("btc", "btc")):
             if r[0] in X:
                 s["x"] += 1; after = False
                 for q in X[r[0]]:
-                    w = W.get(("0x" if ch == "eth" else "") + q[3], {}); s["x_from" if q[2] == "in" else "x_to"] += q[5] or 0; w.get("n") and s["parties"].update({w["n"]: q[5] or 0}); after |= bool(w.get("d") and q[8] >= w["d"])
+                    w = W.get(("0x" if ch in ("eth", "arb", "base") else "") + q[3], {}); s["x_from" if q[2] == "in" else "x_to"] += q[5] or 0; w.get("n") and s["parties"].update({w["n"]: q[5] or 0}); after |= bool(w.get("d") and q[8] >= w["d"])
                 s["x_after"] += after
         return R
     with ThreadPoolExecutor(16) as ex:

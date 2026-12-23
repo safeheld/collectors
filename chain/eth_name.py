@@ -1,16 +1,27 @@
 """Which exchange each Ethereum account belongs to, worked out from payments alone. An exchange gives every customer a paying-in account and sweeps the money
 into one collecting account. An account whose every payment out goes to one exchange's collecting accounts, after money came in from outside, is a customer
 account at that exchange. No person is named or looked for.
+With "arb" or "base" as the second word it does the same for Arbitrum and Base. An exchange holds the same address on all three, so it starts from every collecting
+account known on Ethereum and from the addresses the exchanges publish as their own; an address must really collect from many there before it counts.
 Confirmed: what came in went out within the period. Probable: every payment out goes to one exchange, but part of the money is older or still there."""
 import collections, csv, gzip, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb
 from concurrent.futures import ThreadPoolExecutor
-src = sys.argv[1]; coll = list(csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode()))); print("collecting accounts", len(coll), flush=True)
+src = sys.argv[1]; CH = sys.argv[2] if len(sys.argv) > 2 else "eth"; coll = list(csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode()))); print("collecting accounts", len(coll), flush=True)
 c = duckdb.connect("/tmp/n.db"); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
 c.execute("create table s(a blob, ex varchar)"); c.executemany("insert into s values (unhex(?),?)", [(r["address"][2:], r["exchange"]) for r in coll])
+def pubk(k):
+    d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [(bytes.fromhex(r[0][2:]), r[1]) for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l) if r[0].startswith("0x") and len(r[0]) == 42] if d else []
+with ThreadPoolExecutor(12) as ex: PB = [x for R in ex.map(pubk, range(256)) for x in R]
+c.execute("create table pb(a blob, ex varchar)"); PB and c.executemany("insert into pb values (?,?)", PB)
+if CH != "eth":
+    L = json.loads(store.get("src/chain/collecting_eth_learned.json")); c.executemany("insert into s select unhex(?),? where not exists (select 1 from s where a=unhex(?))", [(a, x, a) for a, x, _ in L])
 import glob
-files = sorted(glob.glob(src + "/**/eth-*.parquet", recursive=True)); year = lambda f: os.path.basename(f)[4:8]; Y = sorted({year(f) for f in files}); print("months", len(files), "years", Y, flush=True)
+files = sorted(glob.glob(src + f"/**/{CH}-*.parquet", recursive=True)); year = lambda f: os.path.basename(f)[len(CH) + 1:len(CH) + 5]; Y = sorted({year(f) for f in files}); print("months", len(files), "years", Y, flush=True)
 # exchanges replace their collecting accounts, so each year is matched on its own; within a year new collecting accounts are learned from the customers of the year after
+if CH != "eth":
+    c.execute("insert into s select p.a, p.ex from pb p join (select t from read_parquet(?) group by 1 having count(distinct f)>=300) x on x.t=p.a where p.a not in (select a from s)", [files])
+    c.execute("delete from s where a not in (select t from read_parquet(?) group by 1 having count(distinct f)>=20)", [files]); print("collecting accounts in use on", CH, c.execute("select ex,count(*) from s group by 1 order by 2 desc").fetchall(), flush=True)
 c.execute("create table ny(a blob, ex varchar, g int, vi double, vo double, np bigint, fi timestamp, lo timestamp, y varchar)"); c.execute("create table sy as select a, ex, 'given' y from s")
 for y in reversed(Y):
     c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [[f for f in files if year(f) == y]])
@@ -53,19 +64,15 @@ print("different exchange in a single year", c.execute("select count(*) from yk 
 for g, n, v in c.execute("select g,count(*),sum(vo) from named group by 1 order by 1").fetchall(): print("confirmed" if g == 1 else "probable", n, "dollars bn", round(v / 1e9, 1), flush=True)
 print("by service", c.execute("select ex,sum((g=1)::int),sum((g=2)::int) from named group by 1 order by 2 desc").fetchall(), flush=True)
 # the test against OKX's own published list, which plays no part in the matching
-def pubk(k):
-    d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [(bytes.fromhex(r[0][2:]), r[1]) for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l) if r[0].startswith("0x") and len(r[0]) == 42] if d else []
-with ThreadPoolExecutor(12) as ex: PB = [x for R in ex.map(pubk, range(256)) for x in R]
-c.execute("create table pb(a blob, ex varchar)"); PB and c.executemany("insert into pb values (?,?)", PB)
-print("published by an exchange and matched by the rule", c.execute("select count(*), sum((n.ex=p.ex)::int), sum((n.ex<>p.ex)::int) from named n join pb p using(a)").fetchone(), "learned collecting accounts on that list", c.execute("select count(*), sum((p.ex=sy.ex)::int) from sy join pb p using(a) where y<>'given'").fetchone(), flush=True)
-store.put("src/chain/collecting_eth_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'").fetchall()]).encode())
+TEST = c.execute("select count(*), sum((n.ex=p.ex)::int), sum((n.ex<>p.ex)::int) from named n join pb p using(a)").fetchone(); print("published by an exchange and matched by the rule", TEST, "learned collecting accounts on that list", c.execute("select count(*), sum((p.ex=sy.ex)::int) from sy join pb p using(a) where y<>'given'").fetchone(), flush=True)
+store.put(f"src/chain/collecting_{CH}_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'").fetchall()]).encode())
 c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/*.parquet')")
 def out(k):
     R = c.cursor().execute("select lower(hex(a)),ex,g,round(vi),round(vo),np,strftime(fi,'%Y-%m-%d'),strftime(lo,'%Y-%m-%d') from named where substr(lower(hex(a)),1,2)=? order by 1", [f"{k:02x}"]).fetchall()
-    store.put(f"src/chain/named/eth/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
+    store.put(f"src/chain/named/{CH}/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
 with ThreadPoolExecutor(4) as ex: n = sum(ex.map(out, range(256)))
 lo, hi = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from e").fetchone()
-store.put("src/chain/named/eth/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "collecting_accounts": len(coll), "services": sorted({r["exchange"] for r in coll}), "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
+store.put(f"src/chain/named/{CH}/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "collecting_accounts": c.execute("select count(*) from s").fetchone()[0], "services": [x[0] for x in c.execute("select distinct ex from named order by 1").fetchall()], "test": {"accounts": TEST[0], "right": TEST[1] or 0, "wrong": TEST[2] or 0, "against": "accounts the exchanges publish as their own"}, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
 sys.path.insert(0, os.path.dirname(__file__)); import exposure, re
 def r20(a): assert re.fullmatch(r"0x[0-9a-fA-F]{40}", a); return bytes.fromhex(a[2:])
-exposure.run(c, store, "eth", r20, lambda b: bytes(b).hex())
+exposure.run(c, store, CH, r20, lambda b: bytes(b).hex())
