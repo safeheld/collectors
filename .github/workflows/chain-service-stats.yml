@@ -8,4 +8,5 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: pip install -q duckdb==1.4.2 numpy && python3 chain/btc_clean.py
       - run: python3 chain/service_stats.py
