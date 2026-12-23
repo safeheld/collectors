@@ -3,7 +3,7 @@ Counted: direct payments, cashed cheques, finished escrows and closed accounts p
 because the two sides of a trade did not pay each other. Usage: xrp_month.py YYYY-MM out.parquet"""
 import calendar, datetime as dt, hashlib, os, re, subprocess, sys, time
 import duckdb, pyarrow as pa
-B = "https://aws-public-blockchain.s3.us-east-2.amazonaws.com/"; ym, out = sys.argv[1:3]; y, m = map(int, ym.split("-")); s0 = time.time(); os.makedirs("/tmp/d", exist_ok=True); LIM = int(os.environ.get("DAYS") or 99)
+B = "https://aws-public-blockchain.s3.us-east-2.amazonaws.com/"; ym, out = sys.argv[1:3]; y, m = map(int, ym.split("-")); s0 = time.time(); D = f"/tmp/d-{ym}"; os.makedirs(D, exist_ok=True); LIM = int(os.environ.get("DAYS") or 99)
 AL = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz"; IX = {c: i for i, c in enumerate(AL)}
 def raw(a):   # the 20 bytes behind an r-address, or None if it does not check
     n = 0
@@ -21,10 +21,10 @@ for d in days:
     gb += sum(os.path.getsize(r) for r in raw_)
     c.execute(f"""copy (select f, t, sum(v) v, count(*) n, min(ts) t0, max(ts) t1 from (select FROM_ADDRESS f, TO_ADDRESS t, VALUE v, DATETIME ts from read_parquet({raw_})
         where SYMBOL='XRP' and TRANSFER_TYPE in ('direct_payment','check_cash','escrow_finish','account_delete') and VALUE>=1 and FROM_ADDRESS<>TO_ADDRESS and regexp_full_match(FROM_ADDRESS,'r[1-9A-HJ-NP-Za-km-z]{{24,34}}') and regexp_full_match(TO_ADDRESS,'r[1-9A-HJ-NP-Za-km-z]{{24,34}}')
-        qualify row_number() over (partition by TRANSACTION_HASH, TRANSFER_INDEX)=1) group by 1,2) to '/tmp/d/{d}.parquet' (format parquet, compression zstd)""")
+        qualify row_number() over (partition by TRANSACTION_HASH, TRANSFER_INDEX)=1) group by 1,2) to '{D}/{d}.parquet' (format parquet, compression zstd)""")
     for r in raw_: os.remove(r)
 if len(missing) == len(days): sys.exit(f"no files for xrp {ym}")
-c.execute("create table p as select f,t,sum(v) v,sum(n)::bigint n,min(t0) t0,max(t1) t1 from read_parquet('/tmp/d/*.parquet') group by 1,2")
+c.execute(f"create table p as select f,t,sum(v) v,sum(n)::bigint n,min(t0) t0,max(t1) t1 from read_parquet('{D}/*.parquet') group by 1,2")
 A = [r[0] for r in c.execute("select f from p union select t from p").fetchall()]; R = [raw(a) for a in A]; ok = [(a, r) for a, r in zip(A, R) if r]
 c.register("a_", pa.table({"a": [a for a, _ in ok], "r": pa.array([r for _, r in ok], pa.binary())})); c.execute("create table a as select * from a_")
 c.execute(f"copy (select x.r f, y.r t, 0::tinyint k, p.v, p.n, p.t0, p.t1 from p join a x on p.f=x.a join a y on p.t=y.a) to '{out}' (format parquet, compression zstd)")
