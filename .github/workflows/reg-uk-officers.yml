@@ -1,8 +1,8 @@
 name: UK officers
 # Companies House allows 600 calls in five minutes, so one run at a time reads about 40,000 companies; the next run carries on where it stopped.
+# No schedule: the full officers file requested from Companies House (product 195) replaces this one-by-one reading.
 on:
   workflow_dispatch: { inputs: { step: { default: "collect 335" } } }
-  schedule: [{ cron: "11 1,7,13,19 * * *" }]
 permissions: { contents: read, id-token: write }
 concurrency: { group: uk-officers, cancel-in-progress: false }
 jobs:
