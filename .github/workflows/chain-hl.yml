@@ -1,0 +1,15 @@
+name: Hyperliquid payments
+on:
+  workflow_dispatch: { inputs: { months: { required: true, description: "list of months" } } }
+permissions: { contents: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { M: "${{ matrix.m }}" }
+        run: pip install -q duckdb pyarrow && python3 chain/hl_month.py "$M" "/tmp/hl-$M.parquet"
+      - uses: actions/upload-artifact@v4
+        with: { name: "hl-${{ matrix.m }}", path: "/tmp/hl-${{ matrix.m }}.parquet", retention-days: 10, compression-level: 0 }
