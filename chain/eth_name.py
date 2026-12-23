@@ -65,6 +65,18 @@ for g, n, v in c.execute("select g,count(*),sum(vo) from named group by 1 order 
 print("by service", c.execute("select ex,sum((g=1)::int),sum((g=2)::int) from named group by 1 order by 2 desc").fetchall(), flush=True)
 # the test against OKX's own published list, which plays no part in the matching
 TEST = c.execute("select count(*), sum((n.ex=p.ex)::int), sum((n.ex<>p.ex)::int) from named n join pb p using(a)").fetchone(); print("published by an exchange and matched by the rule", TEST, "learned collecting accounts on that list", c.execute("select count(*), sum((p.ex=sy.ex)::int) from sy join pb p using(a) where y<>'given'").fetchone(), flush=True)
+BOTH = None
+if CH != "eth":   # an address is one account on every blockchain of this kind: does what is seen here agree with the name Ethereum gave it?
+    def en(k): d = store.get(f"src/chain/named/eth/{k:02x}.jl.gz"); return [(bytes.fromhex(r[0]), r[1], r[2]) for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l)] if d else []
+    import pyarrow as pa
+    c.execute("create table en(a blob, ex varchar, g int)")
+    for z in range(0, 256, 16):
+        with ThreadPoolExecutor(8) as ex: R = [x for L in ex.map(en, range(z, z + 16)) for x in L]
+        c.register("r_", pa.table({"a": pa.array([x[0] for x in R], pa.binary()), "ex": [x[1] for x in R], "g": [x[2] for x in R]})); c.execute("insert into en select * from r_"); c.unregister("r_")
+    BOTH = c.execute("select count(*), sum((n.ex=en.ex)::int), sum((n.ex<>en.ex)::int) from named n join en using(a)").fetchone(); print("named on Ethereum and here: accounts, same exchange, different exchange", BOTH, flush=True)
+    print("named on Ethereum and paid out here", c.execute("select count(*), sum(ok::int) from o join en using(a) where o.a not in (select a from s)").fetchone(), flush=True)
+    print("of those, paid somebody other than an exchange here", c.execute("select en.ex, en.g, count(*), round(sum(vo)) from o join en using(a) where not ok and o.a not in (select a from s) group by 1,2 order by 3 desc limit 12").fetchall(), flush=True)
+    print("whom they paid", c.execute("select substr(lower(hex(e.t)),1,10), count(distinct e.f) n, max(en.ex), count(distinct en.ex) from e join en on e.f=en.a where e.t not in (select a from s) and e.f not in (select a from s) group by 1 order by 2 desc limit 15").fetchall(), flush=True)
 store.put(f"src/chain/collecting_{CH}_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'").fetchall()]).encode())
 c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/*.parquet')")
 def out(k):
@@ -72,7 +84,7 @@ def out(k):
     store.put(f"src/chain/named/{CH}/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
 with ThreadPoolExecutor(4) as ex: n = sum(ex.map(out, range(256)))
 lo, hi = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from e").fetchone()
-store.put(f"src/chain/named/{CH}/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "collecting_accounts": c.execute("select count(*) from s").fetchone()[0], "services": [x[0] for x in c.execute("select distinct ex from named order by 1").fetchall()], "test": {"accounts": TEST[0], "right": TEST[1] or 0, "wrong": TEST[2] or 0, "against": "accounts the exchanges publish as their own"}, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
+store.put(f"src/chain/named/{CH}/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "collecting_accounts": c.execute("select count(*) from s").fetchone()[0], "services": [x[0] for x in c.execute("select distinct ex from named order by 1").fetchall()], "test": {"accounts": TEST[0], "right": TEST[1] or 0, "wrong": TEST[2] or 0, "against": "accounts the exchanges publish as their own"}, "also_named_on_ethereum": {"accounts": BOTH[0], "same": BOTH[1] or 0, "different": BOTH[2] or 0} if BOTH else None, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
 sys.path.insert(0, os.path.dirname(__file__)); import exposure, re
 def r20(a): assert re.fullmatch(r"0x[0-9a-fA-F]{40}", a); return bytes.fromhex(a[2:])
 exposure.run(c, store, CH, r20, lambda b: bytes(b).hex())

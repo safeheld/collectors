@@ -1,38 +1,43 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|tron DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|arb|base|tron DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
-chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60
+chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain != "tron"
 AL = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; IX = {c: i for i, c in enumerate(AL)}
 def raw(a):
-    if chain == "eth": assert len(a) == 42; return bytes.fromhex(a[2:])
+    if evm: assert len(a) == 42; return bytes.fromhex(a[2:])
     n = 0
     for ch in a: n = n * 58 + IX[ch]
     b = n.to_bytes(25, "big"); assert b[0] == 0x41 and hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:]; return b[1:21]
 def text(b):
-    if chain == "eth": return b.hex()
+    if evm: return b.hex()
     p = b"\x41" + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
     while n: n, r = divmod(n, 58); s = AL[r] + s
     return s
 lab = {}
-def named(k):
+def named(k, chain=chain):
     d = store.get(f"src/chain/named/{chain}/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 with ThreadPoolExecutor(12) as ex:
+    if chain in ("arb", "base"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
+        for R in ex.map(lambda k: named(k, "eth"), range(256)):
+            for r in R:
+                if r[2] == 1: lab[bytes.fromhex(r[0])] = r[1]
     for R in ex.map(named, range(256)):
-        for r in R: lab[bytes.fromhex(r[0]) if chain == "eth" else raw(r[0])] = r[1]          # customer account at an exchange
+        for r in R: lab[bytes.fromhex(r[0]) if evm else raw(r[0])] = r[1]          # customer account at an exchange
     for R in ex.map(pub, range(256)):
         for r in R:
-            if (chain == "eth" and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34):
+            if (evm and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34):
                 try: lab.setdefault(raw(r[0]), "=" + r[1])                                    # "=": the exchange's own address
                 except (AssertionError, KeyError, OverflowError, ValueError): pass
-if chain == "eth":
+if evm:
     for r in csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode())): lab[raw(r["address"])] = "=" + r["exchange"]
-    d = store.get("src/chain/collecting_eth_learned.json")
-    for a, x, _ in json.loads(d) if d else []: lab[bytes.fromhex(a)] = "=" + x
+    for k in {"eth", chain}:
+        d = store.get(f"src/chain/collecting_{k}_learned.json")
+        for a, x, _ in json.loads(d) if d else []: lab[bytes.fromhex(a)] = "=" + x
 if chain == "tron":
     for a, x in json.loads(store.get("src/chain/collecting_tron_learned.json") or b"[]"): lab[bytes.fromhex(a)] = "=" + x
 for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]:
