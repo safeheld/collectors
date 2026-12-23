@@ -58,6 +58,8 @@ def big(fp):   # the rows of a workbook too large for the fast reader, one row i
     return [rows(n) for n in sorted(Z.namelist()) if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)]
 ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 and sys.argv[2] else None
 SKIP = {x[1:] for x in ONLY or [] if x.startswith("-")}; ONLY = {x for x in ONLY or [] if not x.startswith("-")} or None   # a minus in front of a name: all files but that one
+if ONLY == {"missing"}:   # only what is not held yet
+    ONLY = None; SKIP |= {re.search(r"co-imp-(.*)\.jl\.gz$", k).group(1) for k, _ in store.ls("oe/") if re.search(r"co-imp-.*\.jl\.gz$", k)}; print("held already", len(SKIP), flush=True)
 total = collections.Counter(); shown = 0
 for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20"); name = re.sub(r"[^A-Za-z0-9._-]+", "-", unicodedata.normalize("NFKD", urllib.request.unquote(u.rsplit("/", 1)[-1].rsplit(".", 1)[0])).encode("ascii", "ignore").decode())[:80]
@@ -109,4 +111,4 @@ for i, l in enumerate(links):
         total += st; print(i + 1, name, dict(st), "lines", len(A), "usd m", round(sum(a["fob"] for a in A.values()) / 1e6),  "domains", len({k[1] for k in A if k[1]}), flush=True)
     except (Exception, SystemExit) as e: print(i + 1, name, "error", type(e).__name__, str(e)[:120], flush=True)
     finally: shutil.rmtree(d, ignore_errors=True)
-print("year", YEAR, dict(total)); assert total["rows"] or not links
+print("year", YEAR, dict(total)); assert total["rows"] or not links or SKIP
