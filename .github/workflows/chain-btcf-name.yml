@@ -11,7 +11,7 @@ jobs:
       - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}" }
         run: |
           pip install -q duckdb==1.4.2 pyarrow numpy
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift; df -h / | tail -1; free -g | head -2
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift; sudo swapoff -a; sudo fallocate -l 32G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; df -h / | tail -1; free -g
           for r in $RUNS; do for k in 1 2 3 4; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "btcf-*" -D "/tmp/in/$r" && break; rm -rf "/tmp/in/$r"; sleep 20; done; done
           du -sh /tmp/in; python3 chain/btcf_name.py /tmp/in ${{ inputs.keep }}
       - uses: actions/upload-artifact@v4
