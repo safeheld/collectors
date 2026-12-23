@@ -23,7 +23,7 @@ def read(b, kind, i):
     for line in gzip.decompress(d).decode().split("\n"):
         if line: yield line
 def ents(i):   # one shard over every build: an entity always lives in the shard of its ID
-    kind, ctry, bad = {}, {}, 0
+    kind, ctry, reg, bad = {}, {}, set(), 0
     for b in builds:
         for line in read(b, "entities", i):
             try: e = json.loads(line)
@@ -31,10 +31,11 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
             k = key(e.get("bid"))
             if k is None: bad += 1; continue
             kind.setdefault(k, e.get("kind")); c = cc(e)
+            if e.get("identity") != "unresolved": reg.add(k)   # held in a register or list of its own, not only named in somebody else's record
             if c: ctry[k] = c
     ks = np.fromiter(kind.keys(), dtype=np.uint64, count=len(kind)); o = np.argsort(ks); ks = ks[o]
     kn = sorted({str(x) for x in kind.values()}); cn = sorted(set(ctry.values())); ki = {x: n for n, x in enumerate(kn)}; ci = {x: n + 1 for n, x in enumerate(cn)}
-    return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad)
+    return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad, np.array([int(x) in reg for x in ks], dtype=bool))
 DIM = {"controls": (1, "to"), "holds_shares": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
        "buys_from": (8, "both"), "government_contract": (8, "from"), "shipped_to": (8, "both"), "goods_trade": (8, "from"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
        "event": (16, "from"), "consumer_complaints": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from"), "political_exposure": (16, "from"), "emissions": (128, "from")}
@@ -73,10 +74,10 @@ ctx = get_context("fork"); W = 4
 print("builds", builds, flush=True)
 parts = [None] * NS; bad = 0; kinds, ctrys = {}, {}
 with ctx.Pool(W, maxtasksperchild=8) as pool:
-    for i, ks, kn, kc, cn, cc_, bd in pool.imap_unordered(ents, range(NS)):
+    for i, ks, kn, kc, cn, cc_, bd, rg in pool.imap_unordered(ents, range(NS)):
         km = np.array([kinds.setdefault(x, len(kinds)) for x in kn] or [0], dtype=np.uint8); cm = np.array([0] + [ctrys.setdefault(x, len(ctrys) + 1) for x in cn], dtype=np.uint16)
-        parts[i] = (ks, km[kc] if len(ks) else np.zeros(0, np.uint8), cm[cc_]); bad += bd
-KEYS = np.concatenate([p[0] for p in parts]); KD = np.concatenate([p[1] for p in parts]); CT = np.concatenate([p[2] for p in parts]); del parts
+        parts[i] = (ks, km[kc] if len(ks) else np.zeros(0, np.uint8), cm[cc_], rg); bad += bd
+KEYS = np.concatenate([p[0] for p in parts]); KD = np.concatenate([p[1] for p in parts]); CT = np.concatenate([p[2] for p in parts]); RG = np.concatenate([p[3] for p in parts]); del parts
 assert (KEYS[1:] > KEYS[:-1]).all()
 print("entities", len(KEYS), "bad", bad, flush=True)
 m, types, xb = collections.Counter(), collections.Counter(), collections.Counter(); depth = np.zeros(len(KEYS), dtype=np.uint8); xe = np.zeros(len(KEYS), dtype=bool)
@@ -90,11 +91,12 @@ import groups
 canon = groups.load(); pairs = [(x, l) for x, l in canon.items() if x != l and x.startswith("co_") and l.startswith("co_")]   # further records of a company already counted once
 a, b = pos([key(x) for x, _ in pairs]), pos([key(l) for _, l in pairs]); ok = (a >= 0) & (b >= 0); a, b = a[ok], b[ok]
 np.bitwise_or.at(depth, b, depth[a])   # what every record of a company knows counts for the one company
-first = co.copy(); first[a] = False; unique = int(first.sum()); nz = depth[first]; has = lambda k: int(((nz & k) > 0).sum())
+np.logical_or.at(RG, b, RG[a]); named = co & ~RG; named[a] = False; named_only = int(named.sum())   # firms known only because another record names them: kept apart from the count of companies
+first = co & RG; first[a] = False; unique = int(first.sum()); nz = depth[first]; has = lambda k: int(((nz & k) > 0).sum())
 cnt = np.zeros(len(nz), dtype=np.uint8)
 for k in range(8): cnt += (nz >> k) & 1
-print("records", total, "unique companies", unique, flush=True)
-D = {"companies": total, "unique_companies": unique, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
+print("records", total, "unique companies", unique, "named only", named_only, flush=True)
+D = {"companies": total, "unique_companies": unique, "named_only": named_only, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
      "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_accounts": has(64), "with_emissions": has(128), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
 print("depth", D, flush=True)
 kc = np.bincount(KD, minlength=len(kinds)); cc_n = np.bincount(CT[co], minlength=len(ctrys) + 1)
@@ -123,6 +125,6 @@ for b in builds:
     if b not in SOURCES: continue
     n, c, g = SOURCES[b]; x = src.setdefault(n, {"source": n, "countries": None if c == "*" else c.split(), "gives": g, "last_read": None}); x["last_read"] = max(x["last_read"] or "", when(b) or "") or None
 print("sources", len(src), "builds without a catalogue entry", [b for b in builds if b not in SOURCES and not b.startswith(("resolve", "exposure", "znames"))], "countries", len(rows), flush=True)
-store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
+store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "named_in_records_only": named_only, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
     "by_country": sorted(rows, key=lambda r: -r["companies"]), "sources": sorted(src.values(), key=lambda x: (x["gives"], x["source"]))}, ensure_ascii=False).encode())
 print(json.dumps({k: v for k, v in out.items() if not isinstance(v, dict)}), flush=True)
