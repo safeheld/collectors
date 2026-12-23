@@ -98,6 +98,7 @@ def pass2():
                 P.put("links", x, l); P.put("links", y, l)
     P.close(dict(ps))
 
+SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK"}
 def pass3():
     global reg, reg_lei, todo
     # Pass 3: foreign owners named with a registration number (in the UK and Estonian ownership registers) joined to the
@@ -118,7 +119,6 @@ def pass3():
                     ra = (ids[1].partition(":")[2] if ":" in ids[1] else "")
                     for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg.setdefault((c, n), []).append((e["bid"], e.get("name")))
                     continue
-    SCHEME_C = {"EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK"}
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
     for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1"):
         for i in range(NS):
@@ -153,5 +153,58 @@ def pass3():
             F.put("links", same[0], l); F.put("links", x, l)
     F.close(dict(fs))
 
-for n, f in (('1', pass1), ('2', pass2), ('3', pass3)):
+# Pass 4: a company also registered abroad (a Norwegian branch unit, a foreign company filing with the SEC) joined to its own home register:
+# the same cleaned legal name, and the home register's postcode printed in the foreign record's address, for exactly one home company.
+def _place(e): return " " + re.sub(r"[^A-Z0-9]+", " ", " ".join(str(e.get(k) or "") for k in ("address", "city", "postcode")).upper()) + " "
+def _pc(c, p):
+    p = re.sub(r"[^A-Z0-9]+", " ", str(p or "").upper()).strip(); q = p.replace(" ", "")
+    return q if (len(q) >= 5 and any(x.isalpha() for x in q) if c in ("GB", "IE", "NL", "CA", "MT") else sum(x.isdigit() for x in q) >= 4) else None
+def _abroad(t):
+    out = []
+    for line in _read(*t):
+        if '"kind":"company"' not in line or '"unresolved"' in line: continue
+        e = json.loads(line); c = (e.get("country") or "")[:2].upper(); s = {str(x).split(":")[0] for x in e.get("ids") or []}
+        if not c or not s or "LEI" in s: continue
+        at = {SCHEME_C.get(x) or x[:2] if x != "SEC-CIK" else "US" for x in s}
+        if c in at: continue
+        k = key(c, e.get("name"))
+        if k: out.append((k, e["bid"], _place(e), t[0]))
+    return out
+def _home(t):
+    out = []
+    for line in _read(*t):
+        if '"kind":"company"' not in line or '"unresolved"' in line: continue
+        e = json.loads(line); c = (e.get("country") or "")[:2].upper()
+        if not any(SCHEME_C.get(str(x).split(":")[0]) == c for x in e.get("ids") or []): continue
+        for nm in {e.get("name"), e.get("name_en")} - {None}:
+            k = key(c, nm)
+            if k in NEED:
+                p = _pc(c, e.get("postcode")) or (lambda m: m and m.group(1).replace(" ", ""))(re.search(r"\b([A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2})\b", _place(e)) if c == "GB" else None)
+                out.append((k, e["bid"], p, not re.search(r"dissol|closed|ceased|struck|removed|no longer|inactive", str(e.get("status") or ""), re.I)))
+    return out
+def pass4():
+    from multiprocessing import get_context
+    import groups
+    ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]; canon = groups.load(skip=("resolve-abroad-v1",)); lead = lambda b: canon.get(b, b)
+    HB = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
+    todo, homes, st = [], collections.defaultdict(dict), collections.Counter()
+    with ctx.Pool(4, maxtasksperchild=64) as pool:
+        for r in pool.imap_unordered(_abroad, tasks(HB + ["sec-v1", "more-v1", "es-v1", "mx-v1"]), chunksize=4): todo += r
+    global NEED; NEED = {x[0] for x in todo}; print("registered abroad", len(todo), collections.Counter(x[3] for x in todo).most_common(12), "names", len(NEED), flush=True)
+    with ctx.Pool(4, maxtasksperchild=64) as pool:
+        for r in pool.imap_unordered(_home, tasks(HB), chunksize=4):
+            for k, b, p, live in r: homes[k][lead(b)] = (b, p, live or homes[k].get(lead(b), (0, 0, False))[2])
+    W = Writer("resolve-abroad-v1", ["links"])
+    for k, bid, place, src in todo:
+        H = homes.get(k)
+        if not H: st["no_home_company_of_that_name"] += 1; continue
+        flat = place.replace(" ", ""); L = [h for h in H.values() if h[1] and (h[1] in flat if any(x.isalpha() for x in h[1]) else f" {h[1]} " in place or f"{h[1][:3]} {h[1][3:]}" in place)]
+        if len(L) > 1: L = [h for h in L if h[2]]
+        if len(L) != 1 or lead(L[0][0]) == lead(bid): st["same_name_other_place" if not L else "several" if len(L) > 1 else "already_joined"] += 1; continue
+        st["joined_" + k[:2]] += 1
+        l = {"from": bid, "to": L[0][0], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95, "method": "country+exact_legal_name+postcode", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
+        W.put("links", bid, l); W.put("links", L[0][0], l)
+    W.close(dict(st))
+
+for n, f in (('1', pass1), ('2', pass2), ('3', pass3), ('4', pass4)):
     if PASS in ('all', n): f()

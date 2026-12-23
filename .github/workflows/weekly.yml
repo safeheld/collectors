@@ -44,6 +44,7 @@ jobs:
       - run: python3 graph/resolve.py 3
       - run: python3 graph/resolve_us.py
       - run: python3 graph/resolve_lei.py
+      - run: python3 graph/resolve.py 4
   names:
     needs: join
     if: ${{ !cancelled() && contains(fromJSON('["registers","join"]'), inputs.from || 'registers') }}
