@@ -8,17 +8,38 @@ from concurrent.futures import ThreadPoolExecutor
 src = sys.argv[1]; coll = list(csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode()))); print("collecting accounts", len(coll), flush=True)
 c = duckdb.connect("/tmp/n.db"); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
 c.execute("create table s(a blob, ex varchar)"); c.executemany("insert into s values (unhex(?),?)", [(r["address"][2:], r["exchange"]) for r in coll])
-c.execute(f"create table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet('{src}/**/*.parquet') group by 1,2"); print("paying pairs", c.execute("select count(*),sum(n),sum(v) from e").fetchone(), flush=True)
-c.execute("""create table o as select f a,count(distinct coalesce(s.ex,'?')) nx,max(s.ex) ex,bool_and(s.ex is not null) ok,sum(v) vo,max(t1) lo from e left join s on t=s.a group by 1""")
-c.execute("""create table i as select t a,sum(v) vi,sum(case when s.ex is null then v else 0 end) vext,count(*) np,min(t0) fi from e left join s on f=s.a group by 1""")
-c.execute("""create table named as select o.a,ex,vo,vi,np,fi,lo, case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g from o join i using(a)
-  where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""")
+import glob
+files = sorted(glob.glob(src + "/**/eth-*.parquet", recursive=True)); year = lambda f: os.path.basename(f)[4:8]; Y = sorted({year(f) for f in files}); print("months", len(files), "years", Y, flush=True)
+# exchanges replace their collecting accounts, so each year is matched on its own; within a year new collecting accounts are learned from the customers of the year after
+c.execute("create table ny(a blob, ex varchar, g int, vi double, vo double, np bigint, fi timestamp, lo timestamp, y varchar)"); c.execute("create table sy as select a, ex, 'given' y from s")
+for y in reversed(Y):
+    c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [[f for f in files if year(f) == y]])
+    for step in range(2):
+        c.execute("create or replace table o as select f a,count(distinct coalesce(s.ex,'?')) nx,max(s.ex) ex,bool_and(s.ex is not null) ok,sum(v) vo,max(t1) lo from e left join s on t=s.a group by 1")
+        c.execute("create or replace table i as select t a,sum(v) vi,sum(case when s.ex is null then v else 0 end) vext,count(*) np,min(t0) fi from e left join s on f=s.a group by 1")
+        c.execute("""create or replace table nm as select o.a,ex,case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g,vi,vo,np,fi,lo from o join i using(a) where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""")
+        if step: break
+        # a collecting account not seen before: at least 300 accounts already known as customers of one exchange paid it, and none known as another's; most of its money is swept straight on or held by that exchange
+        c.execute("create or replace table known as select a, any_value(ex) ex from (select a, ex from nm where g=1 union all select a, ex from ny where g=1) group by a having count(distinct ex)=1")
+        got = c.execute("""select e.t, max(k.ex), count(*) n, count(distinct k.ex) d from e join known k on e.f=k.a where e.t not in (select a from s) and e.t not in (select a from known) group by 1 having n>=300 and d=1""").fetchall()
+        tot = dict(c.execute("select t, count(*) from e where t in (select unnest(?::blob[])) group by 1", [[r[0] for r in got]]).fetchall()) if got else {}
+        new = [(r[0], r[1]) for r in got if r[2] >= 0.35 * tot.get(r[0], 1e9)]
+        for a, x in new: print(y, "collecting account learned", x, bytes(a).hex()[:10], [r[2] for r in got if r[0] == a][0], "of", tot[a], flush=True)
+        if not new: break
+        c.executemany("insert into s values (?,?)", new); c.executemany("insert into sy values (?,?,?)", [(a, x, y) for a, x in new])
+    c.execute("insert into ny select *, ? from nm", [y]); print(y, "pairs", c.execute("select count(*),sum(n),sum(v) from e").fetchone(), "confirmed", c.execute("select count(*) from nm where g=1").fetchone()[0], "probable", c.execute("select count(*) from nm where g=2").fetchone()[0], flush=True)
+print("accounts pointing to two exchanges in different years, left out", c.execute("select count(*) from (select a from ny group by 1 having count(distinct ex)>1)").fetchone()[0], "of", c.execute("select count(*) from (select a from ny group by 1 having count(distinct y)>1)").fetchone()[0], "seen in more than one year", flush=True)
+c.execute("create table named as select a, any_value(ex) ex, sum(vo) vo, sum(vi) vi, max(np) np, min(fi) fi, max(lo) lo, min(g) g from ny where a not in (select a from s) group by a having count(distinct ex)=1")
 for g, n, v in c.execute("select g,count(*),sum(vo) from named group by 1 order by 1").fetchall(): print("confirmed" if g == 1 else "probable", n, "dollars bn", round(v / 1e9, 1), flush=True)
 print("by service", c.execute("select ex,sum((g=1)::int),sum((g=2)::int) from named group by 1 order by 2 desc").fetchall(), flush=True)
-# does the answer hold when only half the period is read?
-mid = c.execute("select to_timestamp((epoch(min(t0))+epoch(max(t1)))/2)::timestamp from e").fetchone()[0]
-print("same account, two halves", c.execute("""with h as (select f a, (t0>=?) late, coalesce(s.ex,'?') ex from e left join s on t=s.a where f in (select a from named where g=1)), x as (select a,late,min(ex) ex from h group by 1,2)
-  select count(*), sum((p.ex<>q.ex)::int) from x p join x q on p.a=q.a and p.late<q.late""", [mid]).fetchone(), flush=True)
+# the test against OKX's own published list, which plays no part in the matching
+def pubk(k):
+    d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [(bytes.fromhex(r[0][2:]), r[1]) for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l) if r[0].startswith("0x") and len(r[0]) == 42] if d else []
+with ThreadPoolExecutor(12) as ex: PB = [x for R in ex.map(pubk, range(256)) for x in R]
+c.execute("create table pb(a blob, ex varchar)"); PB and c.executemany("insert into pb values (?,?)", PB)
+print("published by an exchange and matched by the rule", c.execute("select count(*), sum((n.ex=p.ex)::int), sum((n.ex<>p.ex)::int) from named n join pb p using(a)").fetchone(), "learned collecting accounts on that list", c.execute("select count(*), sum((p.ex=sy.ex)::int) from sy join pb p using(a) where y<>'given'").fetchone(), flush=True)
+store.put("src/chain/collecting_eth_learned.json", json.dumps([[bytes(a).hex(), x, y] for a, x, y in c.execute("select a,ex,y from sy where y<>'given'").fetchall()]).encode())
+c.execute("drop table e"); c.execute(f"create view e as select f,t,v,n,t0,t1 from read_parquet('{src}/**/*.parquet')")
 def out(k):
     R = c.cursor().execute("select lower(hex(a)),ex,g,round(vi),round(vo),np,strftime(fi,'%Y-%m-%d'),strftime(lo,'%Y-%m-%d') from named where substr(lower(hex(a)),1,2)=? order by 1", [f"{k:02x}"]).fetchall()
     store.put(f"src/chain/named/eth/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
