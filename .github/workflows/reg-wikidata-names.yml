@@ -1,0 +1,10 @@
+name: Company names in every script
+on: { workflow_dispatch: {}, schedule: [{ cron: "17 3 2 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/wikidata_names.py
