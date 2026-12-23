@@ -1,0 +1,25 @@
+name: Accounts frozen by the coin issuers
+on:
+  workflow_dispatch: { inputs: { spans: { default: '["2026-12-01 2026-12-21"]', description: "first and last day, one job each" }, tron: { default: "no" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  ethereum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { s: "${{ fromJSON(inputs.spans) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { S: "${{ matrix.s }}" }
+        run: pip install -q duckdb && python3 chain/frozen_eth.py $S /tmp/frozen.jsonl && echo "N=$(echo $S | tr ' ' '_')" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with: { name: "frozen-eth-${{ env.N }}", path: /tmp/frozen.jsonl, retention-days: 90 }
+  tron:
+    if: ${{ inputs.tron == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 chain/frozen_tron.py /tmp/frozen.jsonl
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "frozen-tron", path: /tmp/frozen.jsonl, retention-days: 90 }
