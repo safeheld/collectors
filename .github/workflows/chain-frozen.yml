@@ -4,9 +4,10 @@ on:
 permissions: { contents: read, id-token: write }
 jobs:
   ethereum:
+    if: ${{ inputs.spans != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { s: "${{ fromJSON(inputs.spans) }}" } }
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { s: "${{ fromJSON(inputs.spans == '[]' && '["none"]' || inputs.spans) }}" } }
     steps:
       - uses: actions/checkout@v4
       - env: { S: "${{ matrix.s }}" }
@@ -17,9 +18,11 @@ jobs:
     if: ${{ inputs.tron == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { r: ["55000000 74000000", "74000000 999000000", "8418000 36000000", "36000000 55000000"] } }   # one at a time: the service is free and shared
     steps:
       - uses: actions/checkout@v4
-      - run: python3 chain/frozen_tron.py /tmp/frozen.jsonl
+      - env: { R: "${{ matrix.r }}" }
+        run: echo "N=${R%% *}" >> $GITHUB_ENV; python3 chain/frozen_tron.py /tmp/frozen.jsonl $R
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with: { name: "frozen-tron", path: /tmp/frozen.jsonl, retention-days: 90 }
+        if: ${{ always() }}
+        with: { name: "frozen-tron-${{ env.N }}", path: /tmp/frozen.jsonl, retention-days: 90 }

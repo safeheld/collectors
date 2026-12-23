@@ -6,7 +6,7 @@ jobs:
   days:
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    strategy: { fail-fast: false, max-parallel: 3, matrix: { d: "${{ fromJSON(inputs.starts) }}" } }
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { d: "${{ fromJSON(inputs.starts) }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q duckdb pyarrow && python3 chain/tron_days.py ${{ matrix.d }} ${{ inputs.days }} /tmp/tron

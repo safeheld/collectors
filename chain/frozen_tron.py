@@ -22,6 +22,7 @@ def taddr(h):
     while n: n, r = divmod(n, 58); s = AL[r] + s
     return s
 head = int(rpc("eth_blockNumber", []), 16); t = int(rpc("eth_getBlockByNumber", [hex(head), False])["timestamp"], 16); out = open(sys.argv[1], "w"); n = 0; step = 5000; b = int(sys.argv[2]) if len(sys.argv) > 2 else 8_418_000; calls = 0; s0 = time.time(); when = {}   # the coin was issued on Tron in April 2019
+stop = int(sys.argv[3]) if len(sys.argv) > 3 else head; head = min(head, stop)
 while b <= head:
     e = min(head, b + step - 1); R = rpc("eth_getLogs", [{"address": USDT, "fromBlock": hex(b), "toBlock": hex(e), "topics": [list(EV)]}]); calls += 1
     if isinstance(R, dict):
