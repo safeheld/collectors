@@ -17,7 +17,7 @@ for d in days:
     ks = re.findall(r"<Key>([^<]*parquet)", subprocess.run(["curl", "-s", "--retry", "5", f"{B}?list-type=2&prefix=v1.1/sonarx/xrp/transfers/date={d}/"], capture_output=True, text=True).stdout)
     if not ks: missing.append(str(d)); continue
     raw_ = []
-    for i, k in enumerate(ks): subprocess.run(["curl", "-sf", "--retry", "5", "-o", f"/tmp/raw_{i}.parquet", B + k], check=True); raw_.append(f"/tmp/raw_{i}.parquet")
+    for i, k in enumerate(ks): subprocess.run(["curl", "-sf", "--retry", "8", "--retry-all-errors", "-o", f"/tmp/raw_{i}.parquet", B + k], check=True); raw_.append(f"/tmp/raw_{i}.parquet")
     gb += sum(os.path.getsize(r) for r in raw_)
     c.execute(f"""copy (select f, t, sum(v) v, count(*) n, min(ts) t0, max(ts) t1 from (select FROM_ADDRESS f, TO_ADDRESS t, VALUE v, DATETIME ts from read_parquet({raw_})
         where SYMBOL='XRP' and TRANSFER_TYPE in ('direct_payment','check_cash','escrow_finish','account_delete') and VALUE>=1 and FROM_ADDRESS<>TO_ADDRESS and regexp_full_match(FROM_ADDRESS,'r[1-9A-HJ-NP-Za-km-z]{{24,34}}') and regexp_full_match(TO_ADDRESS,'r[1-9A-HJ-NP-Za-km-z]{{24,34}}')

@@ -10,7 +10,7 @@ for d in days:
     ks = re.findall(r"<Key>([^<]*)</Key>", subprocess.run(["curl", "-s", "--retry", "5", f"{B}?list-type=2&prefix=v1.1/ton/jetton_events/date={d}/"], capture_output=True, text=True).stdout)
     if not ks: missing.append(str(d)); continue
     raw = []
-    for i, k in enumerate(ks): subprocess.run(["curl", "-sf", "--retry", "5", "-o", f"/tmp/raw_{i}.parquet", B + k], check=True); raw.append(f"/tmp/raw_{i}.parquet")
+    for i, k in enumerate(ks): subprocess.run(["curl", "-sf", "--retry", "8", "--retry-all-errors", "-o", f"/tmp/raw_{i}.parquet", B + k], check=True); raw.append(f"/tmp/raw_{i}.parquet")
     gb += sum(os.path.getsize(r) for r in raw)
     c.execute(f"""copy (select unhex(substr(source,3)) f, unhex(substr(destination,3)) t, 1::tinyint k, sum(v) v, count(*) n, min(ts) t0, max(ts) t1 from
         (select source, destination, amount::double/1e6 v, to_timestamp(utime) ts from read_parquet({raw}) where type='transfer' and not tx_aborted and upper(jetton_master)='{USDT}' and amount>=1000000 and source<>destination
