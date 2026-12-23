@@ -28,8 +28,22 @@ for y in reversed(Y):
         if not new: break
         c.executemany("insert into s values (?,?)", new); c.executemany("insert into sy values (?,?,?)", [(a, x, y) for a, x in new])
     c.execute("insert into ny select *, ? from nm", [y]); print(y, "pairs", c.execute("select count(*),sum(n),sum(v) from e").fetchone(), "confirmed", c.execute("select count(*) from nm where g=1").fetchone()[0], "probable", c.execute("select count(*) from nm where g=2").fetchone()[0], flush=True)
-print("accounts pointing to two exchanges in different years, left out", c.execute("select count(*) from (select a from ny group by 1 having count(distinct ex)>1)").fetchone()[0], "of", c.execute("select count(*) from (select a from ny group by 1 having count(distinct y)>1)").fetchone()[0], "seen in more than one year", flush=True)
-c.execute("create table named as select a, any_value(ex) ex, sum(vo) vo, sum(vi) vi, max(np) np, min(fi) fi, max(lo) lo, min(g) g from ny where a not in (select a from s) group by a having count(distinct ex)=1")
+c.execute("create or replace table known as select a, any_value(ex) ex from ny group by a having count(distinct ex)=1")
+# the whole history decides. A year on its own can mistake a personal account that used one exchange that year for a customer account at it; so the years only serve to find the older collecting accounts
+c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [files])
+c.execute("create table tot as select t, count(*) n from e group by 1 having count(*)>=100")
+got = c.execute("""with k as (select e.t, known.ex, count(*) n from e join known on e.f=known.a where e.t not in (select a from s) and e.t not in (select a from known) group by 1,2)
+  select k.t, arg_max(k.ex,k.n), max(k.n), sum(k.n), any_value(tot.n) from k join tot using(t) group by 1 having max(k.n)>=100 order by 3 desc""").fetchall()
+print("accounts paid by 100 or more known customers", len(got), flush=True)
+for a, x, m, k, n in got[:40]: print("candidate", bytes(a).hex()[:10], x, m, "of known", k, "of all payers", n, flush=True)
+new = [(a, x, "full") for a, x, m, k, n in got if m >= 0.97 * k and m >= 0.15 * n]
+for a, x, _ in new: print("collecting account learned", x, bytes(a).hex()[:10], flush=True)
+if new: c.executemany("insert into sy values (?,?,?)", new); c.executemany("insert into s values (?,?)", [(a, x) for a, x, _ in new])
+c.execute("create or replace table o as select f a,count(distinct coalesce(s.ex,'?')) nx,max(s.ex) ex,bool_and(s.ex is not null) ok,sum(v) vo,max(t1) lo from e left join s on t=s.a group by 1")
+c.execute("create or replace table i as select t a,sum(v) vi,sum(case when s.ex is null then v else 0 end) vext,count(*) np,min(t0) fi from e left join s on f=s.a group by 1")
+c.execute("""create table named as select o.a,ex,case when vo between vi*0.9 and vi*1.001 then 1 else 2 end g,vi,vo,np,fi,lo from o join i using(a) where ok and nx=1 and vext>0 and o.a not in (select a from s) and np<20000""")
+print("matched in one year, not over the whole history, left out", c.execute("select k.ex, count(*) from known k where k.a not in (select a from named) group by 1 order by 2 desc").fetchall(), flush=True)
+print("different exchange in a single year", c.execute("select count(*) from known k join named n using(a) where k.ex<>n.ex").fetchone()[0], flush=True)
 for g, n, v in c.execute("select g,count(*),sum(vo) from named group by 1 order by 1").fetchall(): print("confirmed" if g == 1 else "probable", n, "dollars bn", round(v / 1e9, 1), flush=True)
 print("by service", c.execute("select ex,sum((g=1)::int),sum((g=2)::int) from named group by 1 order by 2 desc").fetchall(), flush=True)
 # the test against OKX's own published list, which plays no part in the matching
