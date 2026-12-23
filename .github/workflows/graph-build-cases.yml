@@ -1,0 +1,11 @@
+name: Graph build conduct cases
+on: { workflow_dispatch: { inputs: { first: { default: "" } } } }
+permissions: { contents: read, id-token: write }
+concurrency: { group: cases, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_cases.py ${{ inputs.first }}

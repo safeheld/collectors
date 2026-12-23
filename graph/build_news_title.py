@@ -8,3 +8,8 @@ def headline(a):
     parts = [x for x in urllib.parse.unquote(urllib.parse.urlparse(a["url"]).path).split("/") if x]
     s = max(parts, key=len) if parts else ""
     return re.sub(r"[-_.+]+", " ", re.sub(r"\.\w{2,5}$|\b[0-9a-f]{8,}\b|\d{4,}", " ", s)).strip()
+_h = headline
+def headline(a):
+    h = _h(a)   # Chinese and Japanese pages put the site part after _ or ｜
+    c = re.split(r"[_｜|]| - |--", h)[0].strip(" -") if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", h) else h
+    return c if len(c) >= 8 else h

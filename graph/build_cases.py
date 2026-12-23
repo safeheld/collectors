@@ -47,7 +47,7 @@ with ProcessPoolExecutor(4) as ex:
     for j, (k, o, n) in enumerate(ex.map(day, have, chunksize=2)):
         st["articles"] += n; st["days"] += 1
         for r in o:
-            TR.see(r[0], r[1], r[3], r[8])
+            TR.see(r[0], r[1], r[3], r[8], r[2])
             if r[10]: H.append(r)
         if j % 200 == 199: print(j + 1, "files", st["articles"], "articles", len(H), "accusing headlines that carry a company name", round(time.time() - t0), "s", flush=True)
 E = collections.defaultdict(list)
