@@ -74,7 +74,7 @@ for x in register():
                                   "activity": (j.get("activity") or x["i"] or "")[:200] or None, "website": x["w"], "auditor": act[0]["n"] if act else j.get("auditor"), "no_marketing": True if x["p"] else None, "ev": ev}))
     W.put("ids", b, {"id": f"DK-CVR:{c}", "bid": b, "method": "official_id"}); st["companies"] += 1; st["companies_active"] += not x["e"]
     for r in x["r"]:
-        n = " ".join(r["n"].split()); person = r["t"] == "PERSON"; made = False
+        n = " ".join(r["n"].split()); made = False; person = r["t"] == "PERSON" or r["t"] == "ANDEN_DELTAGER" and any(g["h"] == "LEDELSESORGAN" and g["n"] in ("Direktion", "Bestyrelse", "Tilsynsråd") for g in r["r"])   # only a person may sit on a Danish board
         for g in r["r"]:
             own = g["h"] == "REGISTER" and g["n"] == "EJERREGISTER"
             if own: s = span(g, "EJERANDEL_PROCENT")

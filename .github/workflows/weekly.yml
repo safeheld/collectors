@@ -59,7 +59,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy: { fail-fast: false, matrix: { b: [licences, contracts, pep, cfpb, address, sites] } }
+    strategy: { fail-fast: false, matrix: { b: [licences, contracts, pep, cfpb, address, sites, sec] } }
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q numpy pycountry openpyxl
