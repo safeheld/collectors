@@ -8,7 +8,7 @@ from resolve_keys import key
 import groups
 canon = groups.load(); lead = lambda b: canon.get(b, b)   # records already joined as one company count once
 rows = list(csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/snapshot.csv.gz")).decode())))
-REPLACES = {"ca_fintrac_msb": "FINTRAC MSB Registry"}   # a fuller copy of a register replaces the main register's rows for it
+REPLACES = {"ca_fintrac_msb": "FINTRAC MSB Registry", "ch_finma": "FINMA authorised banks and securities firms"}   # a fuller copy of a register replaces the main register's rows for it
 for k, _ in store.ls("src/lic/extra/"):   # further registers collected by registers/regulatory.py
     if k.endswith(".csv.gz"):
         rep = REPLACES.get(k.split("/")[-1][:-7])
@@ -73,14 +73,14 @@ for r in rows:
     reg = company_bid("REGULATOR", r["register"])
     if reg not in regs:
         regs.add(reg); W.put("entities", reg, {"bid": reg, "kind": "regulator", "name": r["register"], "country": c or None, "ev": {"src": "buckingham-licence-register"}})
-    m = LEI.search(ref.upper()); holder, method, conf = None, None, None
+    det = json.loads(r["detail"]) if r.get("detail") else {}; m = LEI.search(ref.upper()) or LEI.search(str(det.get("lei") or "")); holder, method, conf = None, None, None
     if m and m.group(1) in lei_bid: holder, method, conf = lei_bid[m.group(1)], "lei", 1.0
     elif c == "FR" and re.fullmatch(r"\d{9}", ref): holder, method, conf = company_bid("FR-SIREN", ref), "siren", 1.0
     elif any(b in have_num for b in number_bids(r)): holder, method, conf = next(b for b in number_bids(r) if b in have_num), "registration_number", 1.0
     else:
         k = key(c, r.get("name")); t = names_us.get((k, US.get((r.get("state") or "").upper(), (r.get("state") or "").upper())), (None,))[0] if c == "US" and k else None
         if t: holder, method, conf = t, "state+exact_legal_name_unique", 0.85
-        x = lei_num.get(num(c, ref)) if ref and not t and not (k and names.get(k)) else None   # same number and same leading name word as an LEI holder
+        x = (lei_num.get(num(c, det["company_number"])) if det.get("company_number") else None) or lei_num.get(num(c, ref)) if (ref or det.get("company_number")) and not t and not (k and names.get(k)) else None   # same number and same leading name word as an LEI holder
         if x and x[1] and k and x[1].split("|")[1].split()[0] == k.split("|")[1].split()[0]: holder, method, conf, t = x[0], "lei_registry_number", 0.97, x[0]
         t = t or (names.get(k) if k in names else names_lei.get(k)) if k else None
         if t and not holder: holder, method, conf = t, "country+exact_legal_name_unique", 0.8
@@ -91,7 +91,7 @@ for r in rows:
                                    "address": r.get("address") or None, "ev": {"src": "buckingham-licence-register", "register": r["register"]}})
     l = {"from": holder, "to": reg, "type": "holds_licence", "licence_type": r.get("licence_type"), "reference": ref or None,
          "status": r.get("status"), "state": r.get("state") or None, "basis": "source_states", "conf": conf, "method": method,
-         "identity_basis": "buckingham_infers" if conf < 1 else "official_id", "detail": json.loads(r["detail"]) if r.get("detail") else None,
+         "identity_basis": "buckingham_infers" if conf < 1 else "official_id", "detail": det or None,
          "ev": {"src": "buckingham-licence-register", "register": r["register"], "url": r.get("source_url"), "seen": time.strftime("%Y-%m-%d")}}
     W.put("links", holder, l)   # kept with the firm only: one regulator can have tens of thousands
 W.close({"licences": len(rows), "regulators": len(regs), **dict(st)})
