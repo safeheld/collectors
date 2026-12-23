@@ -1,0 +1,11 @@
+name: Graph build US investment firms and private offerings
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android; pip install -q pycountry
+      - run: python3 graph/build_usfin.py
