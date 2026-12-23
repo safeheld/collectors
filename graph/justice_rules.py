@@ -61,6 +61,7 @@ def parties(title, text):
                 if lead and k in "sc" and re.search(r"plead(?:s|ed)? guilty|guilty plea|sentenced|convicted", title[lead.end():], re.I) and not re.match(r"(?: \S+){0,2}(?:'s|s')? (?:\S+ ){0,3}(?:subsidiar|unit|affiliate|former|employee|trader|executive|banker)", title[lead.end():], re.I): k = "g"
                 if lead and k == "g" and re.match(r"(?: \S+){0,2}(?:'s|s') (?:\S+ ){0,3}(?:subsidiar|unit|affiliate)", title[lead.end():], re.I) or lead and k == "g" and re.match(r" \S+'s (?:\S+ ){0,3}(?:subsidiar|unit|affiliate)", title[lead.end():], re.I): k = "d" if re.search(DPA, t) else "s"   # its subsidiary was sentenced, not the bank itself
                 if k == "s" and lead and re.search(DPA, t): k = "d"
+                if k == "g" and not lead and not re.search(r"plead|pled|guilty|sentenc|convict|criminal|fine", title, re.I): continue   # an old case mentioned in passing
                 key = re.sub(r"\W", "", n.lower())
                 if key not in out or "gdsc".index(k) < "gdsc".index(out[key][1]): out[key] = (n, k)
     return list(out.values())[:6]
