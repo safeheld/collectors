@@ -210,6 +210,20 @@ try:
                   "dob": [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", g(r, "date of birth"))], "countries": [c for c in (iso(v) for v in re.split(r"[;,/]", g(r, "citizenship"))) if c]}
     rows += list(S.values()); print("AU-DFAT", len(S), flush=True)
 except Exception as e: print("AU-DFAT error", type(e).__name__, str(e)[:120], flush=True)
+# New Zealand (Ministry of Foreign Affairs and Trade, Russia Sanctions Register)
+try:
+    b = get("https://www.mfat.govt.nz/assets/Countries-and-Regions/Europe/Ukraine/Russia-Sanctions-Register.xlsx"); T = list(openpyxl.load_workbook(io.BytesIO(b), read_only=True).worksheets[0].iter_rows(values_only=True))
+    hi = next(i for i, r in enumerate(T) if r and r[0] == "Type" and r[1] == "Unique Identifier"); ix = {k: i for i, k in enumerate(T[hi]) if k}; g = lambda r, k: str(r[ix[k]]).strip() if k in ix and ix[k] < len(r) and r[ix[k]] is not None else ""; nz = 0
+    for r in T[hi + 1:]:
+        typ = g(r, "Type")
+        if typ not in ("Individual", "Entity", "Bank", "Asset") or g(r, "Sanction Status") != "Sanctioned": continue
+        nm = " ".join(x for x in (g(r, "First name"), g(r, "Middle name(s)"), g(r, "Last name")) if x) if typ == "Individual" else g(r, "First name") or g(r, "Name of Asset") or g(r, "Last name")
+        if not nm: continue
+        nz += 1; rows.append({"list": "NZ-MFAT", "uid": g(r, "Unique Identifier"), "name": nm, "type": "individual" if typ == "Individual" else "vessel" if typ == "Asset" else "entity", "programs": "Russia Sanctions Act 2022", "regs": [], "listed": dday(g(r, "Date of Sanction")),
+                              "aliases": [x.strip() for x in g(r, "Alias/Alternate Spellings").split(";") if len(x.strip()) >= 4], "dob": [int(y) for k in ix if "birth" in k.lower() for y in re.findall(r"\b(19\d{2}|20\d{2})\b", g(r, k))],
+                              "countries": [c for c in (iso(g(r, k)) for k in ("Citizenship", "Citizenship 2", "Citizenship 3")) if c]})
+    print("NZ-MFAT", nz, "columns", [str(k) for k in ix], flush=True)
+except Exception as e: print("NZ-MFAT error", type(e).__name__, str(e)[:120], flush=True)
 # United States: companies whose goods may not be imported, for forced labour (Uyghur Forced Labor Prevention Act, Department of Homeland Security)
 try:
     import html as H, datetime
@@ -229,7 +243,7 @@ fam = lambda l: "US-CSL" if l.startswith("US-") else l
 now = collections.defaultdict(list)
 for r in rows: now[fam(r["list"])].append(r)
 rows, used = [], {}
-for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT", "UFLPA"):
+for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT", "NZ-MFAT", "UFLPA"):
     o = f"src/sanctions/last/{l}.json.gz"; d = store.get(o); old = json.loads(gzip.decompress(d)) if d else None
     if old and len(now[l]) < 0.6 * len(old["rows"]) and not (l == "CH-SECO" and len(old["rows"]) > 15000): print("KEPT LAST COPY", l, len(now[l]), "against", len(old["rows"]), old["day"], flush=True); rows += old["rows"]; used[l] = old["day"]
     else:
