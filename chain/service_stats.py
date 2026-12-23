@@ -9,6 +9,15 @@ def meta(k):
     b = store.get(k); return json.loads(b) if b else {}
 W = {w["a"].lower() if w["a"].startswith("0x") else w["a"]: w for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]}
 S = {}; per = {}
+# one address is one account, however many blockchains of the Ethereum kind it is used on
+U = collections.Counter()
+def uniq(k):
+    Z = collections.defaultdict(set)
+    for ch in ("eth", "arb", "base", "bnb"):
+        for r in lines(f"src/chain/named/{ch}/{k:02x}.jl.gz"): Z[r[1]].add(r[0])
+    return {e: len(v) for e, v in Z.items()}
+with ThreadPoolExecutor(12) as ex:
+    for R in ex.map(uniq, range(256)): U.update(R)
 for ch, unit in (("eth", "usd"), ("tron", "usd"), ("arb", "usd"), ("base", "usd"), ("bnb", "usd"), ("btc", "btc")):
     m = meta(f"src/chain/named/{ch}/meta.json")
     if not m: continue
@@ -36,5 +45,6 @@ for e, C in S.items():
     for t in C.values():
         for f in ("in", "x_from", "x_to"): t[f] = round(t[f], 0 if t["unit"] == "usd" else 3)
         t["parties"] = [[n, round(v)] for n, v in t["parties"].most_common(5)]
-store.put("src/chain/service_stats.json", json.dumps({"as_of": time.strftime("%Y-%m-%d"), "period": per, "services": S}, ensure_ascii=False).encode())
+store.put("src/chain/service_stats.json", json.dumps({"as_of": time.strftime("%Y-%m-%d"), "period": per, "services": S, "accounts": {e: U[e] + sum(t["confirmed"] + t["probable"] for ch, t in C.items() if ch in ("tron", "btc")) for e, C in S.items()}}, ensure_ascii=False).encode())
+print("accounts in all, each address once", sum(U.values()) + sum(t["confirmed"] + t["probable"] for C in S.values() for ch, t in C.items() if ch in ("tron", "btc")), flush=True)
 for e, C in sorted(S.items(), key=lambda x: -sum(t["confirmed"] for t in x[1].values())): print(e, {ch: (t["confirmed"], t["probable"], t["in"], "dealt with a listed account", t["x"]) for ch, t in C.items()}, flush=True)
