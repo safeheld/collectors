@@ -2,7 +2,7 @@
 Used by metrics.py to publish coverage, so the product can state for every source when it was last read."""
 R, P, I, S, T, F, E, N = "Company register", "Ownership and officers", "Insolvency and court notices", "Sanctions and enforcement", "Trade and contracts", "Financials", "Emissions and environment", "News"
 SOURCES = {
-    "uk-v1": ("Companies House", "GB", P), "uk-hmrc-v1": ("HM Revenue and Customs, supervised business register", "GB", "Licences and supervision"), "fr-v1": ("INSEE Sirene and INPI", "FR", P), "de-v1": ("OffeneRegister (read 2017 to 2019)", "DE", P),
+    "uk-v1": ("Companies House", "GB", P), "ukgone-v1": ("Companies House, closed companies", "GB", P), "uk-hmrc-v1": ("HM Revenue and Customs, supervised business register", "GB", "Licences and supervision"), "fr-v1": ("INSEE Sirene and INPI", "FR", P), "de-v1": ("OffeneRegister (read 2017 to 2019)", "DE", P),
     "es-v1": ("Boletin Oficial del Registro Mercantil", "ES", P), "cz-v1": ("Ministry of Justice public register", "CZ", P), "sk-v1": ("Statistical Office, register of legal persons", "SK", P), "pl-v1": ("National Court Register", "PL", P),
     "ro-v1": ("National Trade Register Office", "RO", P), "ee-v1": ("e-Business Register", "EE", P), "lv-v1": ("Register of Enterprises", "LV", P), "fi-v1": ("Patent and Registration Office", "FI", R), "no-v1": ("Bronnoysund Register Centre", "NO", P),
     "se-v1": ("Bolagsverket", "SE", R), "ch-v1": ("Federal Commercial Registry Office, Zefix", "CH", R), "cysi-v1": ("Department of Registrar of Companies, Cyprus; AJPES, Slovenia", "CY SI", P), "ua-v1": ("Unified State Register, Ministry of Justice", "UA", P),
