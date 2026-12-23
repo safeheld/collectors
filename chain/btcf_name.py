@@ -39,17 +39,60 @@ say("addresses in named groups", by.most_common(), "largest groups in all", sort
 # large groups and where their money goes
 big = np.flatnonzero(size >= 300); idx = np.full(len(size), -1, dtype=np.int32); idx[big] = np.arange(len(big), dtype=np.int32); LB = np.full(len(size), 255, dtype=np.uint8)
 for k, e in lab.items(): LB[k] = e
-out = np.zeros(len(big)); cnt = np.zeros(len(big), dtype=np.int64); to = np.zeros((len(big), len(EX))); tn = np.zeros((len(big), len(EX)), dtype=np.int32); single = {h_: e for h_, e, x in zip(ph.tolist(), eid.tolist(), g) if x == NONE}   # published addresses that never signed with another
+single = {h_: e for h_, e, x in zip(ph.tolist(), eid.tolist(), g) if x == NONE}   # published addresses that never signed with another
 SK = np.array(sorted(single), dtype=np.uint64); SV = np.array([single[int(k)] for k in SK], dtype=np.uint8)
 def ex_of(k, gr):   # the exchange behind an address, 255 for none
     r = np.full(len(k), 255, dtype=np.uint8); ok = gr != NONE; r[ok] = LB[gr[ok]]
     if len(SK): p = np.searchsorted(SK, k); p[p == len(SK)] = 0; hit = SK[p] == k; r[hit] = SV[p[hit]]
     return r
+LEARNED = []
+for step in range(1, 5):   # a group found in one round can show the way to another in the next
+    out = np.zeros(len(big)); cnt = np.zeros(len(big), dtype=np.int64); to = np.zeros((len(big), len(EX))); tn = np.zeros((len(big), len(EX)), dtype=np.int32)
+    for f in Pf:
+        for a, t, v, n in cols(f, "f,t,v,n"):
+            a, t = u8(a), u8(t); ga = groups(a); ok = ga != NONE; j = np.full(len(a), -1, dtype=np.int32); j[ok] = idx[ga[ok]]; w = j >= 0; j, v, n, t = j[w], v[w].astype(float), n[w], t[w]; gt = groups(t)
+            self_ = gt == big[j]; j, v, n, t, gt = j[~self_], v[~self_], n[~self_], t[~self_], gt[~self_]; np.add.at(out, j, v); np.add.at(cnt, j, n); e = ex_of(t, gt); q = e != 255; np.add.at(to, (j[q], e[q]), v[q]); np.add.at(tn, (j[q], e[q]), n[q])
+    best = to.argmax(1); at = np.arange(len(big)); share = to[at, best] / np.maximum(out, 1e-9); times = tn[at, best]; un = LB[big] == 255; second = np.sort(to, axis=1)[:, -2] / np.maximum(out, 1e-9)
+    cand = [i for i in np.flatnonzero(un & (share >= 0.3) & (times >= 5))]; cand.sort(key=lambda i: -int(size[big[i]])); say("round", step, "large groups", len(big), "unnamed and sending 30% or more to one exchange", len(cand)); new = []
+    for i in cand:
+        # practically all of the money, many times, to one exchange and none to another: where that exchange collects
+        ok = share[i] >= 0.98 and times[i] >= 20 and second[i] < 0.005 and out[i] >= 10
+        if ok: new.append((int(big[i]), int(best[i]), int(size[big[i]]), float(out[i]), int(times[i])))
+        if ok or len(new) < 40 and size[big[i]] > 2000: print("  taken" if ok else "  left", "addresses", sz(big[i]), "sent", round(out[i], 1), "btc in", int(cnt[i]), "payments, to", EX[best[i]], f"{share[i]:.1%}", "in", int(times[i]), "payments, next", f"{second[i]:.1%}", flush=True)
+    for k, e, *_ in new: LB[k] = e
+    LEARNED += new; say("groups learned", len(new))
+    if not new: break
+by = collections.Counter()
+for k in np.flatnonzero(LB != 255): by[EX[LB[k]]] += sz(k)
+say("addresses in named groups, with those learned", by.most_common())
+# does a learned group hold up? the published addresses play no part in the choice of one that contains none of them, so compare its choice when half of the published list is hidden
+# addresses emptied only into one exchange
+KEY = lambda a, ga: np.where(ga != NONE, ga.astype(np.uint64) | np.uint64(1 << 63), a & np.uint64((1 << 63) - 1))
+C = []
 for f in Pf:
-    for a, t, v, n in cols(f, "f,t,v,n"):
-        a, t = u8(a), u8(t); ga = groups(a); ok = ga != NONE; j = np.full(len(a), -1, dtype=np.int32); j[ok] = idx[ga[ok]]; w = j >= 0; j, v, n, t = j[w], v[w].astype(float), n[w], t[w]; gt = groups(t)
-        self_ = gt == big[j]; j, v, n, t, gt = j[~self_], v[~self_], n[~self_], t[~self_], gt[~self_]; np.add.at(out, j, v); np.add.at(cnt, j, n); e = ex_of(t, gt); q = e != 255; np.add.at(to, (j[q], e[q]), v[q]); np.add.at(tn, (j[q], e[q]), n[q])
-say("large groups", len(big)); best = to.argmax(1); share = to[np.arange(len(big)), best] / np.maximum(out, 1e-9); times = tn[np.arange(len(big)), best]; un = LB[big] == 255
-cand = [i for i in np.flatnonzero(un & (share >= 0.3) & (times >= 5))]; cand.sort(key=lambda i: -int(size[big[i]])); say("unnamed large groups sending 30% or more to one exchange", len(cand))
-for i in cand[:60]: print("  addresses", sz(big[i]), "sent", round(out[i], 1), "btc in", int(cnt[i]), "payments, to", EX[best[i]], f"{share[i]:.0%}", "in", int(times[i]), "payments, next", f"{np.sort(to[i])[-2] / max(out[i], 1e-9):.0%}", flush=True)
-json.dump({"test": TEST, "by": dict(by)}, open("/tmp/btcf.json", "w")); say("done")
+    for a, t in cols(f, "f,t"):
+        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = ex_of(t, gt); w = (e != 255) & (ex_of(a, ga) == 255); 
+        if w.any(): C.append(np.unique(np.rec.fromarrays([KEY(a[w], ga[w]), e[w]], names="k,e")))
+C = np.unique(np.concatenate(C)); k, first, n_ = np.unique(C["k"], return_index=True, return_counts=True); CK = k[n_ == 1]; CE = C["e"][first][n_ == 1]; good = np.ones(len(CK), bool); say("addresses and groups that ever paid just one exchange", len(CK), "more than one", int((n_ > 1).sum())); del C, k, first, n_
+for f in Pf:
+    for a, t in cols(f, "f,t"):
+        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = ex_of(t, gt); own = (gt != NONE) & (gt == ga); w = (e == 255) & ~own; q = np.unique(KEY(a[w], ga[w])); p = np.searchsorted(CK, q); p[p == len(CK)] = 0; good[p[CK[p] == q]] = False
+CK, CE = CK[good], CE[good]; say("emptied only into one exchange", len(CK), collections.Counter(EX[e] for e in CE).most_common())
+# test on the hidden half again, by the whole method: the exchange behind each published address when only the other half is known was measured above; here, how many published addresses the last step reaches
+# the list: address number, exchange, 1 signed together or 2 emptied into it
+H1, E1, G1 = [], [], []
+def emit(h_, e_, g_): H1.append(h_); E1.append(e_); G1.append(g_)
+R = np.empty(int(L.uf_cap()), dtype=np.uint32); L.uf_dump(U(R)); sl = np.flatnonzero(R != NONE); step_ = 20_000_000
+for z in range(0, len(sl), step_):
+    s = sl[z:z + step_]; gr = R[s]; e = LB[gr]; w = e != 255; ks = np.empty(len(s), dtype=np.uint64); L.uf_keys(U(s.astype(np.uint32)), U(ks), N(len(s))); emit(ks[w], e[w], np.ones(int(w.sum()), np.uint8))
+    q = gr.astype(np.uint64) | np.uint64(1 << 63); p = np.searchsorted(CK, q); p[p == len(CK)] = 0; w = (CK[p] == q) & (e == 255); emit(ks[w], CE[p[w]], np.full(int(w.sum()), 2, np.uint8))
+solo = CK < np.uint64(1 << 63); S63 = CK[solo]; EE = CE[solo]; seen = []
+for f in Pf:   # the number of a lone address was shortened by one bit for the comparison: read the full numbers back
+    for (a,) in cols(f, "f"):
+        a = np.unique(u8(a)); ga = groups(a); a = a[ga == NONE]; q = a & np.uint64((1 << 63) - 1); p = np.searchsorted(S63, q); p[p == len(S63)] = 0; w = S63[p] == q if len(S63) else np.zeros(len(a), bool); seen.append(np.rec.fromarrays([a[w], EE[p[w]]], names="h,e"))
+seen = np.unique(np.concatenate(seen)) if seen else None
+if seen is not None: emit(seen["h"], seen["e"], np.full(len(seen), 2, np.uint8))
+tb = pa.table({"h": np.concatenate(H1), "e": np.concatenate(E1), "g": np.concatenate(G1)}); c.register("tb", tb); os.makedirs("/tmp/names", exist_ok=True)
+c.execute("create table x as select unnest(?) ex, generate_subscripts(?,1)-1 e", [EX, EX]); c.execute("copy (select h, any_value(x.ex) ex, min(g) g from tb join x using(e) group by h having count(distinct tb.e)=1 order by h) to '/tmp/names/names.parquet' (format parquet, compression zstd)")
+say("list", c.execute("select ex, g, count(*) from '/tmp/names/names.parquet' group by all order by 3 desc").fetchall(), "MB", round(os.path.getsize("/tmp/names/names.parquet") / 1e6))
+json.dump({"test": TEST, "by": dict(by), "learned": [[EX[e], s, round(o, 1), n] for _, e, s, o, n in LEARNED]}, open("/tmp/names/names.json", "w")); say("done")
