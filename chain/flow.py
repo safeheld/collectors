@@ -51,8 +51,8 @@ c = duckdb.connect("/tmp/f.db"); c.execute("set memory_limit='11GB'; set temp_di
 c.register("g_", pa.table({"a": pa.array(list(lab), pa.binary()), "g": list(lab.values())})); c.execute("create table g as select * from g_"); del lab
 w = 256 // parts; lo, hi = part * w, (part + 1) * w; B = lambda x: f"'\\x{x:02X}'::blob"
 rng = lambda col: f"{col}>={B(lo)}" + (f" and {col}<{B(hi)}" if hi < 256 else "")
-c.execute(f"""create table m as select * from (select t a, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from read_parquet('{src}/**/{chain}-*.parquet') where {rng('t')} group by 1,2,3
-  union all select f, 1, t, sum(v), sum(n), min(t0), max(t1) from read_parquet('{src}/**/{chain}-*.parquet') where {rng('f')} group by 1,2,3)""")
+c.execute(f"""create table m as select * from (select t a, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from read_parquet('{src}/**/*.parquet') where {rng('t')} group by 1,2,3
+  union all select f, 1, t, sum(v), sum(n), min(t0), max(t1) from read_parquet('{src}/**/*.parquet') where {rng('f')} group by 1,2,3)""")
 print("rows", c.execute("select count(*), count(distinct a) from m").fetchone(), flush=True)
 c.execute("create table tot as select a, d, sum(v) v, sum(n) n, count(*) k, min(t0) t0, max(t1) t1 from m group by 1,2")
 c.execute(f"create table top as select m.*, g.g from (select *, row_number() over (partition by a,d order by v desc) r from m) m left join g on m.p=g.a where r<={TOP} or g.g like '!%'")
