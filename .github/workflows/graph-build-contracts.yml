@@ -7,5 +7,5 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy
+      - run: pip install -q numpy pycountry
       - run: python3 graph/build_contracts.py

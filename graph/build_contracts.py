@@ -22,6 +22,13 @@ def add(d, k, v, n, a, b):   # total, awards, first date, last date
     o = d.get(k)
     if o is None: d[k] = [v, n, a, b]
     else: o[0] += v; o[1] += n; o[2] = min(x for x in (o[2], a) if x) if o[2] or a else None; o[3] = max(x for x in (o[3], b) if x) if o[3] or b else None
+def cc2(x):
+    x = (x or "").strip()
+    if len(x) == 2: return x.upper()
+    try:
+        import pycountry
+        return ISO3.get(x.upper()) or getattr(pycountry.countries.get(alpha_3=x.upper()), "alpha_2", "") or (pycountry.countries.lookup(x).alpha_2 if len(x) > 3 else "")
+    except (LookupError, ImportError): return ""
 def dmy(x):
     m = re.match(r"(\d\d)/(\d\d)/(\d\d)$", x or ""); return f"20{m.group(3)}-{m.group(2)}-{m.group(1)}" if m and m.group(2) <= "12" else None
 WI, WN, WU = set(), set(), set()
@@ -81,6 +88,11 @@ def main():
     for y in range(2022, 2027):
         for x in rd(f"src/notices/contracts/gb/{y}.tsv.gz"):
             if len(x) >= 7: put("GB", x[1], x[0], "GB", x[2], "gb-contracts-finder", "GBP", f(x[4]), int(f(x[3]) or 1), x[5], x[6])
+    for o, _ in store.ls("src/notices/contracts/more/"):   # contracts/more.py: buyer, country, supplier, number, country, value, currency, awards, first, last
+        n, s = 0, re.sub(r"-\d{4}$", "", o.split("/")[-1].split(".")[0])
+        for x in rd(o):
+            if len(x) >= 10: n += 1; put(cc2(x[4]), x[3], x[2], cc2(x[1]), x[0], s, x[6] or "EUR", f(x[5]), int(f(x[7]) or 1), x[8] or None, x[9] or None)
+        print("more", o.split("/")[-1], n, len(W1), flush=True)
     WI.update(k[1] for k in W1 if k[1]); WN.update(k[2] for k in W1 if k[2])
     WN.update(k for nm, c, _ in uei.values() if c and c != "US" for k in [key(c, nm)] if k); WU.update(usname(nm) for nm, c, _ in uei.values() if c in ("US", None))
     print("pairs", len(W1), "numbers", len(WI), "names", len(WN), "US names", len(WU), flush=True)
@@ -102,7 +114,7 @@ def main():
         if not t and k: t = R[k] if k in R else L.get(k); m = "country+exact_legal_name_unique"
         if not t: st[src + "_no_match"] += 1; continue
         st[f"{src}_{m}"] += 1; add(agg, (t, bc, buyer, src, ccy, m), *v)
-    URL = {"eu-ted": "https://ted.europa.eu", "ca-open-contracts": "https://search.open.canada.ca/contracts/", "au-austender": "https://www.tenders.gov.au", "gb-contracts-finder": "https://www.contractsfinder.service.gov.uk"}
+    URL = {"eu-ted": "https://ted.europa.eu", "ca-open-contracts": "https://search.open.canada.ca/contracts/", "au-austender": "https://www.tenders.gov.au", "gb-contracts-finder": "https://www.contractsfinder.service.gov.uk", "gb-find-a-tender": "https://www.find-tender.service.gov.uk", "co-secop": "https://www.colombiacompra.gov.co/secop-ii"}
     # a public buyer has up to hundreds of thousands of suppliers: that link is kept with the supplier only
     def both(l): W.put("links", l["from"], l); W.put("links", l["to"], l)
     for (t, bc, buyer, src, ccy, m), v in agg.items():
