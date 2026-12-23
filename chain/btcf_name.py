@@ -2,7 +2,7 @@
 1. Addresses that ever signed one payment together are one group: the same keys control them.
 2. A group holding an address an exchange publishes as its own is that exchange's. A group holding addresses of two exchanges is given to neither.
 3. Exchanges also collect through addresses they do not publish. A large group that sends most of its money, many times, to one exchange's published addresses is where that exchange collects.
-4. An address whose every payment went into one exchange's addresses is a customer's paying-in address there (probable).
+4. An address whose every payment went into addresses one exchange publishes as its own is probably used by that exchange. Paying into a customer's deposit address proves nothing about the payer, so that does not count.
 Test: half of the published addresses are hidden first; the groups must find them under the right name. Usage: btcf_name.py DIR [store]"""
 import collections, ctypes, glob, gzip, hashlib, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, numpy as np
@@ -68,15 +68,17 @@ say("addresses in named groups, with those learned", by.most_common())
 # does a learned group hold up? the published addresses play no part in the choice of one that contains none of them, so compare its choice when half of the published list is hidden
 # addresses emptied only into one exchange
 KEY = lambda a, ga: np.where(ga != NONE, ga.astype(np.uint64) | np.uint64(1 << 63), a & np.uint64((1 << 63) - 1))
+o_ = np.argsort(ph); PK, PV = ph[o_], eid[o_]
+def pub_of(k): r = np.full(len(k), 255, dtype=np.uint8); p = np.searchsorted(PK, k); p[p == len(PK)] = 0; hit = PK[p] == k; r[hit] = PV[p[hit]]; return r
 C = []
 for f in Pf:
     for a, t in cols(f, "f,t"):
-        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = ex_of(t, gt); w = (e != 255) & (ex_of(a, ga) == 255); 
+        a, t = u8(a), u8(t); ga = groups(a); e = pub_of(t); w = (e != 255) & (ex_of(a, ga) == 255); 
         if w.any(): C.append(np.unique(np.rec.fromarrays([KEY(a[w], ga[w]), e[w]], names="k,e")))
 C = np.unique(np.concatenate(C)); k, first, n_ = np.unique(C["k"], return_index=True, return_counts=True); CK = k[n_ == 1]; CE = C["e"][first][n_ == 1]; good = np.ones(len(CK), bool); say("addresses and groups that ever paid just one exchange", len(CK), "more than one", int((n_ > 1).sum())); del C, k, first, n_
 for f in Pf:
     for a, t in cols(f, "f,t"):
-        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = ex_of(t, gt); own = (gt != NONE) & (gt == ga); w = (e == 255) & ~own; q = np.unique(KEY(a[w], ga[w])); p = np.searchsorted(CK, q); p[p == len(CK)] = 0; good[p[CK[p] == q]] = False
+        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = pub_of(t); own = (gt != NONE) & (gt == ga); w = (e == 255) & ~own; q = np.unique(KEY(a[w], ga[w])); p = np.searchsorted(CK, q); p[p == len(CK)] = 0; good[p[CK[p] == q]] = False
 CK, CE = CK[good], CE[good]; say("emptied only into one exchange", len(CK), collections.Counter(EX[e] for e in CE).most_common())
 # test on the hidden half again, by the whole method: the exchange behind each published address when only the other half is known was measured above; here, how many published addresses the last step reaches
 # the list: address number, exchange, 1 signed together or 2 emptied into it
