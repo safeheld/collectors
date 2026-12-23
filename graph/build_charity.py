@@ -19,7 +19,7 @@ for r in rows("charity"):
     if re.fullmatch(r"\d{4,8}|(OC|NI|SC|CE)\d{6}", co) and not re.fullmatch(r"0+", co):
         t = company_bid("GB-CH", co.zfill(8)); l = {"from": b, "to": t, "type": "same_as", "basis": "source_states", "state": "confirmed", "conf": 1.0, "method": "official_id", "ev": ev}; W.put("links", b, l); W.put("links", t, l); st["joined to a company"] += 1
     elif live and inc is not None:   # a charity that is a company has its filed accounts already
-        d = (r.get("latest_acc_fin_period_end_date") or "")[:10] or None; W.put("links", b, no({"from": b, "to": b, "type": "accounts", "status": "filed", "to_date": d, "currency": "GBP", "standing": "not_graded", "figures": no({"revenue": inc, "expenses": f(r.get("latest_expenditure"))}), "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": ev})); st["with income"] += 1
+        d = (r.get("latest_acc_fin_period_end_date") or "")[:10] or None; W.put("links", b, no({"from": b, "to": b, "type": "accounts", "status": "filed", "to_date": d, "currency": "GBP", "standing": "not_graded", "figures": {"turnover": inc}, "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": ev})); st["with income"] += 1
 if st["registered"] < 150_000: raise SystemExit(f"register broke off: {dict(st)}")
 shown = 0
 for r in rows("charity_trustee"):
