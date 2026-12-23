@@ -1,0 +1,24 @@
+name: Denmark, full company register
+on:
+  workflow_dispatch: {}
+  schedule: [{ cron: "7,37 * * * *" }]   # starts by itself once the password is set; after a full read it waits for the next week
+permissions: { contents: read, id-token: write }
+concurrency: { group: dk-cvr, cancel-in-progress: false }
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    outputs: { go: "${{ steps.s.outputs.go }}" }
+    steps:
+      - id: s
+        env: { P: "${{ secrets.CVR_PASSWORD }}" }
+        run: if [ -n "$P" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "password not set yet"; fi
+  read:
+    needs: ready
+    if: needs.ready.outputs.go == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { p: [0, 1, 2, 3, 4] } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { CVR_PASSWORD: "${{ secrets.CVR_PASSWORD }}" }
+        run: python3 registers/denmark_cvr.py ${{ matrix.p }} 5
