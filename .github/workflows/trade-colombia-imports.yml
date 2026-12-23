@@ -1,0 +1,14 @@
+name: Trade - Colombia import declarations
+on:
+  schedule: [{ cron: "11 6 * * 1" }]
+  workflow_dispatch: { inputs: { years: { default: '["2026","2025","2024","2023"]' } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { year: "${{ fromJSON(inputs.years || '[\"2026\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q py7zr openpyxl xlrd
+      - run: python3 trade/colombia_imports.py ${{ matrix.year }}
