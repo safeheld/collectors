@@ -46,7 +46,7 @@ def ex_of(k, gr):   # the exchange behind an address, 255 for none
     if len(SK): p = np.searchsorted(SK, k); p[p == len(SK)] = 0; hit = SK[p] == k; r[hit] = SV[p[hit]]
     return r
 LEARNED = []
-for step in range(1, 5):   # a group found in one round can show the way to another in the next
+for step in range(1, 4):   # a group found in one round can show the way to another in the next
     out = np.zeros(len(big)); cnt = np.zeros(len(big), dtype=np.int64); to = np.zeros((len(big), len(EX))); tn = np.zeros((len(big), len(EX)), dtype=np.int32)
     for f in Pf:
         for a, t, v, n in cols(f, "f,t,v,n"):
@@ -55,8 +55,9 @@ for step in range(1, 5):   # a group found in one round can show the way to anot
     best = to.argmax(1); at = np.arange(len(big)); share = to[at, best] / np.maximum(out, 1e-9); times = tn[at, best]; un = LB[big] == 255; second = np.sort(to, axis=1)[:, -2] / np.maximum(out, 1e-9)
     cand = [i for i in np.flatnonzero(un & (share >= 0.3) & (times >= 5))]; cand.sort(key=lambda i: -int(size[big[i]])); say("round", step, "large groups", len(big), "unnamed and sending 30% or more to one exchange", len(cand)); new = []
     for i in cand:
-        # practically all of the money, many times, to one exchange and none to another: where that exchange collects
-        ok = share[i] >= 0.98 and times[i] >= 20 and second[i] < 0.005 and out[i] >= 10
+        # Only a group the size of an exchange counts: 100,000 addresses or more, thousands of payments, nine tenths of the money to one exchange and next to none to another.
+        # A smaller group that always pays one exchange can be a business that uses it, so it is left alone.
+        ok = size[big[i]] >= 100_000 and times[i] >= 5_000 and share[i] >= 0.9 and second[i] < 0.001
         if ok: new.append((int(big[i]), int(best[i]), int(size[big[i]]), float(out[i]), int(times[i])))
         if ok or len(new) < 40 and size[big[i]] > 2000: print("  taken" if ok else "  left", "addresses", sz(big[i]), "sent", round(out[i], 1), "btc in", int(cnt[i]), "payments, to", EX[best[i]], f"{share[i]:.1%}", "in", int(times[i]), "payments, next", f"{second[i]:.1%}", flush=True)
     for k, e, *_ in new: LB[k] = e
