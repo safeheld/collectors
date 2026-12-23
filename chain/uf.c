@@ -41,3 +41,13 @@ u64 pay(const u64*f,const u64*t,const float*v,const u32*n,u64 m,int month,double
 u64 dl_used(void){ return dused; }
 u64 dl_dump(u32 lo,u32 hi,deal*o){ u64 n=0; for(u64 i=0;i<=dmask;i++) if(D[i].used&&D[i].g>=lo&&D[i].g<hi){ if(o) o[n]=D[i]; n++; } return n; }
 void dl_free(void){ free(D); D=0; }
+
+// ---- who paid whom, both ways round (chain/btcf_flow.py): a group is its number with the top bit set, a lone address its number without the top bit ----
+typedef struct { u64 k, o; float v; uint16_t n; uint8_t m, d; } edge;   // d: 0 k paid o, 1 k was paid by o
+static inline u64 node(u64 a){ u32 g=gid(a); return g==UINT32_MAX ? (a&~(1ULL<<63)) : ((1ULL<<63)|g); }
+static inline u32 bucket(u64 k){ return (u32)((k*0x9E3779B97F4A7C15ULL)>>48); }                      // 65,536 files
+u64 uf_edges(const u64*f,const u64*t,const float*v,const u32*n,u64 m,int month,edge*o,u64*cnt){     // sorted into 256 parts by the first byte of the bucket
+  u64 *A=malloc(m*8),*B=malloc(m*8),c[257]={0},w=0; for(u64 j=0;j<m;j++){ A[j]=node(f[j]); B[j]=node(t[j]); if(A[j]==B[j]||v[j]<=0){ A[j]=0; continue; } c[(bucket(A[j])>>8)+1]++; c[(bucket(B[j])>>8)+1]++; }
+  for(int i=0;i<256;i++){ cnt[i]=c[i+1]; c[i+1]+=c[i]; } w=c[256]; for(u64 j=0;j<m;j++){ if(!A[j]) continue; uint16_t q=n[j]>65535?65535:n[j]; edge*x=o+c[bucket(A[j])>>8]++; x->k=A[j]; x->o=B[j]; x->v=v[j]; x->n=q; x->m=month; x->d=0; x=o+c[bucket(B[j])>>8]++; x->k=B[j]; x->o=A[j]; x->v=v[j]; x->n=q; x->m=month; x->d=1; }
+  free(A); free(B); return w; }
+void uf_free(void){ free(K); free(P); free(RB); free(RK); K=0; P=0; RB=0; RK=0; }

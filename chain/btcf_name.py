@@ -106,3 +106,4 @@ c.execute("create table x as select unnest(?) ex, generate_subscripts(?,1)-1 e",
 say("list", c.execute("select ex, g, count(*) from '/tmp/names/names.parquet' group by all order by 3 desc").fetchall(), "MB", round(os.path.getsize("/tmp/names/names.parquet") / 1e6))
 json.dump({"test": TEST, "by": dict(by), "learned": [[EX[e], s, round(o, 1), n] for _, e, s, o, n in LEARNED]}, open("/tmp/names/names.json", "w")); say("done")
 if os.environ.get("BTCG"): import btcf_groups; btcf_groups.run(globals())
+if os.environ.get("FLOW"): import btcf_flow; btcf_flow.run(globals())

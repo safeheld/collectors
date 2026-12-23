@@ -1,6 +1,6 @@
 name: Bitcoin in full, addresses named
 on:
-  workflow_dispatch: { inputs: { runs: { required: true, description: "runs of Bitcoin in full, separated by spaces" }, keep: { default: "", description: "store to save the result" }, groups: { default: "", description: "1 to store every group" } } }
+  workflow_dispatch: { inputs: { runs: { required: true, description: "runs of Bitcoin in full, separated by spaces" }, keep: { default: "", description: "store to save the result" }, groups: { default: "", description: "1 to store every group" }, flow: { default: "", description: "size or store: who paid whom" } } }
 permissions: { contents: read, id-token: write, actions: read }
 jobs:
   name:
@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-      - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}", BTCG: "${{ inputs.groups }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}", BTCG: "${{ inputs.groups }}", FLOW: "${{ inputs.flow }}" }
         run: |
           pip install -q duckdb==1.4.2 pyarrow numpy
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift; sudo swapoff -a; sudo fallocate -l 32G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; df -h / | tail -1; free -g
