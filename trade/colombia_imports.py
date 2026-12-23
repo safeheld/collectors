@@ -2,7 +2,7 @@
 The files do not print the supplier's name. They give its email: only the part after the @ is kept, and only when it is a company's own domain, never a personal mail service.
 Importers are companies only (a company tax number: 9 digits starting 8 or 9). No person's name, email, phone or number is stored.
 A declaration is printed once per description line with its full value and weight each time, so each declaration is counted once.
-One line per importer, supplier, country and product in each file. Prints counts and headers only. Usage: colombia_imports.py YEAR"""
+One line per importer, supplier, country and product in each file. Prints counts and headers only. Usage: colombia_imports.py YEAR [names of files, separated by commas]"""
 import collections, csv, gzip, io, json, os, re, shutil, sys, tempfile, unicodedata, urllib.request, zipfile
 import py7zr
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
@@ -28,9 +28,39 @@ def fl(x):
 def domain(x):
     m = re.search(r"@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)", str(x or "")); d = m.group(1).lower().strip(".") if m else None
     return None if not d or len(d) < 5 or FREE.match(d) or not re.search(r"\.[a-z]{2,}$", d) else d
+def big(fp):   # the rows of a workbook too large for the fast reader, one row in memory at a time
+    from lxml import etree
+    Z = zipfile.ZipFile(fp); N = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"; S = []
+    if "xl/sharedStrings.xml" in Z.namelist():
+        for _, e in etree.iterparse(Z.open("xl/sharedStrings.xml"), tag=N + "si", huge_tree=True):
+            S.append("".join(x.text or "" for x in e.iter(N + "t"))); e.clear()
+            while e.getprevious() is not None: del e.getparent()[0]
+    def rows(name):
+        for _, e in etree.iterparse(Z.open(name), tag=N + "row", huge_tree=True):
+            R, k = [], -1
+            for x in e:
+                ref = x.get("r")
+                if ref:
+                    k = 0
+                    for ch in ref:
+                        if ch.isdigit(): break
+                        k = k * 26 + ord(ch) - 64
+                    k -= 1
+                else: k += 1
+                v = x.find(N + "v"); y = x.get("t"); w = v.text if v is not None else None
+                if y == "s" and w is not None: w = S[int(w)]
+                elif y == "inlineStr": w = "".join(z.text or "" for z in x.iter(N + "t"))
+                while len(R) <= k: R.append(None)
+                R[k] = w
+            e.clear()
+            while e.getprevious() is not None: del e.getparent()[0]
+            yield R
+    return [rows(n) for n in sorted(Z.namelist()) if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)]
+ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 and sys.argv[2] else None
 total = collections.Counter(); shown = 0
 for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20"); name = re.sub(r"[^A-Za-z0-9._-]+", "-", unicodedata.normalize("NFKD", urllib.request.unquote(u.rsplit("/", 1)[-1].rsplit(".", 1)[0])).encode("ascii", "ignore").decode())[:80]
+    if ONLY and name not in ONLY: continue
     d = tempfile.mkdtemp(); A = {}; seen = set(); st = collections.Counter()
     try:
         p = d + "/a"; open(p, "wb").write(get(u))
@@ -62,7 +92,11 @@ for i, l in enumerate(links):
                 if e in ("xlsx", "xlsm"):
                     import python_calamine
                     wb = python_calamine.CalamineWorkbook.from_path(fp)
-                    for s in wb.sheet_names: take(wb.get_sheet_by_name(s).iter_rows())
+                    try: sheets = [wb.get_sheet_by_name(s).iter_rows() for s in wb.sheet_names]
+                    except python_calamine.CalamineError as x:
+                        if "Cell limit" not in str(x): raise
+                        sheets = big(fp); st["read_row_by_row"] += 1
+                    for s in sheets: take(s)
                 elif e in ("csv", "txt", "dat"):
                     s = open(fp, "rb").read(5000).decode("latin-1"); take(csv.reader(open(fp, encoding="latin-1", newline=""), delimiter=max(";|\t,", key=s.count)))
                 elif e == "xls":
