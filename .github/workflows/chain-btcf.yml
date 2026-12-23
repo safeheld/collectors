@@ -1,0 +1,14 @@
+name: Bitcoin in full
+on:
+  workflow_dispatch: { inputs: { months: { default: '["2026-10"]' } } }
+permissions: { contents: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, max-parallel: 8, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q duckdb==1.4.2 && python3 chain/btcf_month.py ${{ matrix.m }} /tmp/out
+      - uses: actions/upload-artifact@v4
+        with: { name: "btcf-${{ matrix.m }}", path: /tmp/out, retention-days: 30, compression-level: 0 }
