@@ -105,3 +105,4 @@ tb = pa.table({"h": np.concatenate(H1), "e": np.concatenate(E1), "g": np.concate
 c.execute("create table x as select unnest(?) ex, generate_subscripts(?,1)-1 e", [EX, EX]); c.execute("copy (select h, any_value(x.ex) ex, min(g) g from tb join x using(e) group by h having count(distinct tb.e)=1 order by h) to '/tmp/names/names.parquet' (format parquet, compression zstd)")
 say("list", c.execute("select ex, g, count(*) from '/tmp/names/names.parquet' group by all order by 3 desc").fetchall(), "MB", round(os.path.getsize("/tmp/names/names.parquet") / 1e6))
 json.dump({"test": TEST, "by": dict(by), "learned": [[EX[e], s, round(o, 1), n] for _, e, s, o, n in LEARNED]}, open("/tmp/names/names.json", "w")); say("done")
+if os.environ.get("BTCG"): import btcf_groups; btcf_groups.run(globals())
