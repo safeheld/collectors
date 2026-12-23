@@ -75,10 +75,12 @@ for f in Pf:
     for a, t in cols(f, "f,t"):
         a, t = u8(a), u8(t); ga = groups(a); e = pub_of(t); w = (e != 255) & (ex_of(a, ga) == 255); 
         if w.any(): C.append(np.unique(np.rec.fromarrays([KEY(a[w], ga[w]), e[w]], names="k,e")))
-C = np.unique(np.concatenate(C)); k, first, n_ = np.unique(C["k"], return_index=True, return_counts=True); CK = k[n_ == 1]; CE = C["e"][first][n_ == 1]; good = np.ones(len(CK), bool); say("addresses and groups that ever paid just one exchange", len(CK), "more than one", int((n_ > 1).sum())); del C, k, first, n_
+C = np.unique(np.concatenate(C or [np.zeros(0, dtype=[("k", np.uint64), ("e", np.uint8)])])); k, first, n_ = np.unique(C["k"], return_index=True, return_counts=True); CK = k[n_ == 1]; CE = C["e"][first][n_ == 1]; good = np.ones(len(CK), bool); say("addresses and groups that ever paid just one exchange", len(CK), "more than one", int((n_ > 1).sum())); del C, k, first, n_
 for f in Pf:
     for a, t in cols(f, "f,t"):
-        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = pub_of(t); own = (gt != NONE) & (gt == ga); w = (e == 255) & ~own; q = np.unique(KEY(a[w], ga[w])); p = np.searchsorted(CK, q); p[p == len(CK)] = 0; good[p[CK[p] == q]] = False
+        a, t = u8(a), u8(t); ga = groups(a); gt = groups(t); e = pub_of(t); own = (gt != NONE) & (gt == ga); w = (e == 255) & ~own; q = np.unique(KEY(a[w], ga[w]));
+        if not len(CK) or not len(q): continue
+        p = np.searchsorted(CK, q); p[p == len(CK)] = 0; good[p[CK[p] == q]] = False
 CK, CE = CK[good], CE[good]; say("emptied only into one exchange", len(CK), collections.Counter(EX[e] for e in CE).most_common())
 # test on the hidden half again, by the whole method: the exchange behind each published address when only the other half is known was measured above; here, how many published addresses the last step reaches
 # the list: address number, exchange, 1 signed together or 2 emptied into it
@@ -87,11 +89,15 @@ def emit(h_, e_, g_): H1.append(h_); E1.append(e_); G1.append(g_)
 R = np.empty(int(L.uf_cap()), dtype=np.uint32); L.uf_dump(U(R)); sl = np.flatnonzero(R != NONE); step_ = 20_000_000
 for z in range(0, len(sl), step_):
     s = sl[z:z + step_]; gr = R[s]; e = LB[gr]; w = e != 255; ks = np.empty(len(s), dtype=np.uint64); L.uf_keys(U(s.astype(np.uint32)), U(ks), N(len(s))); emit(ks[w], e[w], np.ones(int(w.sum()), np.uint8))
-    q = gr.astype(np.uint64) | np.uint64(1 << 63); p = np.searchsorted(CK, q); p[p == len(CK)] = 0; w = (CK[p] == q) & (e == 255); emit(ks[w], CE[p[w]], np.full(int(w.sum()), 2, np.uint8))
+    q = gr.astype(np.uint64) | np.uint64(1 << 63)
+    if not len(CK): continue
+    p = np.searchsorted(CK, q); p[p == len(CK)] = 0; w = (CK[p] == q) & (e == 255); emit(ks[w], CE[p[w]], np.full(int(w.sum()), 2, np.uint8))
 solo = CK < np.uint64(1 << 63); S63 = CK[solo]; EE = CE[solo]; seen = []
 for f in Pf:   # the number of a lone address was shortened by one bit for the comparison: read the full numbers back
     for (a,) in cols(f, "f"):
-        a = np.unique(u8(a)); ga = groups(a); a = a[ga == NONE]; q = a & np.uint64((1 << 63) - 1); p = np.searchsorted(S63, q); p[p == len(S63)] = 0; w = S63[p] == q if len(S63) else np.zeros(len(a), bool); seen.append(np.rec.fromarrays([a[w], EE[p[w]]], names="h,e"))
+        a = np.unique(u8(a)); ga = groups(a); a = a[ga == NONE]; q = a & np.uint64((1 << 63) - 1)
+        if not len(S63): continue
+        p = np.searchsorted(S63, q); p[p == len(S63)] = 0; w = S63[p] == q; seen.append(np.rec.fromarrays([a[w], EE[p[w]]], names="h,e"))
 seen = np.unique(np.concatenate(seen)) if seen else None
 if seen is not None: emit(seen["h"], seen["e"], np.full(len(seen), 2, np.uint8))
 tb = pa.table({"h": np.concatenate(H1), "e": np.concatenate(E1), "g": np.concatenate(G1)}); c.register("tb", tb); os.makedirs("/tmp/names", exist_ok=True)
