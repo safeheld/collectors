@@ -21,7 +21,18 @@ files = sorted(glob.glob(src + f"/**/{CH}-*.parquet", recursive=True)); year = l
 # exchanges replace their collecting accounts, so each year is matched on its own; within a year new collecting accounts are learned from the customers of the year after
 if CH != "eth":
     c.execute("insert into s select p.a, p.ex from pb p join (select t from read_parquet(?) group by 1 having count(distinct f)>=300) x on x.t=p.a where p.a not in (select a from s)", [files])
-    c.execute("delete from s where a not in (select t from read_parquet(?) group by 1 having count(distinct f)>=20)", [files]); print("collecting accounts in use on", CH, c.execute("select ex,count(*) from s group by 1 order by 2 desc").fetchall(), flush=True)
+    c.execute("delete from s where a not in (select t from read_parquet(?) group by 1 having count(distinct f)>=20)", [files]); 
+    def en(k): d = store.get(f"src/chain/named/eth/{k:02x}.jl.gz"); return [(bytes.fromhex(r[0]), r[1], r[2]) for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l)] if d else []
+    import pyarrow as pa
+    c.execute("create table en(a blob, ex varchar, g int)")
+    for z in range(0, 256, 16):
+        with ThreadPoolExecutor(8) as ex: R = [x for L in ex.map(en, range(z, z + 16)) for x in L]
+        c.register("r_", pa.table({"a": pa.array([x[0] for x in R], pa.binary()), "ex": [x[1] for x in R], "g": [x[2] for x in R]})); c.execute("insert into en select * from r_"); c.unregister("r_")
+    # where the customers Ethereum already showed send their money here: an account practically only one exchange's customers pay is where that exchange collects
+    got = c.execute("""with k as (select e.t, en.ex, count(distinct e.f) n from read_parquet(?) e join en on e.f=en.a where en.g=1 and e.t not in (select a from s) and e.t not in (select a from en) group by 1,2)
+      select t, arg_max(ex,n), max(n), sum(n) from k group by 1 having max(n)>=300 and max(n)>=0.99*sum(n)""", [files]).fetchall(); print("collecting accounts learned from Ethereum's customers", dict(collections.Counter(x[1] for x in got)), flush=True)
+    if got: c.executemany("insert into s values (?,?)", [(x[0], x[1]) for x in got])
+    print("collecting accounts in use on", CH, c.execute("select ex,count(*) from s group by 1 order by 2 desc").fetchall(), flush=True)
 FIL = ""
 if CH == "bnb":   # the files there hold every transaction, so the rule is stricter: the account never did anything but send, and never sent anything of any kind to anybody but that exchange
     c.execute(f"create table ob as select f, unhex(substr(min(d0),3)) d0, unhex(substr(max(d1),3)) d1 from read_parquet('{src}/**/bnbo-*.parquet') group by f having sum(calls)=0")
@@ -71,12 +82,6 @@ print("by service", c.execute("select ex,sum((g=1)::int),sum((g=2)::int) from na
 TEST = c.execute("select count(*), sum((n.ex=p.ex)::int), sum((n.ex<>p.ex)::int) from named n join pb p using(a)").fetchone(); print("published by an exchange and matched by the rule", TEST, "learned collecting accounts on that list", c.execute("select count(*), sum((p.ex=sy.ex)::int) from sy join pb p using(a) where y<>'given'").fetchone(), flush=True)
 BOTH = None
 if CH != "eth":   # an address is one account on every blockchain of this kind: does what is seen here agree with the name Ethereum gave it?
-    def en(k): d = store.get(f"src/chain/named/eth/{k:02x}.jl.gz"); return [(bytes.fromhex(r[0]), r[1], r[2]) for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l)] if d else []
-    import pyarrow as pa
-    c.execute("create table en(a blob, ex varchar, g int)")
-    for z in range(0, 256, 16):
-        with ThreadPoolExecutor(8) as ex: R = [x for L in ex.map(en, range(z, z + 16)) for x in L]
-        c.register("r_", pa.table({"a": pa.array([x[0] for x in R], pa.binary()), "ex": [x[1] for x in R], "g": [x[2] for x in R]})); c.execute("insert into en select * from r_"); c.unregister("r_")
     BOTH = c.execute("select count(*), sum((n.ex=en.ex)::int), sum((n.ex<>en.ex)::int) from named n join en using(a)").fetchone(); print("named on Ethereum and here: accounts, same exchange, different exchange", BOTH, flush=True)
     print("named on Ethereum and paid out here", c.execute("select count(*), sum(ok::int) from o join en using(a) where o.a not in (select a from s)").fetchone(), flush=True)
     print("of those, paid somebody other than an exchange here", c.execute("select en.ex, en.g, count(*), round(sum(vo)) from o join en using(a) where not ok and o.a not in (select a from s) group by 1,2 order by 3 desc limit 12").fetchall(), flush=True)
