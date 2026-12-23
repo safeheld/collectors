@@ -1,0 +1,10 @@
+name: Tenders in depth
+on: { workflow_dispatch: { inputs: { ids: { default: "" }, days: { default: "730" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -u tenders/deep.py "${{ inputs.ids }}" "${{ inputs.days }}"
