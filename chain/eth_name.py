@@ -33,7 +33,8 @@ c.execute("create or replace table known as select a, any_value(ex) ex from ny g
 c.execute("create or replace table e as select f,t,sum(v) v,sum(n) n,min(t0) t0,max(t1) t1 from read_parquet(?) group by 1,2", [files])
 c.execute("create table tot as select t, count(*) n from e group by 1 having count(*)>=100")
 for step in (1, 2):   # the second pass starts from the customers the first one found
-    got = c.execute("""with k as (select e.t, known.ex, count(*) n from e join known on e.f=known.a where e.t not in (select a from s) and e.t not in (select a from known) group by 1,2)
+    got = c.execute("""with k as (select e.t, known.ex, count(*) n from e join known on e.f=known.a where e.t not in (select a from s) group by 1,2)   -- an older collecting account may itself have been emptied into the exchange, so it can look like a customer
+  
       select k.t, arg_max(k.ex,k.n), max(k.n), sum(k.n), any_value(tot.n) from k join tot using(t) group by 1 having max(k.n)>=100 order by 3 desc""").fetchall()
     print("accounts paid by 100 or more known customers", len(got), flush=True)
     for a, x, m, k, n in got[:60]: print("candidate", bytes(a).hex()[:10], x, m, "of known", k, "of all payers", n, flush=True)
