@@ -57,10 +57,11 @@ def big(fp):   # the rows of a workbook too large for the fast reader, one row i
             yield R
     return [rows(n) for n in sorted(Z.namelist()) if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)]
 ONLY = set(sys.argv[2].split(",")) if len(sys.argv) > 2 and sys.argv[2] else None
+SKIP = {x[1:] for x in ONLY or [] if x.startswith("-")}; ONLY = {x for x in ONLY or [] if not x.startswith("-")} or None   # a minus in front of a name: all files but that one
 total = collections.Counter(); shown = 0
 for i, l in enumerate(links):
     u = (l if l.startswith("http") else "https://www.dian.gov.co" + l).replace(" ", "%20"); name = re.sub(r"[^A-Za-z0-9._-]+", "-", unicodedata.normalize("NFKD", urllib.request.unquote(u.rsplit("/", 1)[-1].rsplit(".", 1)[0])).encode("ascii", "ignore").decode())[:80]
-    if ONLY and name not in ONLY: continue
+    if ONLY and name not in ONLY or name in SKIP: continue
     d = tempfile.mkdtemp(); A = {}; seen = set(); st = collections.Counter()
     try:
         p = d + "/a"; open(p, "wb").write(get(u))
