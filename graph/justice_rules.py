@@ -130,7 +130,7 @@ def uk_agency(authority, title, text):
     for b, full in BRANDS.items():
         if re.search(rf"\b{b}\b", title) and not any(b.lower().split()[0] in v[0].lower() for v in out.values()) and (fined or gift or re.search("penalt", title, re.I)): out[b] = (full, "s" if gift else "f")
     return list(out.values())[:6]
-KIND = {"w": "wound_up_in_public_interest", "o": "order", "g": "guilty_plea_or_conviction", "d": "deferred_prosecution", "f": "fined", "s": "settlement", "c": "charged_or_sued"}
+KIND = {"w": "wound_up_in_public_interest", "o": "order", "b": "debarred", "g": "guilty_plea_or_conviction", "d": "deferred_prosecution", "f": "fined", "s": "settlement", "c": "charged_or_sued"}
 
 def uk_case(r):
     """A Serious Fraud Office case page: the companies it names in full, what happened to each, when, and how much. A company counts only where the page says that it, by name, was convicted, pleaded guilty or made an agreement."""

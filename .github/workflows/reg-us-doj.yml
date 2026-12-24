@@ -10,5 +10,5 @@ jobs:
       - if: "!inputs.only_list"
         run: python3 registers/us_doj_news.py "${{ github.event_name == 'schedule' && '20' || inputs.pages }}"
       - if: "!inputs.only_list || inputs.only_list == 'actions'"
-        run: python3 registers/regulator_actions.py "${{ github.event_name == 'schedule' && '3' || '' }}"
+        run: pip install -q pycountry && python3 registers/regulator_actions.py "${{ github.event_name == 'schedule' && '3' || '' }}"
       - run: python3 graph/build_justice.py

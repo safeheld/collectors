@@ -121,11 +121,29 @@ def eu():
             d = json.loads(get(f"{api}documents?reference={ref}&language=en") or "{}"); P = eu_parties(t, (d.get("docuLanguageResource") or {}).get("htmlContent") or "")
             for n, v, c in P:
                 k = (x["eventDate"], "European Commission", re.sub(r"\W", "", n.lower())); R[k] = [x["eventDate"], "European Commission", n, "fined", "Competition law", v or None, f"https://ec.europa.eu/commission/presscorner/detail/en/{ref.lower().replace('/', '_')}", re.sub(r"\s+", " ", t)[:220], "EUR", c]; st["European Commission"] += 1
-E_ = {"eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb}
+def banks():
+    """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
+    import csv, io, pycountry
+    WHO = {"WBG": "World Bank Group", "ADB": "Asian Development Bank", "EBRD": "European Bank for Reconstruction and Development", "AfDB": "African Development Bank", "IDB": "Inter-American Development Bank"}
+    ALT = {"Vietnam": "VN", "Bolivia": "BO", "Venezuela": "VE", "Tanzania": "TZ", "Turkey": "TR", "Russia": "RU", "Laos": "LA", "Iran": "IR", "Syria": "SY", "Moldova": "MD", "Kosovo": "XK", "South Korea": "KR", "Korea": "KR", "Ivory Coast": "CI", "Cote d'Ivoire": "CI", "Congo": "CG", "Democratic Republic of the Congo": "CD", "Palestine": "PS", "Macedonia": "MK", "Czech Republic": "CZ", "Taiwan": "TW", "Hong Kong": "HK", "UK": "GB", "USA": "US", "Trinidad & Tobago": "TT", "Cape Verde": "CV", "Swaziland": "SZ"}
+    def iso(n):
+        n = n.strip()
+        if n in ALT: return ALT[n]
+        try: return pycountry.countries.lookup(n).alpha_2
+        except LookupError:
+            try: return pycountry.countries.search_fuzzy(n)[0].alpha_2
+            except LookupError: return None
+    d = get("https://data.iadb.org/datastore/dump/cd0bd9ac-18c6-44bc-8592-9be468c2efd9?bom=True&format=csv").lstrip("\ufeff")
+    for r in csv.DictReader(io.StringIO(d)):
+        st["bank_bans_read"] += 1; n = re.sub(r"\s+", " ", r["Title"]).strip(); f = r["From"][:10]; to = r["To"][:10] if re.match(r"\d{4}", r["To"]) else None; why = r["Prohibited Practice"].strip().lower()
+        if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
+        b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
+        R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "sec cftc cfpb nydfs fintrac eu").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW:
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
-            if l: r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
+            if l and '"debarred"' not in l: r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
     store.put("src/notices/regulator_actions.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in sorted(R.values(), key=lambda r: r[0], reverse=True)).encode())); print("actions", len(R), dict(st), flush=True)
