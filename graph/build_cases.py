@@ -7,7 +7,7 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from news_lang import ISSUES, STAGE, nf, issues
 from news_rules import judge
-from case_match import Index, Trust, accused, confirmed, tok, CORE
+from case_match import Index, Trust, accused, confirmed, stories, tok, CORE
 from build_news_title import headline
 first = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "20250101"; st = collections.Counter(); t0 = time.time()
 W = json.loads(gzip.decompress(store.get("src/names/wikidata.json.gz"))); lei = {l: q for q, r in W.items() for l in r["lei"]}
@@ -29,7 +29,7 @@ print("named companies", len(W), "in our graph", len(bid), flush=True); assert l
 items = {bid[q]: {"n": r["n"], "rank": (1_000 if r["isin"] else 0) + min(900, kids[bid[q]])} for q, r in W.items() if q in bid}
 IX = Index(items); TR = Trust(IX); print("names", len(IX.a), "names in scripts without spaces", sum(map(len, IX.z.values())), flush=True)
 have = [k for p in ("src/news/", "src/news_x/") for k, _ in store.ls(p) if k.endswith(".jl.gz") and k.split("/")[-1][:8] >= first]
-VER = "m2-" + str(len(IX.a)) + "-" + str(sum(map(len, IX.z.values())))   # a file read with the same names is never read again
+VER = "m3-" + str(len(IX.a)) + "-" + str(sum(map(len, IX.z.values())))   # a file read with the same names is never read again
 held = {k for k, _ in store.ls("src/news_match/")}
 def day(k):   # one day's file: the headlines that accuse, with the company named in them, and how often each name was heard as a company
     ck = "src/news_match/" + k.split("/", 1)[1]
@@ -80,30 +80,21 @@ ORDER = ["workdeath", "forced", "laundering", "bribery", "greenwash", "cartel", 
 STG = ["reported", "investigation", "court_case", "criminal_action", "penalty"]
 w = Writer("cases-v1", ["links"]); w.allow_shrink = True; assert st["articles"] > 30_000_000 and len(E) > 500, "too little was read"
 for b, A in E.items():
-    A.sort(key=lambda x: x[0]); open_ = {}; done = []
-    for a in A:
-        core = [i for i in ORDER if i in a[1]]; key = core[0] if core else None; when = D(a[0])
-        if key is None:   # "fined 1bn", "sued": belongs to the matter already running, when there is one
-            near = [c for c in open_.values() if (when - c["last"]).days <= 14]; c = max(near, key=lambda c: len(c["a"])) if near else open_.get("legal")
-            key = c["key"] if c else "legal"
-        c = open_.get(key)
-        if not c or (when - c["last"]).days > 45:
-            if c: done.append(c)
-            c = open_[key] = {"key": key, "a": [], "first": when, "last": when, "st": {}}
-        c["a"].append(a); c["last"] = when
-        for i in a[1]:
-            if i in STAGE and STAGE[i] not in c["st"]: c["st"][STAGE[i]] = a[0]
-    for c in done + list(open_.values()):
-        A_ = c["a"]; pubs = {x[5] for x in A_}; langs = collections.Counter(x[2] for x in A_); en = [x for x in A_ if x[2] == "eng"]
+    for c in stories(A):
+        A_ = c["a"]; pubs = {x[5] for x in A_}; langs = collections.Counter(x[2] for x in A_)
         if len(pubs) < 2 or len(pubs) < 3 and len({norm_(x[3]) for x in A_}) < 2: st["single_source_left_out"] += 1; continue
-        lead = max(A_, key=lambda x: (x[8] * (1.5 if x[2] == "eng" else 1), len(x[1])))   # the headline most other articles agree with
-        stage = max(c["st"], key=STG.index) if c["st"] else "reported"; stage = max(c["st"], key=STG.index) if c["st"] else "reported"
+        K = [x for x in A_ if c["key"] in x[1]] or A_; lead = max(K, key=lambda x: (x[8] * (1.5 if x[2] == "eng" else 1), len(x[1])))   # the headline most other articles agree with
+        c["st"] = {}; c["first"], c["last"] = D(A_[0][0]), D(A_[-1][0])
+        for x in A_:
+            for i in x[1]:
+                if i in STAGE: c["st"].setdefault(STAGE[i], x[0])
+        stage = max(c["st"], key=STG.index) if c["st"] else "reported"
         ev, us = [], set()
         for x in [lead] + A_[:3] + A_[-5:]:
             if x[4] not in us and x[5] not in {e["publisher"] for e in ev}: us.add(x[4]); ev.append({"date": iso(x[0]), "language": x[2], "headline": x[3], "publisher": x[5], "url": x[4]})
         iss = c["key"]; fam, plain = ISSUES.get(iss, ("legal_action", "Legal action"))
         w.put("links", b, {"from": b, "to": b, "type": "event", "event": "conduct_case", "issue": iss, "issue_name": plain, "categories": [fam], "headline": lead[3], "headline_language": lead[2], "stage": stage, "stages": {k: iso(v) for k, v in c["st"].items()},
             "from_date": c["first"].isoformat(), "last_date": c["last"].isoformat(), "articles": len(A_), "publishers": len(pubs), "languages": len(langs), "language_list": [l for l, _ in langs.most_common(8)], "countries": [x for x, _ in collections.Counter(z for y in A_ for z in y[6]).most_common(6)],
-            "sources": ev[:6], "status": "reported", "basis": "buckingham_infers", "conf": 0.8, "q": 2, "ev": {"src": "gdelt-gkg", "url": lead[4], "publisher": lead[5]}})
+            "sources": ev[:6], "status": "reported", "basis": "buckingham_infers", "conf": 0.8, "q": 2 if len(pubs) >= 3 else 0, "ev": {"src": "gdelt-gkg", "url": lead[4], "publisher": lead[5]}})
         st["cases"] += 1; st["case_" + iss] += 1; st["cases_in_3_languages_or_more"] += len(langs) >= 3
 st["companies"] = len(E); print("cases", dict(st), round(time.time() - t0), "s", flush=True); w.close(dict(st))

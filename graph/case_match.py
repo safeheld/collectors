@@ -5,7 +5,7 @@ FORMS = set("""inc incorporated corp corporation ltd limited plc llc llp lp co c
  holding holdings group groupe grupo gruppe gruppo koncern the de cv sab saa ltda eireli dd ad doo kft nyrt zrt rt as sro spzoo sp z o.o pte pty tas aş anonim sirketi public joint stock
  ооо оао зао пао ао ат тов прат пат компания компания группа группа холдинг корпорация ад еад оод αε α.ε ανωνυμη εταιρεια ομιλος""".split())
 CJK_FORM = re.compile(r"(股份有限公司|有限责任公司|有限責任公司|有限公司|股份公司|控股|集团|集團|株式会社|公司|\(株\)|㈜|주식회사|그룹|ホールディングス|グループ|ฯ|บริษัท|จำกัด|\(มหาชน\)|มหาชน)")
-NOTCO = re.compile(r"university|universit|college|school|hospital|football|futbol|club$|\bfc\b|municipal|city of|ministry|government|parliament|newspaper|radio|television|museum|foundation|charity|council|police|airport authority|orchestra|church|diocese|united nations|senate|congress|\bcourt\b|treasury|central bank|national bank of|reserve bank|federal reserve|^bank of (?!america|new york|montreal|nova scotia|ireland|cyprus|china|communications|beijing|shanghai|queensland|baroda|india$|east asia|the philippine|hawaii|georgia|piraeus)|banco central|department|monetary fund|world bank|european (union|commission|investment bank)|\bcity\b(?! (developments|union|national|holdings|office))|republic of|stock exchange|borsa istanbul|commission$|agency$|authority$|news corp|associated press|reuters|xinhua|sina corp|sohu|netease|times company|bbc|federation|association$|party$|embassy|province|prefecture|\bstate of\b|army|navy|air force|nato$|unicef|unesco|red cross|parish|trade union|syndicat|senado", re.I)
+NOTCO = re.compile(r"reconstruction and development|smithsonian|transparency international|doctors without|american society|heart association|university|universit|college|school|hospital|football|futbol|club$|\bfc\b|municipal|city of|ministry|government|parliament|newspaper|radio|television|museum|foundation|charity|council|police|airport authority|orchestra|church|diocese|united nations|senate|congress|\bcourt\b|treasury|central bank|national bank of|reserve bank|federal reserve|^bank of (?!america|new york|montreal|nova scotia|ireland|cyprus|china|communications|beijing|shanghai|queensland|baroda|india$|east asia|the philippine|hawaii|georgia|piraeus)|banco central|department|monetary fund|world bank|european (union|commission|investment bank)|\bcity\b(?! (developments|union|national|holdings|office))|republic of|stock exchange|borsa istanbul|commission$|agency$|authority$|news corp|associated press|reuters|xinhua|sina corp|sohu|netease|times company|bbc|federation|association$|party$|embassy|province|prefecture|\bstate of\b|army|navy|air force|nato$|unicef|unesco|red cross|parish|trade union|syndicat|senado", re.I)
 END = re.compile(r"(ого|ому|ами|ями|ах|ях|ов|ом|ой|ей|ем|ою|а|у|е|и|ы|ь|я|ю|о|й|ι|ο|υ|ος|ης|ας|η|α|ς)$")
 def tok(s): return [t for t in re.split(r"[^\w&+\u0900-\u0dff]+", s.replace("'", " ")) if t]
 def stem(t): return END.sub("", t) if len(t) >= 5 and re.match(r"[\u0370-\u04ff]", t) else t
@@ -66,15 +66,16 @@ class Trust:
         L = self.ix.lat.get(k) or ()
         for o in orgs:
             t = cut(tok(nf(o)))
-            if t and t[0] in L and len(t) <= 1 + len(self.ix.words.get(k, ())): return True
+            if t and t[0] in L and all(x in self.ix.words.get(k, ()) or x in FORMS for x in t[1:]): return True   # "Columbia University" is not Columbia Sportswear
         return False
     def see(self, k, name, lang, orgs, cap=True): self.n[(name, lang)] += 1; self.o[(name, lang)] += self.heard(k, orgs); self.all[name] += 1; self.low[name] += not cap
     def ok(self, k, name, lang, cap, orgs):
         n, o = self.n[(name, lang)], self.o[(name, lang)]; long = len(name.split()) > 1 or nospace(name) and len(name) >= 4
         if not cap or not long and self.low[name] > 0.08 * self.all[name]: return False   # an ordinary word in some language: hotel, star, los
         f, z, r = WORDS["zh"].get(name, 0), WORDS["w"].get(name, 0), o / max(n, 1)   # a city, or a word people use every day, means the company only where the feed mostly hears an organisation
-        if name in WORDS["place"] and not (n >= 20 and r >= 0.5) or f >= 2000 and r < 0.85 or f >= 100 and r < 0.2 or z >= 5 and r < 0.6 or z >= 4 and r < 0.35: return False
+        if name in WORDS["place"] and not (n >= 20 and r >= 0.8) or f >= 2000 and r < 0.85 or f >= 100 and r < 0.2 or z >= 5 and r < 0.6 or z >= 4 and r < 0.35: return False
         if orgs if isinstance(orgs, int) else self.heard(k, orgs): return True
+        if nospace(name) and len(name) < 3 and self.ix.items[k].get("rank", 0) < 1000 and name not in self.ix.mains.get(k, ()): return False
         if nospace(name) and len(name) < 3: return n >= 5 and o / n >= 0.3 or self.ix.items[k].get("rank", 0) >= 1000 and (name in self.ix.mains.get(k, ())) and name not in COMMON
         return (n >= 5 and o / n >= (0.08 if long else 0.3)) or (long and n < 5)
 # a warning about criminals using the company's name, or a crime that happened at a shop or branch, says nothing against the company
@@ -83,20 +84,37 @@ OKAY = re.compile(r"erlaubt|genehmig|freigab|grunes licht|approv|clears|aprueb|a
 CORE = {"fraud", "bribery", "laundering", "cartel", "tax", "insider", "pollution", "greenwash", "strike", "forced", "workdeath", "harass", "rights", "breach", "recall", "insolvency"}
 PLATFORM = set("facebook instagram whatsapp messenger tiktok youtube google gmail telegram twitter linkedin snapchat amazon shopify ebay paypal etsy alibaba aliexpress wechat 微信 抖音 微博 line zoom netflix spotify uber airbnb booking roblox discord apple iphone visa mastercard microsoft outlook zalo viber vk zelle venmo фейсбук гугл телеграм вконтакте فيسبوك انستغرام واتساب جوجل غوغل フェイスブック 臉書 脸书 谷歌 구글 페이스북 네이버 카카오 naver kakao lazada shopee tokopedia mercado olx".split())
 CARS = set("honda toyota bmw audi mercedes benz ford tesla hyundai kia nissan mazda porsche volvo renault peugeot citroen fiat skoda seat opel dacia chevrolet jeep subaru suzuki yamaha harley ferrari lamborghini maserati lexus jaguar volkswagen mitsubishi isuzu byd geely 奔驰 奔馳 宝马 寶馬 奥迪 奧迪 本田 丰田 豐田 特斯拉 福特 保时捷 保時捷".split())
+LUXE = CARS | set("rolex gucci prada dior chanel hermes louis cartier versace burberry omega patek audemars michelin balenciaga fendi".split())
+SEIZED = re.compile(r"seiz|forfeit|confiscat|sequestr|incauta|saisi|beschlagnahm|zajet|zabavil|ele geciril|изъя|арестован\\w+ имуществ|δεσμε|κατασχ|handbag|\\bbags?\\b|watches|luxury (?:cars?|goods|vehicles?|items)|limuz|star establishment|starred".replace("\\\\", "\\"))
+SHORT = set("ibm ubs bmw bmo skt hpe p&g jbs kfc ups gsk bhp rwe ing dhl cvs amd h&m eni sap abb 3m rbs rbc cibc td lg kia bp gm ge hp vw boa rtx bae aig axa kpn edf eon e.on tui lvmh htc zte byd msc cma jll pwc ey kpmg tcs hcl sbi lic itv bt ee o2 lot sas klm tap iag aon wpp".split())
 STREETX = re.compile(r"stolen|stole|carjack|crash|collision|hit and run|hit-and-run|driver|motorist|police|chase|robber|theft|thief|killed|dies|suspect|unfall|fahrer|polizei|gestohlen|diebstahl|accident|conducteur|voiture volee|chauffard|volante|robad|robo|choque|conductor|accidente|ladron|rubat|incident|sequestrat|roubad|acidente|motorista|motociclist|calint|kaza|surucu|polis|угон|дтп|водител|авари|kradz|wypad|kierowc|pijan|furt|sofer|车祸|車禍|肇事|酒驾|酒駕|撞|司機|司机|盗|竊")
-CLAIM = re.compile(r"^\W*(?:\w+\W+){0,2}?(?:sues|suing|files? (?:a )?(?:law)?suit|takes \w+ to court|demanda a|demando a|denuncia a|querella contra|poursuit|attaque|porte plainte|assigne|verklagt|klagt gegen|reicht klage|geht gegen|fa causa|denuncia|querela|processa|move acao|aciona|подал|потребова|требует|обжалова|обратил|подает|намерен подать|dava act|dava ac|suc duyurusu|pozywa|pozwa|oskarza|daa in judecata|klaagt|spant|stamt|stamn|起诉|起訴|提告|控告|状告|狀告|を提訴|提訴|고소|제소|kien|gugat|menggugat)", re.I)
-ONIT = re.compile(r"(?:\bon|\bvia|\bthrough|\busing|\bover|\bin|\bfrom|\bby|\bbacked by|\bowned by|\ben|\bpor|\btraves de|\bsur|\bauf|\buber|\bbei|\bsu|\bsulla|\bsul|\btramite|\bpelo|\bpela|\bno|\bna|\bpe|\bprin|\bop|\bpa|\bв|\bна|\bчерез|\bу|\bprzez|\btrang|\bqua|\btren|\bdi|\blewat|\bعبر|\bعلى|\bfake|\ballege\w*|在|用|透過|通过|經由|利用|假冒)\s*(?:the |la |el |le |los |une? |das |dem |der )?$", re.I)
+CLAIM = re.compile(r"^\W*(?:\w+\W+){0,2}?(?:sues|suing|files? (?:\w+ ){0,2}(?:law)?suit|takes \w+ to court|demanda a|demando a|denuncia a|querella contra|poursuit|attaque|porte plainte|assigne|verklagt|klagt gegen|reicht klage|geht gegen|fa causa|denuncia|querela|processa|move acao|aciona|подал|потребова|требует|обжалова|обратил|подает|намерен подать|dava act|dava ac|suc duyurusu|pozywa|pozwa|oskarza|daa in judecata|klaagt|spant|stamt|stamn|起诉|起訴|提告|控告|状告|狀告|を提訴|提訴|고소|제소|kien|gugat|menggugat)", re.I)
+ONIT = re.compile(r"(?:\bon|\bto|\bvia|\bthrough|\busing|\bover|\bin|\bfrom|\bby|\bbacked by|\bowned by|\ben|\bpor|\btraves de|\bsur|\bauf|\buber|\bbei|\bsu|\bsulla|\bsul|\btramite|\bpelo|\bpela|\bno|\bna|\bpe|\bprin|\bop|\bpa|\bв|\bна|\bчерез|\bу|\bprzez|\btrang|\bqua|\btren|\bdi|\blewat|\bعبر|\bعلى|\bfake|\ballege\w*|在|用|透過|通过|經由|利用|假冒)\s*(?:the |la |el |le |los |une? |das |dem |der )?$", re.I)
+GIVEN = set("aaron adam adrian alan albert alex alexander alice alison allen amanda amy andre andrea andrew andy angela ann anna anne anthony antonio arthur ashley barbara ben benjamin bernard beth betty bill billy bob bobby brad brandon brenda brett brian bruce bryan carl carlos carol caroline carolyn catherine charles charlie charlotte chris christian christina christine christopher cindy claire colin connor craig cynthia dan daniel danny dave david dawn dean deborah debra dennis derek diana diane don donald donna doug douglas dylan ed eddie edward elaine eleanor elizabeth ellen emily emma eric erica erin ethan eva evan evelyn frances francis frank fred gareth gary george gerald gina glenn gloria gordon grace graham grant greg gregory hannah harold harry heather helen henry howard hugh ian irene isaac jack jackie jacob jacqueline jake james jamie jane janet janice jason jay jean jeff jeffrey jennifer jenny jeremy jerry jesse jessica jill jim jimmy joan joe joel john johnny jon jonathan jordan jose joseph josh joshua joyce juan judith judy julia julian julie justin karen kate katherine kathleen kathryn katie keith kelly ken kenneth kevin kim kimberly kyle larry laura lauren lawrence lee leo leonard leslie liam linda lisa logan louis louise lucas lucy luis luke lynn marc marcus margaret maria marie marilyn mario marion mark martha martin mary mason matt matthew megan melissa michael michelle miguel mike mohamed mohammed molly monica nancy naomi natalie nathan neil nicholas nick nicola nicole nigel noah norman olivia oliver oscar pamela pat patricia patrick paul paula pedro peggy peter phil philip phillip rachel ralph ray raymond rebecca richard rick ricky rob robbie robert robin rod roger ron ronald rose ross roy ruby russell ruth ryan sally sam samantha samuel sandra sara sarah scott sean sharon shawn sheila shirley simon sophia sophie stacy stanley stephanie stephen steve steven stuart sue susan suzanne sylvia tammy tara ted teresa terry theresa thomas tim timothy tina todd tom tommy toni tony tracy tyler valerie vanessa vernon veronica victor victoria vincent virginia walter wanda warren wayne wendy wesley will william zachary zoe".split())
+TELLS = re.compile(r"\brecalls? (?:the )?(?:\w+ )?(?:incident|moment|how|when|being|crash|day|time|horror|working|night|scene|life|years?)\b|\b(?:wife|husband|witness|eyewitness|mother|father|survivor|passenger|actor|actress|star|player|coach)\b.*\brecalls\b")
+AID = re.compile(r"\b(?:helps?|help to|aids?|blocks?|blocked|blokker\w*|joins?|partners?|teams? up|launch\w*|unveils?|tool|uses? ai|using ai)\b.*\b(?:bust|fight|stop|prevent|curb|tackle|combat|cut|cutting|reduce|detect|end|against)\w*\b")
+flat = lambda s: re.sub(r"[^\w&+\u0900-\u0dff]+", " ", s).strip()
 def segment(t, name):   # a round-up headline carries several stories: only the one that names the company counts
-    P = re.split(r"[;；|｜丨]| / |／", t); return next((x for x in P if name in x), t) if len(P) >= 3 else t
+    P = re.split(r"[;；|｜丨]| / |／", t); return next((x for x in P if name in flat(x)), t) if len(P) >= 3 else t
 def accused(title, lang, name):
     """The issues a headline raises about the named company; empty when it is only a crime near its premises, a warning about impostors, something done on its platform or in its cars, or a case the company itself brought."""
     t = segment(nf(title, lang), name); I = [k for k, _ in issues(t, lang)]
     if not I: return []
-    at = t.find(name); before, after = t[:max(at, 0)], t[at + len(name):] if at >= 0 else ""; first = name.split()[0]; hard = {"fine", "lawsuit", "probe"} & set(I)
+    f = flat(t); at = f.find(name); before, after = f[:max(at, 0)], f[at + len(name):] if at >= 0 else ""; first = name.split()[0]; hard = {"fine", "lawsuit", "probe"} & set(I)
+    if len(name.split()) <= 2 and before.split() and before.split()[-1] in GIVEN and first not in GIVEN and lang not in NOSPACE: return []   # "Aaron Carter's estate": a person's surname
+    if len(name) <= 3 and name.isascii() and name not in SHORT: return []   # three letters mean too many things
+    if first in LUXE and SEIZED.search(t) and "recall" not in I and not re.search(r"fines?\b|fined|multa|amende|bu(?:ss|ß)geld", t): return []   # a criminal's car, watch or bag
+    if re.match(r"\W*(?:fires?|babies|wildfire|blaze)\b", after): return []
+    if "recall" in I and TELLS.search(t): I.remove("recall")   # somebody remembers something
+    if lang == "eng" and AID.search(t) and not hard: return []   # the company is helping
+    if not after.strip() and not hard and re.search(r"[:\u2013\u2014]\s*" + r"\W+".join(map(re.escape, name.split())) + r"\W*$", t): return []   # "AI makes attacks costlier: Munich Re": it is the one commenting
     if FAKE.search(t): I = [k for k in I if k not in ("fraud", "breach", "crime", "probe", "lawsuit")]
     if "cartel" in I and OKAY.search(t): I.remove("cartel")   # the competition office let a purchase through
     if CLAIM.search(after) or re.search(r"(?:заявлени\w+|иск\w{0,3}|жалоб\w+|lawsuit by|suit by|complaint by|demanda de|klage von|klage der|plainte de)\s+$", before): I = [k for k in I if k not in ("lawsuit", "insolvency", "fraud", "crime")]   # the company is the one bringing the case
     if first in CARS and STREETX.search(t) and "recall" not in I: I = [k for k in I if k in ("cartel", "bribery", "laundering", "greenwash", "tax", "insider", "strike")]
+    if first in PLATFORM and re.match(r"\W*(?:pages?|accounts?|profiles?|posts?|groups?|ads?|live|videos?|messages?|marketplace|users?|friends?|hesab|sayfa|seite|konto|account|perfil|pagina|page|compte|страниц|аккаунт)\b", after) and "fine" not in I: return []
+    if first == "michelin" and re.search(r"star|yildiz|etoil|stell|estrel|stern|guide|restaur", t) or first == "京东" and "京东方" in t: return []
+    if "recall" in I and re.search(r"ponud|понуд|оферт|\boffer|\bbid\b|ambassad|посол|посла|embajador", t): I.remove("recall")
     if first in PLATFORM:   # what people do on a platform is not what the platform did
         if ONIT.search(before): I = [k for k in I if k == "fine" and re.search(r"\d", t)] if "fine" in I else []
         elif not hard: I = [k for k in I if k in ("breach", "strike", "recall", "cartel", "bribery", "forced", "greenwash", "tax", "insolvency")]
@@ -105,7 +123,7 @@ def accused(title, lang, name):
     return I
 STOP = set("the and for with that this from after over into have has was were are its his her will says said about more than been they their would could des les une pour dans avec par sur est qui que los las del una por con para como mas und der die das den dem von mit fur auf ist ein eine nach bei wegen della dei che per con una nel non piu alla dal com para uma dos das pela pelo bir icin ile daha nie jest dla przez oraz och att som till med det".split())
 def marks(title, lang, name):   # what a headline says besides the company's name: words, numbers, or pairs of characters
-    t = nf(title, lang).replace(name, " ")
+    t = flat(nf(title, lang)).replace(name, " ")
     if lang in NOSPACE and nospace(t): c = "".join(ch for ch in t if ch.isalnum()); return {c[i:i + 2] for i in range(len(c) - 1)}
     return {w[:7] for w in re.findall(r"\w+", t) if (len(w) >= 4 or w.isdigit()) and w not in STOP}
 def confirmed(A):
@@ -121,3 +139,26 @@ def confirmed(A):
             else: same = bool(set(A[i][1]) & set(A[j][1])) and (both >= 2 or both >= 1 and any(w.isdigit() and len(w) >= 3 or re.match(r"[a-z]{5}", w) for w in M[i] & M[j]))
             if same: n[i] += 1; n[j] += 1; own[i].add(A[j][5]); own[j].add(A[i][5])
     return [(*a, k) for a, k in zip(A, n) if k]
+
+ORDER = ["workdeath", "forced", "laundering", "bribery", "greenwash", "cartel", "insider", "tax", "pollution", "breach", "recall", "insolvency", "fraud", "harass", "rights", "strike"]
+def stories(A, gap=45):
+    """Splits one company's confirmed articles into the separate matters they are about: an article joins a matter when it says the same things, or, in another language, when it raises the same issue in the
+    same days. A matter ends after 45 quiet days. Returns [{"key", "a": [articles], "first", "last"}]."""
+    import datetime; D = lambda s: datetime.date(int(s[:4]), int(s[4:6]), int(s[6:8])).toordinal(); C = []
+    for a in sorted(A, key=lambda x: x[0]):
+        core = [i for i in ORDER if i in a[1]]; key = core[0] if core else "legal"; m = marks(a[3], a[2], a[7]); d = D(a[0]); best = None
+        for c in C:
+            if d - c["d1"] > gap or key != "legal" and c["key"] != "legal" and c["key"] not in core: continue
+            w = c["w"].get(a[2])
+            if w:
+                n = c["n"][a[2]]; ov = sum(1 for x in m if w[x] >= max(1, .12 * min(n, 60))); s = ov / max(3, min(len(m), 7))
+                if ov < 2 or s < .3: continue
+                s += .15 * (c["key"] == key)
+            elif key != "legal" and c["key"] == key and d - c["d1"] <= 3: s = .2 + .01 * min(10, len(c["a"]))
+            else: continue
+            if best is None or s > best[0]: best = (s, c)
+        if best: c = best[1]
+        else: c = {"key": key, "a": [], "d1": d, "w": {}, "n": collections.Counter()}; C.append(c)
+        if c["key"] == "legal" and key != "legal": c["key"] = key
+        c["a"].append(a); c["d1"] = d; c["n"][a[2]] += 1; c["w"].setdefault(a[2], collections.Counter()).update(m)
+    return C
