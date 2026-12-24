@@ -63,7 +63,7 @@ def cfpb():
         for a in A:
             d = re.search(r'datetime="(\d{4}-\d\d-\d\d)', a); m = re.search(r'(?s)o-post-preview__title">\s*<a href="([^"]+)">(.*?)</a>', a); x = T((re.search(r'(?s)o-post-preview__description">(.*?)</div>', a) or ["", ""])[1])
             if not d or not m: continue
-            st["cfpb_read"] += 1; how = "settlement" if re.search(r"issued an order|consent order|settle|stipulated|proposed final judgment", x, re.I) else "charged_or_sued"
+            st["cfpb_read"] += 1; x = re.sub(r"[^.,]{0,60}\$[\d.,]+ (?:billion|million|trillion) in (?:total |consolidated )?assets", "", x); how = "settlement" if re.search(r"issued an order|consent order|settle|stipulated|proposed final judgment", x, re.I) else "charged_or_sued"
             add(d[1], "US Consumer Financial Protection Bureau", split(T(m[2])) or [T(m[2])][: 1 if CO.search(T(m[2])) else 0], how, "Consumer finance", money(x), "https://www.consumerfinance.gov" + m[1], x or T(m[2]))
 def nydfs():
     for pg, sub in (("enforcement_actions", "Banking and money transmission"), ("enforcement_actions_Insurance", "Insurance"), ("enforcement_actions_mortgage", "Mortgages")):
@@ -365,4 +365,5 @@ if __name__ == "__main__":
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
             if l and ('"debarred"' not in l or not st["bank_bans_read"]) and ('"UK HM Revenue and Customs"' not in l or not st["hmrc_read"]): r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
+    import case_outcomes; case_outcomes.apply(R, store, st)   # how each case ended, so a dropped case is never shown as a charge
     store.put("src/notices/regulator_actions.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in sorted(R.values(), key=lambda r: r[0], reverse=True)).encode())); print("actions", len(R), dict(st), flush=True)
