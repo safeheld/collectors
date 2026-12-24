@@ -15,7 +15,7 @@ def keys(c, n):   # how one number may be written on either side
     if c == "BR" and len(n) >= 12: out.add(n.zfill(14)[:8].lstrip("0"))      # branch number -> company root
     if c == "JP" and len(n) == 13: out.add(n[1:].lstrip("0"))                # 13-digit corporate number = check digit + registry number
     return out
-def index(builds=("uk-v1", "ee-v1", "cz-v1")):
+def index(builds=("uk-v1", "ee-v1", "cz-v1", "ru-v1", "live-v1")):
     ix = collections.defaultdict(dict)
     for b in builds:
         for i in range(NS):
@@ -63,4 +63,10 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "CO" and re.match(r"[89]\d{8,9}$", n): return "CO-NIT:" + n[:9]
     if c == "BR" and re.match(r"\d{14}$", n): return "BR-CNPJ:" + n[:8]
     if c == "JP" and re.match(r"\d{13}$", n): return "JP-CN:" + n
+    if c == "RU" and re.match(r"[15]\d{12}$", n): return "RU-OGRN:" + n
+    if c == "RU" and re.match(r"\d{10}$", n): return "RU-INN:" + n
+    if c == "BG" and re.match(r"\d{9}(\d{4})?$", n): return "BG-EIK:" + n[:9]
+    if c == "KZ" and re.match(r"\d{12}$", n): return "KZ-BIN:" + n
+    if c == "HK" and re.match(r"\d{8}(000\d{8}|000)?$", n): return "HK-BR:" + n[:8]   # the business registration number, with or without its branch part
+    if c == "HK" and re.match(r"(CR)?\d{4,7}$", n): return "HK-CR:" + re.sub(r"^CR", "", n)
     return None
