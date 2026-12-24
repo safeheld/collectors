@@ -43,6 +43,9 @@ def sec(kind, how, auth):
             if not d or not m: continue
             n += 1; t = T(m[1]); add(d[1], auth, split(t), how, None, None, urllib.parse.urljoin("https://www.sec.gov", a[1]) if a else None, t)
     st[kind + "_read"] = n
+BRAND = {"FTX": "FTX Trading Ltd.", "Alameda": "Alameda Research LLC", "Binance": "Binance Holdings Limited", "Celsius": "Celsius Network LLC", "Voyager": "Voyager Digital, LLC", "Tether": "Tether Holdings Limited", "BitMEX": "HDR Global Trading Limited"}
+def firm(x):   # "FTX Trading, et al": a firm printed without its legal form; a person's name is never taken for one
+    n = re.sub(r",? et al\.?$", "", x).strip(" .,;"); return [n] if 1 < len(n.split()) < 6 and re.search(r"\b(?:Trading|Markets?|Capital|Holdings|Group|Exchange|Finance|Labs|Digital|Global|Network|Fund|Partners|Investments?|Futures|Securities|Ventures|Research)\b", n) else []
 def cftc():
     for p in range(NEW or 300):
         s = get(f"https://www.cftc.gov/LawRegulation/EnforcementActions/index.htm?page={p}"); b = re.search(r"(?s)<tbody>(.*?)</tbody>", s)
@@ -54,7 +57,10 @@ def cftc():
             for u, x in L[1:]:
                 x = T(x); m = re.match(r"(Amended Complaint|Complaint|Consent Order[^:]*|Order[^:]*|Default Judgment[^:]*|Judgment[^:]*|Final Order[^:]*)\s*[:,]\s*(.*)", x)
                 if m and not re.search("whistleblow|TRO|restraining|exempt", x, re.I):
-                    for n in split(m[2]): got[n] = "charged_or_sued" if "Complaint" in m[1] and got.get(n) != "settlement" else "settlement"
+                    for n in split(m[2]) or firm(m[2]): got[n] = "charged_or_sued" if "Complaint" in m[1] and got.get(n) != "settlement" else "settlement"
+            if not got and re.search(r"\b(?:against|charges|fines|orders)\b", title, re.I):   # the headline names a well-known firm by its brand and the papers name only its people
+                for k, n in BRAND.items():
+                    if re.search(rf"\b(?:against|charges|fines|orders)\b.*\b{k}\b", title, re.I): got[n] = "judgment" if re.search(r"judgment", title, re.I) else "charged_or_sued" if re.search(r"charges", title, re.I) else "settlement"
             for h in set(got.values()): add(d[1], "US Commodity Futures Trading Commission", [n for n in got if got[n] == h], h, "Derivatives and commodities", money(title), url, title)
 def cfpb():
     for p in range(1, (NEW or 40) + 1):
