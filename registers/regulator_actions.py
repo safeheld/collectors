@@ -181,6 +181,26 @@ def sfc_hk():
             how = "fined" if re.search(r"(?:SFC|SFAT|Tribunal|Court).{0,60}\bfin(?:es?|ed)\b", t) else "order" if re.search(r"^SFC (?:publicly )?(?:reprimands|suspends dealings|issues restriction notice|revokes|bans)", t) else "convicted" if re.search(r"\bconvicted\b|pleads? guilty|pleaded guilty", t, re.I) and not re.search(r"acquit", t, re.I) else "charged_or_sued" if any(re.search(r"(?:proceedings|prosecution|legal action|charges|summons(?:es)?)\b.{0,25}\b(?:against|for)\s+(?:the )?" + re.escape(re.findall(r"[A-Za-z0-9]{3,}", n)[0]) + r"|\bsues (?:the )?" + re.escape(re.findall(r"[A-Za-z0-9]{3,}", n)[0]) + "|^" + re.escape(re.findall(r"[A-Za-z0-9]{3,}", n)[0]) + r".{0,60}(?:faces|charged)", t, re.I) for n in C) else None
             if not how: st["sfc_hk_other"] += 1; continue
             add(x["issueDate"][:10], "Hong Kong Securities and Futures Commission", C if how != "fined" or len(C) == 1 else C[:4], how, "Trading in its shares suspended by the regulator" if "suspends dealings" in t else "Securities", hkd(t) if how == "fined" else None, f"https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo={x['newsRefNo']}", t, "HKD")
+def jfsa():
+    """Every published action by Japan's Financial Services Agency since 2002, from its own spreadsheet, with the company's official number from 2016 on. Before 2016 there is no number, so only names that say bank, broker or insurer are kept: a common name proves nothing."""
+    import datetime, io, subprocess
+    try: import openpyxl
+    except ImportError: subprocess.run([sys.executable, "-m", "pip", "install", "-q", "openpyxl"]); import openpyxl
+    u = "https://www.fsa.go.jp/status/s_jirei/"; b = urllib.request.urlopen(urllib.request.Request(u + "s_jirei.xlsx", headers=UA), timeout=120).read()
+    ACT = [("業務廃止命令", "ordered_to_close", "Ordered to close the business"), ("取消", "licence_cancelled", "Registration cancelled"), ("業務停止命令", "suspended", "Ordered to suspend business"), ("登録拒否", "order", "Registration refused"), ("業務改善命令", "order", "Business improvement order"), ("資産の国内保有命令", "order", "Ordered to keep assets in Japan"), ("管理", "order", "Placed under an administrator"), ("", "order", "Administrative order")]
+    LAW = [("金融商品取引法", "Financial Instruments and Exchange Act"), ("資金決済法", "Payment Services Act"), ("保険業法", "Insurance Business Act"), ("貸金業", "Money Lending Business Act"), ("信託業法", "Trust Business Act"), ("銀行法", "Banking Act"), ("証券取引法", "Securities and Exchange Act"), ("金融先物取引法", "Financial Futures Trading Act"), ("本人確認法", "Customer Identification Act")]
+    WHY = [("システム", "system failures"), ("行政官庁の処分違反|行政処分違反|命令違反", "breach of an earlier order"), ("支払管理", "failures in paying insurance claims"), ("顧客情報", "poor protection of customer data"), ("財産状況|破綻", "financial condition"), ("収益目標", "missed its recovery plan"), ("投資者", "harm to investors"), ("法令違反", "breach of law"), ("登録取消し?要件", "no longer met the conditions of registration"), ("管理態勢|管理体制|経営管理|内部管理", "weak controls")]
+    SEC = [("暗号資産", "Crypto-assets"), ("資金移動", "Payments"), ("前払", "Prepaid payment"), ("貸金", "Lending"), ("保険", "Insurance"), ("銀行|信用金庫|信用組合|労働金庫|農水", "Banking"), ("", "Securities and investment")]
+    hit = lambda T, x: next((v for v in T if v[0] in (x or "")), None)
+    for r in openpyxl.load_workbook(io.BytesIO(b), read_only=True).worksheets[0].iter_rows(values_only=True):
+        if len(r) < 11 or not r[5] or not r[1]: continue
+        d = r[1].strftime("%Y-%m-%d") if hasattr(r[1], "strftime") else (datetime.date(1899, 12, 30) + datetime.timedelta(int(r[1]))).isoformat() if str(r[1]).isdigit() else None
+        n = re.sub(r"\s+", " ", str(r[5]).replace("\u3000", " ")).strip(); num = re.sub(r"\D", "", str(r[6] or "")); num = num if len(num) == 13 else ""; st["jfsa_read"] += 1
+        if not d or not num and not re.search("銀行|証券|證券|保険|信用金庫|信用組合|労働金庫|生命|火災|海上|信託", n): st["jfsa_person_or_unclear"] += 1; continue
+        a = hit(ACT, str(r[8])); law = hit(LAW, str(r[7])); why = list(dict.fromkeys(w for p, w in WHY if re.search(p, str(r[10] or ""))))[:2]; sec = next(v for p, v in SEC if re.search(p, f"{r[4]}{r[3]}" ))
+        lift = "The order has since been lifted. " if r[2] == "済" else ""
+        t = f"{a[2]}{' under the ' + law[1] if law else ''}{': ' + ' and '.join(why) if why else ''}"
+        R[(d, "Japan Financial Services Agency", re.sub(r"\W", "", n.lower()) + a[1])] = [d, "Japan Financial Services Agency", n, a[1], sec, None, u + "kouhyou.html", t + (". " + lift.strip() if lift else ""), "JPY", 1, "JP", None, f"JP-CN:{num}" if num else None]; st["Japan Financial Services Agency"] += 1
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
     import csv, io, pycountry
@@ -199,9 +219,9 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk}
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
