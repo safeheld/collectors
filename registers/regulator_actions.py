@@ -268,7 +268,8 @@ def frc():
         n = re.sub(r"\s*\(formerly.*", "", WHO.get(T(C[0]), T(C[0]))); g = re.search(r'(?s)Imposed Sanctions:.*?href="([^"]+)"[^>]*>\s*(\d{1,2}) (\w+) (20\d\d)', C[4])
         if not g or not re.search(r"\bLLP|Limited|Ltd", n): continue
         day = time.strftime("%Y-%m-%d", time.strptime(f"{g[2]} {g[3][:3]} {g[4]}", "%d %b %Y")); u = urllib.parse.urljoin("https://www.frc.org.uk", g[1]); b = PLAIN(get(u)); k = re.search(r"(?i)(?:sanctions against|sanction|fine)", b); b = b[k.start():k.start() + 5000] if k else b[:5000]
-        amt = CUR(" ".join(x for x in re.split(r"(?<=[.;])\s", b) if re.search(r"fine|financial sanction", x, re.I) and re.search(re.escape(n.split()[0]), x + b[:200], re.I)), "\u00a3")
+        w = re.search(r"(?:financial (?:sanction|penalty)|fined?)\b[^\u00a3]{0,40}\u00a3.{0,420}", b); w = re.split(r"\b(?:Mr|Ms|Mrs|Dr|A published|Non-financial|severely)\b", w[0])[0] if w else ""   # the firm's own sanction comes first; what it pays is the figure after any reduction
+        V = [CUR(x, "\u00a3") for x in re.findall(r"\u00a3\s?[\d,.]+\s?(?:million|m\b)?", w)]; amt = (V[0] if re.search(r"(?:discounted|reduced) from", w) else V[-1] if len(V) > 1 and re.search(r"(?:to|is|of) \u00a3[^\u00a3]*$", w) else V[0]) if V else None
         R[(day, "UK Financial Reporting Council", re.sub(r"\W", "", n.lower()) + T(C[1])[:20])] = [day, "UK Financial Reporting Council", n, "fined" if amt else "sanctioned", "Audit", amt, u, f"Sanctioned over its work on {T(C[1])}", "GBP", 1]; st["UK Financial Reporting Council"] += 1
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
