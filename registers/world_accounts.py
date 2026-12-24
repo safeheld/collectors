@@ -1,8 +1,9 @@
 """Company accounts from official open data, in one shape: {"id": "<scheme>:<number>", "d": period end, "ccy", "cur": {...}, "prev": {...}}.
 fr  France: turnover, profits and solvency ratios from accounts filed at the commercial courts (INPI / Ministry of the Economy open data)
 lv  Latvia: annual report figures (Register of Enterprises open data)      ee  Estonia: annual report elements (e-Business Register open data)
+br  Brazil: yearly accounts of companies registered with the Securities Commission (CVM open data, ODbL), with the auditor's doubt about continuing in business
 us  SEC: annual figures of every 10-K, 20-F and 40-F filer, with listing, sector, state of incorporation and address (public domain)
-Usage: world_accounts.py fr|lv|ee|us. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
+Usage: world_accounts.py fr|lv|ee|us|br. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
 import collections, csv, datetime, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 from multiprocessing import get_context
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
@@ -134,6 +135,39 @@ def sec(nm):
         r.update({"d": ends[0], "ccy": next((s[k][ends[0]][1] for k in ("turnover", "net_assets", "profit_after_tax") if ends[0] in s[k]), "USD"), "cur": at(ends[0]), "prev": at(prev) if prev else {}})
     else: r["prev"] = {}
     return r
+def br():
+    st = collections.Counter(); by = collections.defaultdict(dict); doubt, whole = {}, {}; y = datetime.date.today().year
+    KEY = [("BPA", r"1$", "total_assets", None), ("BPA", r"1\.01$", "current_assets", r"(?i)circulante"), ("BPP", r"2\.01$", "creditors_within_one_year", r"(?i)circulante"), ("BPP", r"2\.\d+$", "net_assets", r"(?i)^patrim.nio l.quido"), ("BPA", r"1\.01\.01$", "cash", r"(?i)caixa"),
+           ("DRE", r"3\.01$", "turnover", r"(?i)receita"), ("DRE", r"3\.\d+$", "profit_after_tax", r"(?i)^lucro.*(?:consolidado )?do per.odo|^lucro ou preju.zo l.quido"), ("DRE", r"3\.\d+$", "profit_before_tax", r"(?i)^resultado antes dos tributos")]
+    for year in (y - 2, y - 1, y):
+        f = f"/tmp/dfp_{year}.zip"
+        if not os.path.exists(f): fetch(f"https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{year}.zip", f)
+        z = zipfile.ZipFile(f); rd = lambda n: csv.DictReader(io.TextIOWrapper(z.open(n), encoding="cp1252", errors="replace", newline=""), delimiter=";")
+        for basis in ("ind", "con"):   # group accounts, where there are any, speak instead of the company's own
+            G = collections.defaultdict(dict)
+            for sheet in ("BPA", "BPP", "DRE"):
+                n = f"dfp_cia_aberta_{sheet}_{basis}_{year}.csv"
+                if n not in z.namelist(): continue
+                for r in rd(n):
+                    for sh, code, k, words in KEY:
+                        if sh != sheet or not re.match(code, r["CD_CONTA"]) or words and not re.search(words, r["DS_CONTA"]): continue
+                        if r.get("DT_INI_EXERC") and (datetime.date.fromisoformat(r["DT_FIM_EXERC"]) - datetime.date.fromisoformat(r["DT_INI_EXERC"])).days < 300: continue
+                        v = float(r["VL_CONTA"] or 0) * (1000 if r["ESCALA_MOEDA"].startswith("MIL") else 1); G[(re.sub(r"\D", "", r["CNPJ_CIA"])[:8], r["DT_FIM_EXERC"])].setdefault(k, round(v)); break
+            for (i, d), c in G.items():
+                if any(c.values()): by[i][d] = c; whole[(i, d)] = basis == "con"
+        n = f"dfp_cia_aberta_parecer_{year}.csv"
+        if n in z.namelist():
+            for r in rd(n):
+                t = " ".join(str(v) for v in r.values())
+                if re.search(r"(?i)incertezas?\s+(?:relevantes?|significativas?|materia(?:l|is))\s+relacionadas?\s+(?:com|a|à|ao)\s*(?:a|à)?\s*(?:capacidade\s+de\s+)?continuidade|indicam?\s+a\s+exist.ncia\s+de\s+(?:uma\s+)?incerteza", t): doubt[(re.sub(r"\D", "", r["CNPJ_CIA"])[:8], r["DT_REFER"])] = 1   # the section heading an auditor uses only when there is one; the standard wording in every report ("if we conclude that there is...") does not count
+    out = []
+    for i, d, c, p in two(by):
+        if d < f"{y - 3}": st["too_old"] += 1; continue
+        e = {"id": "BR-CNPJ:" + i, "d": d, "ccy": "BRL", "cur": c, "prev": p}
+        if whole.get((i, d)): e["group_accounts"] = True
+        if (i, d) in doubt: e["going_concern_doubt"] = True; st["doubt"] += 1
+        out.append(e)
+    save("br", out, st)
 def us():
     fetch("https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip", "/tmp/facts.zip"); fetch("https://www.sec.gov/Archives/edgar/daily-index/bulkdata/submissions.zip", "/tmp/subs.zip")
     names = [n for n in zipfile.ZipFile("/tmp/facts.zip").namelist() if n.endswith(".json")]; st = collections.Counter(files=len(names)); out = []
@@ -142,4 +176,4 @@ def us():
             if not r: st["no_submission_record"] += 1; continue
             out.append(r); st["with_accounts"] += "d" in r; st["with_lei"] += "lei" in r; st["listed"] += "exchanges" in r
     save("us", out, st)
-if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us}[sys.argv[1]]()
+if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br}[sys.argv[1]]()

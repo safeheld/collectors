@@ -53,6 +53,18 @@ def taiwan(W):
             cap[r[1]] = int(r[4]) if r[4].isdigit() else 0
             if r[1] not in name: ban[key(r[3])].add(r[1])
         elif "分公司" in r[6] and re.fullmatch(r"\d{8}", r[2]) and r[2] != r[1]: heads.append((r[2], r[1]))
+    # companies whose shares are traded or publicly offered: ticker, exchange, website, auditor, shares in issue, and holders of a tenth or more
+    LIST, BIG, CODE = {}, collections.defaultdict(list), {}
+    for f, mk in (("https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "Taiwan Stock Exchange"), ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O", "Taipei Exchange"), ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_R", "Taipei Exchange, emerging board"), ("https://openapi.twse.com.tw/v1/opendata/t187ap03_P", None)):
+        for r in json.load(open(fetch(f, f.rsplit("/", 1)[-1] + ".json"), encoding="utf-8")):
+            g = lambda *k: next((clean(r[x]) for x in k if r.get(x) and clean(r[x]) not in ("－", "-", "無")), None); i = g("營利事業統一編號", "UnifiedBusinessNo.")
+            if not re.fullmatch(r"\d{8}", i or ""): continue
+            n = re.sub(r"\D", "", g("已發行普通股數或TDR原股發行股數", "IssueShares") or ""); w = re.search(r"((?:[a-z0-9\-]+\.)+[a-z]{2,8})", (g("網址", "WebAddress") or "").lower()); aud = g("簽證會計師事務所", "AccountingFirm") or ""
+            CODE[g("公司代號", "SecuritiesCompanyCode")] = i; LIST[i] = no({"tickers": [g("公司代號", "SecuritiesCompanyCode")] if mk else None, "exchanges": [mk] if mk else None, "website": re.sub(r"^www\.", "", w[1]) if w else None, "trading_name": g("英文簡稱", "Symbol"), "auditor": next((e for k, e in (("勤業", "Deloitte"), ("資誠", "PwC"), ("安侯", "KPMG"), ("安永", "EY")) if k in aud), aud or None), "_n": int(n) if n else None}); st["tw_listed"] += bool(mk)
+    for f in ("https://openapi.twse.com.tw/v1/opendata/t187ap02_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap02_O"):
+        for r in json.load(open(fetch(f, f.rsplit("/", 1)[-1] + ".json"), encoding="utf-8")):
+            i = CODE.get(clean(r.get("公司代號") or r.get("SecuritiesCompanyCode"))); h = clean(r.get("大股東名稱"))
+            if i and len(h) > 1: BIG[i].append(h)
     N = collections.Counter(a for a, _ in heads); sent = collections.Counter()
     for a, b in heads:   # a chain with thousands of shops: every shop knows its head office, the head office carries the count and the first hundred
         sent[a] += 1; put = both if sent[a] <= 100 else lambda W, l: W.put("links", l["to"], no(l))
@@ -73,11 +85,11 @@ def taiwan(W):
         if len(r) >= 4 and re.fullmatch(r"\d{8}", r[0]) and not VACANT.search(r[2]): name.setdefault(r[0], re.sub(r"[(（]無統編[)）]", "", r[1]).strip()); J[r[0]].append((r[2], roc(r[3])))
     for i, n in name.items():
         b = company_bid("TW-BAN", i); stock = "股份" in n; L = D.get(i, []); ev = {"src": src, "seen": DAY, "url": url}
-        W.put("entities", b, {"bid": b, "kind": "company", "name": n, "ids": [f"TW-BAN:{i}"], "country": "TW", **({"capital": cap[i], "capital_currency": "TWD"} if cap.get(i) else {}), **({"branches": N[i]} if N.get(i) else {}), "ev": ev}); W.put("ids", b, {"id": f"TW-BAN:{i}", "bid": b, "method": "official_id"}); st["tw_companies"] += 1
+        W.put("entities", b, {"bid": b, "kind": "company", "name": n, "ids": [f"TW-BAN:{i}"], "country": "TW", **({"capital": cap[i], "capital_currency": "TWD"} if cap.get(i) else {}), **({"branches": N[i]} if N.get(i) else {}), **{k: v for k, v in LIST.get(i, {}).items() if k[0] != "_"}, "ev": ev}); W.put("ids", b, {"id": f"TW-BAN:{i}", "bid": b, "method": "official_id"}); st["tw_companies"] += 1
         held = {}   # the shares belong to the company spoken for, once, however many people speak for it
         for role, p, corp, q in L:
             if not VACANT.search(p) or corp: held[corp or p] = max(held.get(corp or p, 0), q)
-        whole = cap.get(i, 0) / (10 if stock else 1); tot = sum(held.values()); ok = whole > 0 and 0 < tot <= whole * 1.005   # a share is NT$10 unless the company says otherwise: where the board would hold more than the whole company, no percentage is given
+        issued = LIST.get(i, {}).get("_n"); whole = issued or cap.get(i, 0) / (10 if stock else 1); tot = sum(held.values()); ok = whole > 0 and 0 < tot <= whole * 1.005   # a share is NT$10 unless the company says otherwise: where the board would hold more than the whole company, no percentage is given
         st["tw_with_percentages"] += ok; st["tw_board_holds_all"] += ok and tot >= whole * .995; who = {}; roles = collections.defaultdict(list)
         for role, p, corp, q in L:
             if VACANT.search(p) or len(p) < 2: st["tw_empty_seats"] += 1; continue
@@ -96,8 +108,15 @@ def taiwan(W):
             else: x, m, cf = person_bid(f"TW-PERSON-LOCAL:{i}|{h}"), "unresolved_local", 0.5
             pc = min(100.0, round(100 * q / whole, 2)) if ok else None
             if x == b: st["tw_own_shares"] += 1; continue
-            both(W, {"from": x, "to": b, "type": "controls" if pc and pc >= 25 else "holds_shares", "role": "Shareholder", "share_pct": pc if pc and pc >= 25 else None, "pct": pc if pc and pc < 25 else None, "shares" if stock else "capital_held": q, "share_from": "worked out from the shares held and the registered capital" if pc else None, "status": "active", "basis": "source_states", "conf": cf, "method": m, "ev": ev})
+            both(W, {"from": x, "to": b, "type": "controls" if pc and pc >= 25 else "holds_shares", "role": "Shareholder", "share_pct": pc if pc and pc >= 25 else None, "pct": pc if pc and pc < 25 else None, "shares" if stock else "capital_held": q, "share_from": ("worked out from the shares held and the shares in issue" if issued else "worked out from the shares held and the registered capital") if pc else None, "status": "active", "basis": "source_states", "conf": cf, "method": m, "ev": ev})
             st["tw_owners" if pc and pc >= 25 else "tw_shareholders"] += 1; st["tw_owned_by_company"] += bool(org)
+        for h in BIG.get(i, ()):   # a holder of a tenth or more who has no seat on the board
+            if h in held or any(key(h) == key(z) for z in held): continue
+            org = BODY.search(h) and len(h) > 4 or GOV.search(h)
+            if re.search(r"專戶|託管|受託", h): st["tw_nominee_accounts"] += 1; continue   # shares kept by a bank for somebody else name the bank, not the owner
+            if org: x, m, cf, _ = firm(h)
+            else: x, m, cf = person_bid(f"TW-PERSON-LOCAL:{i}|{h}"), "unresolved_local", 0.5; W.put("entities", x, {"bid": x, "kind": "person", "name": h, "country": "TW", "method": m})
+            if x != b: both(W, {"from": x, "to": b, "type": "holds_shares", "role": "Shareholder of 10% or more", "share_band": "10-to-100", "status": "active", "basis": "source_states", "conf": cf, "method": m, "ev": {"src": "tw-twse", "seen": DAY, "url": "https://openapi.twse.com.tw/"}}); st["tw_big_holders"] += 1
         for p, d in J.get(i, ()):
             x = person_bid(f"TW-PERSON-LOCAL:{i}|{p}")
             if x not in who: W.put("entities", x, {"bid": x, "kind": "person", "name": p, "country": "TW", "method": "unresolved_local"}); who[x] = 1
@@ -170,7 +189,8 @@ def argentina(W):
 LAND = {"Brasil": "BR", "Estados Unidos": "US", "Itália": "IT", "Bahamas": "BS", "Luxemburgo": "LU", "Holanda": "NL", "Países Baixos": "NL", "Espanha": "ES", "Canadá": "CA", "México": "MX", "China": "CN", "Ilhas Virgens (Britânicas)": "VG", "Suíça": "CH", "Grã-Bretanha (Reino Unido, UK)": "GB", "Reino Unido": "GB", "Escócia": "GB", "Inglaterra": "GB", "Colômbia": "CO", "Ilhas Cayman": "KY", "Cayman": "KY", "Cingapura": "SG", "França": "FR",
     "Barbados": "BB", "Japão": "JP", "Argentina": "AR", "Bermudas": "BM", "Emirados Árabes Unidos": "AE", "Portugal": "PT", "Alemanha": "DE", "Áustria": "AT", "Bélgica": "BE", "Chile": "CL", "Uruguai": "UY", "Paraguai": "PY", "Peru": "PE", "Panamá": "PA", "Hong Kong": "HK", "Irlanda": "IE", "Israel": "IL", "Índia": "IN", "Austrália": "AU", "Coreia do Sul": "KR", "Coréia do Sul": "KR", "Suécia": "SE", "Noruega": "NO", "Dinamarca": "DK", "Finlândia": "FI", "Ilhas Virgens (Americanas)": "VI", "Curaçao": "CW", "Malta": "MT", "Chipre": "CY", "Guernsey": "GG", "Jersey": "JE", "Liechtenstein": "LI", "Mônaco": "MC", "Arábia Saudita": "SA", "Catar": "QA", "Kuwait": "KW", "África do Sul": "ZA", "Maurício": "MU", "Taiwan": "TW", "Tailândia": "TH", "Venezuela": "VE", "Equador": "EC", "Bolívia": "BO"}
 SEAT = [(r"Diretor Presidente", "Chief executive"), (r"Rela[cç][oõ]es com Investidores|Rel\. Invest", "Investor relations director"), (r"Diretor Financeiro", "Finance director"), (r"Diretor Vice", "Vice president"), (r"Presidente do (?:Conselho|C\.A)", "Chair of the board"), (r"Vice Pres", "Vice chair of the board"), (r"C\.F\.", "Member of the audit council"), (r"Independente", "Independent board member"), (r"Conselh", "Board member"), (r"Diretor", "Director")]
-REL = [(r"(?i)controle comum|mesmo grupo|mesmo controlador|same group", "company of the same group"), (r"(?i)controladora|controlador|acionista", "its shareholder"), (r"(?i)controlada|subsidi|SPE|propósito", "its subsidiary"), (r"(?i)coligad|joint|empreendimento", "a company it part-owns"), (r"(?i)administrador|diretor|conselh|membro", "a director or a company of a director")]
+REL = [(k, e) for k, e in ((r"(?i)comum|mesm[oa]s?\b|\bgrupo|\bligad|controlad\w*\s+(?:indiretamente\s+)?p(?:or|el[oa]s?)\s+(?:acionist|control|holding|integrant|sr)|subsidi\w+\s+d[oa]\s+(?:acionist|control)|controlad\w+\s+(?:indireta\s+)?d[oa]\s+(?:acionist|control)", "company of the same group"), (r"(?i)administra(?:dor|..o)|pessoal.chave|diretor|conselh|parente|fam.lia|c.njuge", "a director, or a person or company close to one"),
+    (r"(?i)^(?:empresa|sociedade|entidade)?s?\s*(?:controlada|subsidi)|companhia . controladora|\bSPE\b|prop.sito espec", "its subsidiary"), (r"(?i)^(?:a\s+)?(?:acionista|controlador|s.cio)|. acionista", "its shareholder"), (r"(?i)coligad|joint|participa..o|empreendimento", "a company it part-owns"))]
 def listed_brazil(W):
     y = int(DAY[:4]); base = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/FRE/DADOS/"; url = "https://dados.cvm.gov.br/dataset/cia_aberta-doc-fre"; done = set(); ent = {}; dig = lambda v: re.sub(r"\D", "", v or ""); num = lambda v: float(v) if re.fullmatch(r"\d+(\.\d+)?", v or "") else None
     ev = {"src": "br-cvm", "seen": DAY, "url": url}
@@ -185,7 +205,9 @@ def listed_brazil(W):
         return b, "name", 0.7, c, False
     def human(name, doc, born=None):
         d = dig(doc); w = " ".join(norm(name)); m = "***" + d[3:9] + "**" if len(d) == 11 and len(set(d)) > 1 else ""   # written the way the tax register writes it, so a listed company's director is the same person there
-        b = person_bid(f"BR-PERSON:{w}|{m}") if m else person_bid(f"BR-PERSON-LOCAL:cvm|{w}")
+        b = person_bid(f"BR-PERSON:{w}|{m}") if m else person_bid(f"BR-PERSON-LOCAL:cvm|{w}"); k = (m, w[:4])
+        if m and "?" in name and k in known_: return known_[k]   # one filing lost its accents ("ALT?RIO"): the clean spelling of the same person stands
+        if m and "?" not in name: known_.setdefault(k, (b, "name+masked_id", 0.9))
         if b not in ent or born and not ent[b]: ent[b] = born or ""; W.put("entities", b, no({"bid": b, "kind": "person", "name": name.title() if name.isupper() else name, "country": "BR" if m else None, "birth": born, "method": "name+masked_id" if m else "unresolved_local"}))
         return b, "name+masked_id" if m else "unresolved_local", 0.9 if m else 0.5
     for year in (y, y - 1):   # this year's form; last year's for a company that has not filed again
@@ -226,7 +248,7 @@ def listed_brazil(W):
             if x == a: continue
             both(W, {"from": a, "to": x, "type": "related_party_deal", "relation": rel, "side": side, "deals": len(L), "value": round(sum(y[0] for y in L)) or None, "largest": round(max(y[0] for y in L)) or None, "currency": "BRL", "from_date": min((y[1] for y in L if y[1]), default=None), "to_date": max((y[1] for y in L if y[1]), default=None), "status": "reported", "basis": "source_states", "conf": 0.9 if dig(doc) else 0.6, "ev": ev}); st["br_related_deals"] += len(L); st["br_related_pairs"] += 1
         done |= now
-LANDOF, seen_ = {}, set()   # home country of each holder in the form, so that a holder further up is recognised by the same country
+known_ = {}; LANDOF, seen_ = {}, set()   # home country of each holder in the form, so that a holder further up is recognised by the same country
 def lands():
     y = int(DAY[:4])
     for year in (y, y - 1):

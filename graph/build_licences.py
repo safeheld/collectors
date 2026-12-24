@@ -56,7 +56,7 @@ def scan(t):   # one shard of one register: what it says about the names and num
             else: out.append(("E" if gl else "R", k, r["bid"]))
     return out
 from multiprocessing import get_context
-with get_context("fork").Pool(4, maxtasksperchild=64) as pool:
+with get_context("fork").Pool(int(os.environ.get("POOL") or 4), maxtasksperchild=64) as pool:
     for res in pool.imap_unordered(scan, [(b, kind, i) for b in BUILDS for kind in (("ids", "entities") if b in ("uk-v1", "fr-v1") else ("entities",)) for i in range(NS)], chunksize=4):
         for x in res:
             if x[0] == "L": lei_bid[x[1]] = x[2]
