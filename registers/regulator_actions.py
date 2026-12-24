@@ -21,7 +21,7 @@ def split(s):   # "Alpha LLC, Beta Inc. and Jane Doe": the companies in a list o
     if len(re.findall(r"\b(?:Inc|Corp|Ltd|LLC)\.? (?=[A-Z][a-z])", s)) >= 2: s = re.sub(r"\b(Inc|Corp|Ltd|LLC)(\.?) (?=[A-Z][A-Za-z])", r"\1\2; ", s)   # a list printed without commas
     s = re.sub(rf",\s+({HARD}\b\.?)", lambda m: "\x01" + m[1], s)   # the comma before a legal form belongs to the name
     out = []
-    for x in re.split(r";|,(?! (?:N\.A|New York Branch))|\band\b(?= (?:the )?[A-Z])(?![^,;]{0,25}\b(?:Company|Co\.|Sons|Trust Company|Associates|Partners|Bank|Trust)\b)|/(?=[A-Z])| f/k/a | d/b/a | a/k/a | formerly known as | doing business as ", s):
+    for x in re.split(r";|,(?! (?:N\.A|New York Branch))|\band\b(?= (?:the )?[A-Z])(?![^,;]{0,25}\b(?:Company|Co|Sons|Trust Company|Associates|Partners|Bank|Trust)\b)|/(?=[A-Z])| f/k/a | d/b/a | a/k/a | formerly known as | doing business as ", s):
         x = re.sub(r"^(?:and|the|as well as|SEC v\.|CFTC v\.)\s+", "", x.replace("\x01", ", ").strip(" .,;:"), flags=re.I).strip()
         if 3 < len(x) < 110 and re.search(r"[A-Za-z]{3}|\d{3}", re.sub(rf"\b(?:{HARD}|LLP|LLC)\b", "", x)) and CO.search(x) and not generic(x) and re.match(r"[A-Z0-9]", x) and not re.search(r"\b(Esq|CPA|Jr|M\.D|Commission|Department of|Attorney General)\b", x): out.append(x + ("." if re.search(r"\b(?:Inc|Corp|Ltd|Co|L\.P|N\.A|S\.A)$", x) else ""))
     return list(dict.fromkeys(out))[:12]
