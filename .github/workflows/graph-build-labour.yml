@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-      - run: df -h / && python3 graph/build_labour.py
+      - run: python3 registers/us_goods_risk.py; df -h / && python3 graph/build_labour.py
