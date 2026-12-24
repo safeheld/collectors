@@ -201,6 +201,31 @@ def jfsa():
         lift = "The order has since been lifted. " if r[2] == "済" else ""
         t = f"{a[2]}{' under the ' + law[1] if law else ''}{': ' + ' and '.join(why) if why else ''}"
         R[(d, "Japan Financial Services Agency", re.sub(r"\W", "", n.lower()) + a[1])] = [d, "Japan Financial Services Agency", n, a[1], sec, None, u + "kouhyou.html", t + (". " + lift.strip() if lift else ""), "JPY", 1, "JP", None, f"JP-CN:{num}" if num else None]; st["Japan Financial Services Agency"] += 1
+def hmrc():
+    """HM Revenue and Customs: companies penalised for deliberate tax defaults, and companies it names in connection with suspected tax avoidance schemes. Both lists are read whole each time and replace the last copy,
+    because the law takes a name off after a year. Sole traders, partners and directors are left out."""
+    import io, zipfile; api = "https://www.gov.uk/api/content/government/publications/"; MON = {m: i + 1 for i, m in enumerate("January February March April May June July August September October November December".split())}
+    CO_ = re.compile(r"\b(?:Ltd|Limited|LLP|PLC|CIC|OU|O\u00dc|Inc|LLC|FZE|FZ-LLC|GmbH)\b\.?", re.I)
+    def firm(n):
+        n = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", n)).strip(); n = re.split(r"\s+(?:t/a|trading as|formerly|see also)\b|\s[\u2013\u2014-]\s*see\b", n, flags=re.I)[0].strip(" ,.-")
+        m = list(CO_.finditer(n)); return n[: m[-1].end()] if m and len(n) > 6 else None
+    d = json.loads(get(api + "publishing-details-of-deliberate-tax-defaulters-pddd") or "{}"); page = "https://www.gov.uk/government/publications/publishing-details-of-deliberate-tax-defaulters-pddd"
+    for a in d.get("details", {}).get("attachments", []):
+        m = re.search(r"defaulters\W+(\w+) (20\d\d)", a.get("title") or ""); u = a.get("url") or ""
+        if not m or m[1] not in MON or not u.endswith(".ods"): continue
+        x = zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=90).read())).read("content.xml").decode()
+        for r in re.findall(r"(?s)<table:table-row.*?</table:table-row>", x):
+            C = [T(b) for _, b in re.findall(r"(?s)<table:table-cell([^>]*?)(?:/>|>(.*?)</table:table-cell>)", r)]; C += [""] * 6; st["hmrc_read"] += 1; n = firm(C[0])
+            if not n or not re.search(r"\u00a3", C[5]): continue
+            v = lambda q: round(float(re.sub(r"[^\d.]", "", q) or 0)); day = f"{m[2]}-{MON[m[1]]:02d}-01"
+            R[(day, "UK HM Revenue and Customs", re.sub(r"\W", "", n.lower()))] = [day, "UK HM Revenue and Customs", n, "tax_default", "Deliberate tax default", v(C[5]), page, f"Penalised for deliberately not paying tax, on \u00a3{v(C[4]):,} of tax or duty ({m[1]} {m[2]} list)", "GBP", 1]; st["hmrc_defaulters"] += 1
+    u = "named-tax-avoidance-schemes-promoters-enablers-and-suppliers/current-list-of-named-tax-avoidance-schemes-promoters-enablers-and-suppliers"; b = json.loads(get(api + u) or "{}").get("details", {}).get("body") or ""
+    for hid, h, t in re.findall(r'(?s)<h3 id="([^"]+)">(.*?)</h3>(.*?)(?=<h3|<h2|\Z)', b):
+        g = re.search(r"(?s)Details of persons? suspected.*?<td>(.*?)</td>", t); p = re.search(r"(?s)Date of publication.*?<td>\D*(\d{1,2}) (\w+) (20\d\d)", t)
+        if not g or not p or p[2] not in MON: continue
+        for n in {firm(T(q)) for q in re.split(r"<br ?/?>|</p>|</li>|;|\s/\s|:\s", html.unescape(re.sub(r"</?abbr[^>]*>", "", g[1])).replace("&", " & "))} - {None}:
+            if generic(n) or re.match(r"(?:Co|Associates|Consultancy|Payroll|Services|Solutions|Management|Group|Holdings) (?:Ltd|Limited)", n, re.I): st["hmrc_name_too_general"] += 1; continue
+            day = f"{p[3]}-{MON[p[2]]:02d}-{int(p[1]):02d}"; R[(day, "UK HM Revenue and Customs", re.sub(r"\W", "", n.lower()))] = [day, "UK HM Revenue and Customs", n, "tax_avoidance_named", "Tax avoidance", None, f"https://www.gov.uk/government/publications/{u}#{hid}", "Named in connection with a suspected tax avoidance scheme", "GBP", 1]; st["hmrc_promoters"] += 1
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
     import csv, io, pycountry
@@ -219,11 +244,11 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa}
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
-            if l and ('"debarred"' not in l or not st["bank_bans_read"]): r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
+            if l and ('"debarred"' not in l or not st["bank_bans_read"]) and ('"UK HM Revenue and Customs"' not in l or not st["hmrc_read"]): r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
     store.put("src/notices/regulator_actions.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in sorted(R.values(), key=lambda r: r[0], reverse=True)).encode())); print("actions", len(R), dict(st), flush=True)
