@@ -10,7 +10,10 @@ def token():
     return _tok[0]
 def why(e, o):
     print("storage retry", o, type(e).__name__, getattr(e, "code", ""), (e.read()[:160] if hasattr(e, "read") else str(e)[:120]), flush=True)
+SAVES, MOST = [0], int(os.environ.get("MAX_SAVES") or 5000)   # every file saved costs money: a job that would save more than this many stops itself
 def put(o, data):
+    SAVES[0] += 1
+    if SAVES[0] > MOST: print(f"STOPPED: this job tried to save more than {MOST} files", flush=True); os._exit(3)
     for t in range(9):
         try:
             r = urllib.request.Request(f"{STORE}/gh/put?o={urllib.parse.quote(o)}", data=data, method="PUT",

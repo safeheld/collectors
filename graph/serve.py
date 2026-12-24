@@ -1,11 +1,12 @@
 """Serving layer: re-partitions every graph build into 65,536 small files (by the first four hex characters of the permanent
 ID) so one company and its links are read in a fraction of a second, and writes the name index with each record's company
-group. Output: src/serve/{entities4|links4}/{wxyz}.jl.gz and src/serve/names3/{first 3 characters}.{job}.jl.gz
-Usage: serve.py <job> <jobs>"""
+group. The small files are saved together, 256 or more to a pack (graph/pack.py), under src/serve/pack/{version}/; graph/publish.py makes a finished version live.
+Usage: serve.py <job> <jobs>   (VER = the version, the same for every job of one refresh)"""
 import collections, gzip, os, sys, time, json, threading
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-import groups
+import groups; from pack import pack, slot
+VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; assert re.match(r"\d+$", VER); ROOT = f"src/serve/pack/{VER}"
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
 have = {k for k, _ in store.ls("src/graph/")}
 JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
@@ -44,10 +45,11 @@ def rank(e): return int(WELL.get(canon.get(e["bid"], e["bid"]), 0) + (200 if e.g
 TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "PROF", "PROFESSOR", "REV", "BARONESS"}
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING", "GMBH", "MBH", "KG", "SL", "SLU", "SAU", "SRL", "SARL", "SAS", "SASU", "LTDA", "PTY", "PTE", "SAB", "CV", "KK", "BVBA", "SPRL", "APS", "DOO", "SRO", "AD", "EOOD", "OU", "UAB", "SIA", "KFT", "SCA", "EIRL", "SPZOO", "OOO", "TOV", "LP", "LLP", "PLLC", "PC", "DAC", "PUBL", "INCORPORATED"}
 LEAD = {"THE", "AKTIEBOLAGET", "AKTIEBOLAG", "AB", "AS", "SOCIETE", "SA", "SAS", "SARL", "PT", "OOO", "OAO", "ZAO", "AO", "PAO", "PJSC", "JSC", "KABUSHIKI", "KAISHA", "KK", "GMBH", "NV", "BV", "OY", "FIRMA", "STE", "ETS"}
-fails, n = [], 0; gate = threading.Semaphore(64)   # bounded queue: a slow upload never piles the graph up in memory
-def up(o, lines):
-    try: store.put(o, gzip.compress(("\n".join(lines) + "\n").encode(), 6))
-    except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, flush=True)
+fails, n, saved = [], 0, 0; gate = threading.Semaphore(6)   # bounded queue: a slow upload never piles the graph up in memory
+def zipped(lines): return gzip.compress(("\n".join(lines) + "\n").encode(), 6)
+def save(o, pieces):   # one pack
+    try: store.put(o, pack(pieces))
+    except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, str(e)[:100], flush=True)
     finally: gate.release()
 NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nbuf, nsize = {}, 0
 def flush_names():
@@ -118,11 +120,11 @@ def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("S
     rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3"
     def part(pre, rows):
         n = STEPS.get(len(pre))
-        if len(rows) < 12_000 or not n: yield f"src/serve/{d}/{pre}.{JOB}.jl.gz", [l for _, l in rows]; return
+        if len(rows) < 12_000 or not n: yield f"{d}/{pre}", [l for _, l in rows]; return
         parts = collections.defaultdict(list)
         for q, l in rows:
             if len(q) >= n: parts[q[:n]].append((q, l))
-        yield f"src/serve/{d}/{pre}.{JOB}.jl.gz", [f'{{"split":{n}}}'] + [l for q, l in rows if len(q) < n or '"w":' in l]
+        yield f"{d}/{pre}", [f'{{"split":{n}}}'] + [l for q, l in rows if len(q) < n or '"w":' in l]
         for q, r in parts.items(): yield from part(q, r)
     yield from part(pre.removeprefix("p-"), rows)
 COMMON = {"BANCO", "BANK", "BANQUE", "GRUPO", "GROUPE", "GRUPPE", "COMPANIA", "COMPAGNIE", "GENERAL", "INTERNATIONAL", "INTERNACIONAL", "NATIONAL", "NACIONAL", "GLOBAL", "CAPITAL", "FINANCE", "FINANCIAL", "INVESTMENT", "INVESTMENTS", "INSURANCE", "ENERGY", "TECHNOLOGY", "TECHNOLOGIES", "SERVICES", "SYSTEMS", "INDUSTRIES", "PARTNERS", "TRUST", "FUND", "HOLDINGS", "MANAGEMENT", "PROPERTIES", "REAL", "ESTATE", "UNITED", "AMERICAN", "FIRST", "WITH", "PARA", "VON", "PRIVATE", "PUBLIC", "RESOURCES", "SOLUTIONS"}
@@ -167,24 +169,33 @@ with ThreadPoolExecutor(16) as ex:
                             cnt[x] = cnt.get(x, 0) + 1
                             if cnt[x] <= 4000 or obj.get("type") in ("same_as", "sanctioned_as", "accounts", "ultimate_parent_of"): keys.add(x[3:7])
                     for k in keys: buckets.setdefault(k, []).append(line)
-            for k, lines in buckets.items(): gate.acquire(); ex.submit(up, f"src/serve/{kind}4/{k}.jl.gz", lines); n += 1
+            ks = list(buckets); P = dict(zip((k[2:] for k in ks), ex.map(zipped, buckets.values()))); buckets.clear(); n += len(P)
+            if P: gate.acquire(); ex.submit(save, f"{ROOT}/{kind}4/{i:02x}", P); saved += 1
             cards = {}
             for q, v in nm.items(): cards.setdefault(q[3:7], []).append("\t".join([q, *(str(x).replace("\t", " ").replace("\n", " ") for x in v)]))
-            for k, lines in cards.items(): gate.acquire(); ex.submit(up, f"src/serve/cards/{k}.gz", lines); n += 1
+            ks = list(cards); P = dict(zip((k[2:] for k in ks), ex.map(zipped, cards.values()))); n += len(P)
+            if P: gate.acquire(); ex.submit(save, f"{ROOT}/cards/{i:02x}", P); saved += 1
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
 flush_names(); names = sorted(os.listdir(NAMEDIR), key=lambda x: -os.path.getsize(f"{NAMEDIR}/{x}")); nf = 0
-def name_batch(k):   # one of four processes: splitting and packing use the processor, so they are shared out, the largest starts first
-    global gate, fails
-    gate, fails = threading.Semaphore(48), []; n = 0
-    with ThreadPoolExecutor(16) as ex:
-        for fn in names[k::4]:
-            for o, ls in name_files(fn): gate.acquire(); ex.submit(up, o, ls); n += 1
-    return n, fails
+def name_batch(k):   # one of four processes, each with its own packs: a start and all its finer splits are in the same pack
+    n = m = big = 0; bad = []
+    for sl in range(k, 256, 4):
+        P = {}
+        for fn in SLOTS.get(sl, ()):
+            for key, ls in name_files(fn): P[key] = zipped(ls); n += 1
+        if not P: continue
+        b = pack(P); m += 1; big = max(big, len(b))
+        try: store.put(f"{ROOT}/names.{JOB}/{sl:02x}", b)
+        except BaseException as e: bad.append(sl); print("upload failed names", sl, type(e).__name__, flush=True)
+    return n, m, big, bad
+SLOTS = collections.defaultdict(list)
+for fn in names: SLOTS[slot(fn[:-3].removeprefix("p-")[:3])].append(fn)
 import multiprocessing
 with multiprocessing.get_context("fork").Pool(4) as pool:
-    for n_, f_ in pool.imap_unordered(name_batch, range(4)): nf += n_; fails += f_; print("name files", nf, "failed", len(fails), flush=True)
-with ThreadPoolExecutor(10) as ex:
-    for k, v in alias.items(): gate.acquire(); ex.submit(up, f"src/serve/ids/{k}.{JOB}.gz", v)
-print("aliases", sum(map(len, alias.values())), "serve files", n, "name files", nf, "failed", len(fails), flush=True)
+    for n_, m_, big_, f_ in pool.imap_unordered(name_batch, range(4)): nf += n_; saved += m_; fails += f_; print("name pieces", nf, "packs", m_, "largest MB", round(big_ / 1e6, 1), "failed", len(fails), flush=True)
+for x in "0123456789abcdef":
+    P = {k: zipped(v) for k, v in alias.items() if k[0] == x}
+    if P: gate.acquire(); save(f"{ROOT}/ids.{JOB}/{x}", P); saved += 1
+print("aliases", sum(map(len, alias.values())), "pieces", n, "name pieces", nf, "files saved", saved, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
-store.put(f"src/serve/meta4.{JOB}.json", json.dumps({"builds": builds, "files": n, "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+store.put(f"{ROOT}/meta.{JOB}.json", json.dumps({"builds": builds, "pieces": n + nf, "files": saved, "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())

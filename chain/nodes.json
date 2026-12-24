@@ -1,0 +1,742 @@
+{
+ "polygon": {
+  "name": "Polygon",
+  "node": "https://polygon.drpc.org",
+  "coins": {
+   "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": [
+    2,
+    6
+   ],
+   "0x2791bca1f2de4661ed88a30c99a7a9449aa84174": [
+    2,
+    6
+   ],
+   "0xc2132d05d31c914a87c6611c10748aeb04b58e8f": [
+    1,
+    6
+   ]
+  }
+ },
+ "optimism": {
+  "name": "Optimism",
+  "node": "https://mainnet.optimism.io",
+  "coins": {
+   "0x0b2c639c533813f4aa9d7837caf62653d097ff85": [
+    2,
+    6
+   ],
+   "0x7f5c764cbc14f9669b88837ca1490cca17c31607": [
+    2,
+    6
+   ],
+   "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58": [
+    1,
+    6
+   ],
+   "0x01bff41798a0bcf287b996046ca68b395dbc1071": [
+    1,
+    6
+   ]
+  }
+ },
+ "avalanche": {
+  "name": "Avalanche",
+  "node": "https://api.avax.network/ext/bc/C/rpc",
+  "coins": {
+   "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e": [
+    2,
+    6
+   ],
+   "0xa7d7079b0fead91f3e65f86e8915cb59c1a4c664": [
+    2,
+    6
+   ],
+   "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7": [
+    1,
+    6
+   ],
+   "0xc7198437980c041c805a1edcba50c1ce5db95118": [
+    1,
+    6
+   ]
+  }
+ },
+ "gnosis": {
+  "name": "Gnosis",
+  "node": "https://rpc.gnosischain.com",
+  "coins": {
+   "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83": [
+    2,
+    6
+   ],
+   "0x2a22f9c3b484c3629090feed35f17ff8f88f76f0": [
+    2,
+    6
+   ],
+   "0x4ecaba5870353805a9f068101a40e0f32ed605c6": [
+    1,
+    6
+   ]
+  }
+ },
+ "linea": {
+  "name": "Linea",
+  "node": "https://rpc.linea.build",
+  "coins": {
+   "0x176211869ca2b568f2a7d4ee941e073a821ee1ff": [
+    2,
+    6
+   ],
+   "0xa219439258ca9da29e9cc4ce5596924745e12b93": [
+    1,
+    6
+   ]
+  }
+ },
+ "celo": {
+  "name": "Celo",
+  "node": "https://forno.celo.org",
+  "coins": {
+   "0xceba9300f2b948710d2653dd7b07f33a8b32118c": [
+    2,
+    6
+   ],
+   "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e": [
+    1,
+    6
+   ]
+  }
+ },
+ "mantle": {
+  "name": "Mantle",
+  "node": "https://rpc.mantle.xyz",
+  "coins": {
+   "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9": [
+    2,
+    6
+   ],
+   "0x201eba5cc46d216ce6dc03f6a759e8e766e956ae": [
+    1,
+    6
+   ],
+   "0x779ded0c9e1022225f8e0630b35a9b54be713736": [
+    1,
+    6
+   ]
+  }
+ },
+ "sonic": {
+  "name": "Sonic",
+  "node": "https://rpc.soniclabs.com",
+  "coins": {
+   "0x29219dd400f2bf60e5a23d13be72b486d4038894": [
+    2,
+    6
+   ],
+   "0x6047828dc181963ba44974801ff68e538da5eaf9": [
+    1,
+    6
+   ]
+  }
+ },
+ "unichain": {
+  "name": "Unichain",
+  "node": "https://mainnet.unichain.org",
+  "coins": {
+   "0x078d782b760474a361dda0af3839290b0ef57ad6": [
+    2,
+    6
+   ],
+   "0x9151434b16b9763660705744891fa906f660ecc5": [
+    1,
+    6
+   ],
+   "0x588ce4f028d8e7b53b687865d6a67b3a54c75518": [
+    1,
+    6
+   ]
+  }
+ },
+ "ink": {
+  "name": "Ink",
+  "node": "https://rpc-gel.inkonchain.com",
+  "coins": {
+   "0x2d270e6886d130d724215a266106e6832161eaed": [
+    2,
+    6
+   ],
+   "0xf1815bd50389c46847f0bda824ec8da914045d14": [
+    2,
+    6
+   ],
+   "0x0200c29006150606b650577bbe7b6248f58470c1": [
+    1,
+    6
+   ]
+  }
+ },
+ "scroll": {
+  "name": "Scroll",
+  "node": "https://rpc.scroll.io",
+  "coins": {
+   "0x06efdbff2a14a7c8e15944d1f4a48f9f95f663a4": [
+    2,
+    6
+   ],
+   "0xf55bec9cafdbe8730f096aa55dad6d22d44099df": [
+    1,
+    6
+   ]
+  }
+ },
+ "zksync": {
+  "name": "ZKsync Era",
+  "node": "https://mainnet.era.zksync.io",
+  "coins": {
+   "0x1d17cbcf0d6d143135ae902365d2e5e2a16538d4": [
+    2,
+    6
+   ],
+   "0x3355df6d4c9c3035724fd0e3914de96a5a83aaf4": [
+    2,
+    6
+   ],
+   "0x493257fd37edb34451f62edf8d2a0c418852ba4c": [
+    1,
+    6
+   ]
+  }
+ },
+ "plasma": {
+  "name": "Plasma",
+  "node": "https://rpc.plasma.to",
+  "coins": {
+   "0x2d661c89d812261039af9764eceaaee884f5f67f": [
+    2,
+    6
+   ],
+   "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb": [
+    1,
+    6
+   ]
+  }
+ },
+ "xlayer": {
+  "name": "X Layer",
+  "node": "https://rpc.xlayer.tech",
+  "coins": {
+   "0xb6ceceab302e2e4948951ee7843fc24e92933061": [
+    2,
+    6
+   ],
+   "0x74b7f16337b8972027f6196a17a631ac6de26d22": [
+    2,
+    6
+   ],
+   "0x779ded0c9e1022225f8e0630b35a9b54be713736": [
+    1,
+    6
+   ],
+   "0x1e4a5963abfd975d8c9021ce480b42188849d41d": [
+    1,
+    6
+   ]
+  }
+ },
+ "kaia": {
+  "name": "Kaia",
+  "node": "https://public-en.node.kaia.io",
+  "coins": {
+   "0xe2053bcf56d2030d2470fb454574237cf9ee3d4b": [
+    2,
+    6
+   ],
+   "0xd077a400968890eacc75cdc901f0356c943e4fdb": [
+    1,
+    6
+   ]
+  }
+ },
+ "xdc": {
+  "name": "XDC",
+  "node": "https://rpc.xinfin.network",
+  "coins": {
+   "0xfa2958cb79b0491cc627c1557f441ef849ca8eb1": [
+    2,
+    6
+   ]
+  }
+ },
+ "cronos": {
+  "name": "Cronos",
+  "node": "https://evm.cronos.org",
+  "coins": {
+   "0x3d7f2c478aafdb65542bcb44bceec05849999d2d": [
+    2,
+    6
+   ],
+   "0xc21223249ca28397b4b6541dffaecc539bff0c59": [
+    2,
+    6
+   ],
+   "0x66e428c3f67a68878562e79a0234c1f83c208770": [
+    1,
+    6
+   ]
+  }
+ },
+ "mode": {
+  "name": "Mode",
+  "node": "https://mainnet.mode.network",
+  "coins": {
+   "0xd988097fb8612cc24eec14542bc03424c656005f": [
+    2,
+    6
+   ],
+   "0xf0f161fda2712db8b566946122a5af183995e2ed": [
+    1,
+    6
+   ],
+   "0x102d758f688a4c1c5a80b116bd945d4455460282": [
+    1,
+    6
+   ]
+  }
+ },
+ "zora": {
+  "name": "Zora",
+  "node": "https://rpc.zora.energy",
+  "coins": {
+   "0xcccccccc7021b32ebb4e8c08314bd62f7c653ec4": [
+    2,
+    6
+   ]
+  }
+ },
+ "worldchain": {
+  "name": "World Chain",
+  "node": "https://worldchain-mainnet.g.alchemy.com/public",
+  "coins": {
+   "0x79a02482a880bce3f13e09da970dc34db4cd24d1": [
+    2,
+    6
+   ],
+   "0x102d758f688a4c1c5a80b116bd945d4455460282": [
+    1,
+    6
+   ]
+  }
+ },
+ "soneium": {
+  "name": "Soneium",
+  "node": "https://rpc.soneium.org",
+  "coins": {
+   "0xba9986d2381edf1da03b0b9c1f8b00dc4aacc369": [
+    2,
+    6
+   ],
+   "0x3a337a6ada9d885b6ad95ec48f9b75f197b5ae35": [
+    1,
+    6
+   ],
+   "0x102d758f688a4c1c5a80b116bd945d4455460282": [
+    1,
+    6
+   ]
+  }
+ },
+ "berachain": {
+  "name": "Berachain",
+  "node": "https://rpc.berachain.com",
+  "coins": {
+   "0x549943e04f40284185054145c6e4e9568c1d3241": [
+    2,
+    6
+   ],
+   "0x779ded0c9e1022225f8e0630b35a9b54be713736": [
+    1,
+    6
+   ]
+  }
+ },
+ "metis": {
+  "name": "Metis",
+  "node": "https://andromeda.metis.io/?owner=1088",
+  "coins": {
+   "0xea32a96608495e54156ae48931a7c20f0dcc1a21": [
+    2,
+    6
+   ],
+   "0xbb06dca3ae6887fabf931640f67cab3e3a16f4dc": [
+    1,
+    6
+   ]
+  }
+ },
+ "boba": {
+  "name": "Boba",
+  "node": "https://mainnet.boba.network",
+  "coins": {
+   "0x66a2a913e447d6b4bf33efbec43aaef87890fbbc": [
+    2,
+    6
+   ],
+   "0x5de1677344d3cb0d7d465c10b72a8f60699c062d": [
+    1,
+    6
+   ]
+  }
+ },
+ "core": {
+  "name": "Core",
+  "node": "https://rpc.coredao.org",
+  "coins": {
+   "0xa4151b2b3e269645181dccf2d426ce75fcbdeca9": [
+    2,
+    6
+   ],
+   "0x900101d06a7426441ae63e9ab3b9b0f63be145f1": [
+    1,
+    6
+   ]
+  }
+ },
+ "flare": {
+  "name": "Flare",
+  "node": "https://flare-api.flare.network/ext/C/rpc",
+  "coins": {
+   "0xfbda5f676cb37624f28265a144a48b0d6e87d3b6": [
+    2,
+    6
+   ],
+   "0xe7cd86e13ac4309349f30b3435a9d337750fc82d": [
+    1,
+    6
+   ]
+  }
+ },
+ "fraxtal": {
+  "name": "Fraxtal",
+  "node": "https://rpc.frax.com",
+  "coins": {
+   "0xdcc0f2d8f90fde85b10ac1c8ab57dc0ae946a543": [
+    2,
+    6
+   ],
+   "0x4d15ea9c2573addaed814e48c148b5262694646a": [
+    1,
+    6
+   ]
+  }
+ },
+ "manta": {
+  "name": "Manta Pacific",
+  "node": "https://pacific-rpc.manta.network/http",
+  "coins": {
+   "0xb73603c5d87fa094b7314c74ace2e64d165016fb": [
+    2,
+    6
+   ],
+   "0xf417f5a458ec102b90352f697d6e2ac3a3d2851f": [
+    1,
+    6
+   ]
+  }
+ },
+ "taiko": {
+  "name": "Taiko",
+  "node": "https://rpc.mainnet.taiko.xyz",
+  "coins": {
+   "0x07d83526730c7438048d55a4fc0b850e2aab6f0b": [
+    2,
+    6
+   ],
+   "0x2def195713cf4a606b49d07e520e22c17899a736": [
+    1,
+    6
+   ]
+  }
+ },
+ "morph": {
+  "name": "Morph",
+  "node": "https://rpc-quicknode.morphl2.io",
+  "coins": {
+   "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b": [
+    2,
+    6
+   ],
+   "0xe7cd86e13ac4309349f30b3435a9d337750fc82d": [
+    1,
+    6
+   ],
+   "0xc7d67a9cbb121b3b0b9c053dd9f469523243379a": [
+    1,
+    6
+   ]
+  }
+ },
+ "bob": {
+  "name": "BOB",
+  "node": "https://rpc.gobob.xyz",
+  "coins": {
+   "0xe75d0fb2c24a55ca1e3f96781a2bcc7bdba058f0": [
+    2,
+    6
+   ],
+   "0x05d032ac25d322df992303dca074ee7392c117b9": [
+    1,
+    6
+   ]
+  }
+ },
+ "abstract": {
+  "name": "Abstract",
+  "node": "https://api.mainnet.abs.xyz",
+  "coins": {
+   "0x84a71ccd554cc1b02749b35d22f684cc8ec987e1": [
+    2,
+    6
+   ],
+   "0x0709f39376deee2a2dfc94a58edeb2eb9df012bd": [
+    1,
+    6
+   ]
+  }
+ },
+ "fantom": {
+  "name": "Fantom",
+  "node": "https://rpcapi.fantom.network",
+  "coins": {
+   "0x28a92dde19d9989f39a49905d7c9c2fac7799bdf": [
+    2,
+    6
+   ],
+   "0xcc1b99ddac1a33c201a742a1851662e87bc7f22c": [
+    1,
+    6
+   ]
+  }
+ },
+ "aurora": {
+  "name": "Aurora",
+  "node": "https://mainnet.aurora.dev",
+  "coins": {
+   "0xb12bfca5a55806aaf64e99521918a4bf0fc40802": [
+    2,
+    6
+   ],
+   "0x4988a896b1227218e4a686fde5eabdcabd91571f": [
+    1,
+    6
+   ]
+  }
+ },
+ "opbnb": {
+  "name": "opBNB",
+  "node": "https://opbnb-mainnet-rpc.bnbchain.org",
+  "coins": {
+   "0x9e5aac1ba1a2e6aed6b32689dfcf62a509ca96f3": [
+    1,
+    18
+   ]
+  }
+ },
+ "etherlink": {
+  "name": "Etherlink",
+  "node": "https://node.mainnet.etherlink.com",
+  "coins": {
+   "0x796ea11fa2dd751ed01b53c372ffdb4aaa8f00f9": [
+    2,
+    6
+   ],
+   "0x2c03058c8afc06713be23e58d2febc8337dbfe6a": [
+    1,
+    6
+   ]
+  }
+ },
+ "hemi": {
+  "name": "Hemi",
+  "node": "https://rpc.hemi.network/rpc",
+  "coins": {
+   "0xad11a8beb98bbf61dbb1aa0f6d6f2ecd87b35afa": [
+    2,
+    6
+   ],
+   "0xbb0d083fb1be0a9f6157ec484b6c79e0a4e31c2e": [
+    1,
+    6
+   ]
+  }
+ },
+ "story": {
+  "name": "Story",
+  "node": "https://mainnet.storyrpc.io",
+  "coins": {
+   "0xf1815bd50389c46847f0bda824ec8da914045d14": [
+    2,
+    6
+   ]
+  }
+ },
+ "katana": {
+  "name": "Katana",
+  "node": "https://rpc.katana.network",
+  "coins": {
+   "0x203a662b0bd271a6ed5a60edfbd04bfce608fd36": [
+    2,
+    6
+   ],
+   "0x2dca96907fde857dd3d816880a0df407eeb2d2f2": [
+    1,
+    6
+   ]
+  }
+ },
+ "tempo": {
+  "name": "Tempo",
+  "node": "https://rpc.tempo.xyz",
+  "coins": {
+   "0x20c00000000000000000000014f22ca97301eb73": [
+    1,
+    6
+   ]
+  }
+ },
+ "hyperevm": {
+  "name": "HyperEVM",
+  "node": "https://rpc.hyperliquid.xyz/evm",
+  "coins": {
+   "0xb88339cb7199b77e23db6e890353e22632ba630f": [
+    2,
+    6
+   ],
+   "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb": [
+    1,
+    6
+   ]
+  }
+ },
+ "monad": {
+  "name": "Monad",
+  "node": "https://rpc.monad.xyz",
+  "coins": {
+   "0x754704bc059f8c67012fed69bc8a327a5aafb603": [
+    2,
+    6
+   ],
+   "0xe7cd86e13ac4309349f30b3435a9d337750fc82d": [
+    1,
+    6
+   ]
+  }
+ },
+ "sei": {
+  "name": "Sei",
+  "node": "https://evm-rpc.sei-apis.com",
+  "coins": {
+   "0xe15fc38f6d8c56af07bbcbe3baf5708a2bf42392": [
+    2,
+    6
+   ],
+   "0x3894085ef7ff0f0aedf52e2a2704928d1ec074f1": [
+    2,
+    6
+   ],
+   "0x9151434b16b9763660705744891fa906f660ecc5": [
+    1,
+    6
+   ]
+  }
+ },
+ "plume": {
+  "name": "Plume",
+  "node": "https://rpc.plume.org",
+  "coins": {
+   "0x222365ef19f7947e5484218551b56bb3965aa7af": [
+    2,
+    6
+   ]
+  }
+ },
+ "injective": {
+  "name": "Injective",
+  "node": "https://sentry.evm-rpc.injective.network",
+  "coins": {
+   "0xa00c59ff5a080d2b954d0c75e46e22a0c371235a": [
+    2,
+    6
+   ]
+  }
+ },
+ "conflux": {
+  "name": "Conflux",
+  "node": "https://evm.confluxrpc.com",
+  "coins": {
+   "0xaf37e8b6c9ed7f6318979f56fc287d76c30847ff": [
+    1,
+    6
+   ]
+  }
+ },
+ "megaeth": {
+  "name": "MegaETH",
+  "node": "https://mainnet.megaeth.com/rpc",
+  "coins": {
+   "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb": [
+    1,
+    6
+   ]
+  }
+ },
+ "codex": {
+  "name": "Codex",
+  "node": "https://rpc.codex.xyz",
+  "coins": {
+   "0xd996633a415985dbd7d6d12f4a4343e31f5037cf": [
+    2,
+    6
+   ]
+  }
+ },
+ "pharos": {
+  "name": "Pharos",
+  "node": "https://rpc.pharos.xyz",
+  "coins": {
+   "0xc879c018db60520f4355c26ed1a6d572cdac1815": [
+    2,
+    6
+   ]
+  }
+ },
+ "rootstock": {
+  "name": "Rootstock",
+  "node": "https://public-node.rsk.co",
+  "coins": {
+   "0x779ded0c9e1022225f8e0630b35a9b54be713736": [
+    1,
+    6
+   ]
+  }
+ },
+ "stable": {
+  "name": "Stable",
+  "node": "https://rpc.stable.xyz",
+  "coins": {
+   "0x779ded0c9e1022225f8e0630b35a9b54be713736": [
+    1,
+    6
+   ]
+  }
+ },
+ "ronin": {
+  "name": "Ronin",
+  "node": "https://api.roninchain.com/rpc",
+  "coins": {
+   "0x0b7007c13325c48911f73a2dad5fa5dcbf808adc": [
+    2,
+    6
+   ]
+  }
+ }
+}

@@ -1,5 +1,5 @@
 name: Graph serve
-on: { workflow_dispatch: { inputs: { jobs: { default: "[0,1,2,3,4,5,6,7]" } } } }
+on: { workflow_dispatch: { inputs: { jobs: { default: "[0,1,2,3,4,5,6,7]" }, hold: { default: false, type: boolean, description: "build it but do not make it live" } } } }
 permissions: { contents: read, id-token: write }
 concurrency: { group: graph-serve, cancel-in-progress: false }
 jobs:
@@ -10,3 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/serve.py ${{ matrix.job }} 8
+  publish:
+    needs: serve
+    if: ${{ inputs.jobs == '' || inputs.jobs == '[0,1,2,3,4,5,6,7]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/publish.py ${{ inputs.hold && 'hold' || '' }}
