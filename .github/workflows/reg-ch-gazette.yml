@@ -1,0 +1,23 @@
+name: Register, Swiss gazette (who runs and owns Swiss companies)
+on:
+  workflow_dispatch:
+    inputs:
+      months: { description: "months for each part, up to 12 a part", default: '["202609 202610 202611 202612"]' }
+      build: { description: "yes = build the graph layer afterwards", default: "no" }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: READERS=8 python3 registers/swiss_gazette.py ${{ matrix.m }}
+  build:
+    needs: read
+    if: inputs.build == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_ch_gazette.py

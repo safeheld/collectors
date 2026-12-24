@@ -1,0 +1,14 @@
+name: Graph build, further registers (Virginia, Washington DC, French associations, Italy, Paraguay)
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "us, eu", default: '["us","eu"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what || '[\"us\",\"eu\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_reg2.py ${{ matrix.what }}
