@@ -5,7 +5,7 @@ Usage: regulator_actions.py [newest pages only]"""
 import collections, gzip, html, json, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); import store
 from justice_rules import HARD, SOFT, money, generic
-UA = {"User-Agent": "Buckingham Intelligence data@buckinghamcapitalconsulting.com"}; NEW = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else 0; st = collections.Counter(); R = {}
+UA = {"User-Agent": "Buckingham Intelligence data@buckinghamcapitalconsulting.com"}; NEW = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else 0; st = collections.Counter(); R = {}; SEEN = collections.defaultdict(list)
 def get(u):
     for t in range(6):
         try: time.sleep(.25); return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read().decode("utf8", "ignore")
@@ -17,15 +17,21 @@ T = lambda s: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).str
 CO = re.compile(rf"\b(?:{HARD}|{SOFT}|Fund|Funds|Trust|Capital|Partners|Partnership|Exchange|Securities|Technologies|Financial|Management|Advisors|Advisers|Insurance|Mortgage|Services|Systems|International|Global|Industries|Energy|Media|Networks|Ventures|Labs|Foundation|Credit Union|Bankshares|Bancorp|Bancshares|ltée|SA|Co-operative)\b\.?", re.I)
 def split(s):   # "Alpha LLC, Beta Inc. and Jane Doe": the companies in a list of parties
     s = re.sub(r",? (?:et al\.?|and (?:others|related (?:entities|parties)))", "", re.sub(r"\((?:[^()]{0,80})\)", " ", s)); s = re.sub(r"\s+", " ", s).strip(" .;,")
+    s = re.sub(r"Merrill Lynch, Pierce, Fenner", "Merrill Lynch\x01Pierce\x01Fenner", s); s = re.sub(r"\b(Goldman|Bear|Stifel|Donaldson|Keefe|Raymond|Kidder|Legg|Lazard|Advest|Brown|Smith|Drexel|Prudential-Bache|McDonald|Morgan|Robertson|Hambrecht|Olde|Roth|Ladenburg|Sanford C\. Bernstein|A\.G\. Edwards|Kirlin|Ferris|Friedman|Sandler|Murphy|Pritchard|Dain|Scott|Janney|Wedbush), (?=(?:Sachs|Stearns|Nicolaus|Lufkin|Bruyette|James|Peabody|Mason|Freres|Barney|Burnham|Baker|Billings|O'Neill|Durieu|Capital|Rauscher|Stringfellow|Montgomery|Thalmann)\b)", lambda m: m[1] + "\x01", s)
+    if len(re.findall(r"\b(?:Inc|Corp|Ltd|LLC)\.? (?=[A-Z][a-z])", s)) >= 2: s = re.sub(r"\b(Inc|Corp|Ltd|LLC)(\.?) (?=[A-Z][A-Za-z])", r"\1\2; ", s)   # a list printed without commas
     s = re.sub(rf",\s+({HARD}\b\.?)", lambda m: "\x01" + m[1], s)   # the comma before a legal form belongs to the name
     out = []
     for x in re.split(r";|,(?! (?:N\.A|New York Branch))|\band\b(?= (?:the )?[A-Z])(?![^,;]{0,25}\b(?:Company|Co\.|Sons|Trust Company|Associates|Partners|Bank|Trust)\b)|/(?=[A-Z])| f/k/a | d/b/a | a/k/a | formerly known as | doing business as ", s):
         x = re.sub(r"^(?:and|the|as well as|SEC v\.|CFTC v\.)\s+", "", x.replace("\x01", ", ").strip(" .,;:"), flags=re.I).strip()
-        if 3 < len(x) < 110 and CO.search(x) and not generic(x) and re.match(r"[A-Z0-9]", x) and not re.search(r"\b(Esq|CPA|Jr|M\.D|Commission|Department of|Attorney General)\b", x): out.append(x + ("." if re.search(r"\b(?:Inc|Corp|Ltd|Co|L\.P|N\.A|S\.A)$", x) else ""))
+        if 3 < len(x) < 110 and re.search(r"[A-Za-z]{3}|\d{3}", re.sub(rf"\b(?:{HARD}|LLP|LLC)\b", "", x)) and CO.search(x) and not generic(x) and re.match(r"[A-Z0-9]", x) and not re.search(r"\b(Esq|CPA|Jr|M\.D|Commission|Department of|Attorney General)\b", x): out.append(x + ("." if re.search(r"\b(?:Inc|Corp|Ltd|Co|L\.P|N\.A|S\.A)$", x) else ""))
     return list(dict.fromkeys(out))[:12]
 def add(d, auth, names, how, subject, amt, url, title, cur="USD"):
     for n in names:
         k = (d, auth, re.sub(r"\W", "", n.lower()))
+        if how == "order":   # the same matter comes back as notices, plans and distributions for years: one order a year for a company
+            y = (auth, k[2], int(d[:4]) * 12 + int(d[5:7])); 
+            if any(abs(y[2] - q) <= 12 for q in SEEN[y[:2]]): st["same_order_again"] += 1; continue
+            SEEN[y[:2]].append(y[2])
         if k not in R: R[k] = [d, auth, n, how, subject, amt, url, title[:220], cur, len(names)]; st[auth] += 1; st[how] += 1
 def sec(kind, how, auth):
     n = 0
