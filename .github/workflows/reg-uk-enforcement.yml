@@ -1,0 +1,10 @@
+name: UK enforcement announcements
+on: { workflow_dispatch: {}, schedule: [{ cron: "11 5 * * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/uk_gov_enforcement.py

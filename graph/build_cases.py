@@ -3,6 +3,7 @@ where and since when); no score. Reads src/news (English) and src/news_x (65 oth
 Usage: build_cases.py [first day YYYYMMDD]"""
 import collections, datetime, gzip, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
+import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from news_lang import ISSUES, STAGE, nf, issues
 from news_rules import judge
@@ -43,7 +44,7 @@ def day(k):
         for b, name, cap in F: out.append((b, name, cap, lang, a["date"], h[:240], a["url"], a["source"], a["orgs"][:12], a["countries_fips"][:4], bool(issues(h, lang))))
     return k, out, n
 H = []
-with ProcessPoolExecutor(4) as ex:
+with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context("fork")) as ex:
     for j, (k, o, n) in enumerate(ex.map(day, have, chunksize=2)):
         st["articles"] += n; st["days"] += 1
         for r in o:
