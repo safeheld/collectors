@@ -28,7 +28,7 @@ def rpc(m, p, tries=9):
         if d.get("error"):
             e = str(d["error"])
             if re.search(r"rate|too many requests|capacity|compute units|throttl", e, re.I) and not re.search(r"block range|range is too", e, re.I): st["asked_to_slow_down"] += 1; time.sleep(min(90, 3 * 2 ** t)); continue
-            if m == "eth_getLogs" and re.search(r"range|limit|exceed|too (?:large|many|big)|max|timeout|timed out|size|results", e, re.I): raise TooBig(e[:200])
+            if m == "eth_getLogs" and re.search(r"range|limit|exceed|too (?:large|many|big)|max|timeout|timed out|size|results|distance|healthy", e, re.I): raise TooBig(e[:200])
             st["error"] += 1; err = e
             if t >= 3: raise RuntimeError(f"{m}: {e[:200]}")
             time.sleep(2 ** t); continue
@@ -63,14 +63,16 @@ def anchors(lo, hi):   # block to time by straight lines, cut finer until each l
         m = (a + b) // 2; x = ts(m); P.append((m, x))
         if abs(x - (ta + tb) / 2) > 120: Q += [((a, ta), (m, x)), ((m, x), (b, tb))]
     P.sort(); return np.array([p[0] for p in P], float), np.array([p[1] for p in P], float)
-WIN = [int(os.environ.get("WIN") or 1000)]; CAP = [20000]; calls = {}
+WIN = [10000]; CAP = [10000]
 def logs(a, b):   # every dollar-coin payment in blocks a..b, split when the node says it is too much
     try: r = rpc("eth_getLogs", [{"fromBlock": hex(a), "toBlock": hex(b), "address": list(COIN), "topics": [TOPIC]}])
     except TooBig as e:
         if a == b: raise RuntimeError(f"one block is too big: {e}")
-        n = b - a + 1; m = re.search(r"(?:maximum|max|limit|up to|over|exceeds?)\D{0,60}?(\d{2,6})(?: blocks| block)?", str(e)); k = int(m[1]) if m and "result" not in str(e) and 10 <= int(m[1]) < n else n // 2
-        with lock: CAP[0] = min(CAP[0], max(1, k)) if "range" in str(e) or n <= 200 else CAP[0]; WIN[0] = max(1, min(WIN[0], k)); st["splits"] += 1
-        return [x for s in range(a, b + 1, max(1, k)) for x in logs(s, min(b, s + max(1, k) - 1))]
+        n = b - a + 1; k = max(1, n // 2)
+        with lock:
+            if re.search(r"range|distance|blocks", str(e), re.I): CAP[0] = min(CAP[0], k)   # the node allows no more blocks than this in one question
+            WIN[0] = min(WIN[0], k); st["splits"] += 1
+        return [x for s in range(a, b + 1, k) for x in logs(s, min(b, s + k - 1))]
     return r or []
 def rows(L):
     f, t, k, v, bn, tm = [], [], [], [], [], []

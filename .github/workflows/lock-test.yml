@@ -1,0 +1,16 @@
+name: Spending lock test
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'P'
+          import sys, urllib.request, urllib.error; sys.path.insert(0, "obliged_entities"); import store
+          r = urllib.request.Request(store.STORE + "/gh/put?o=src/lock_test.txt", data=b"x", method="PUT", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"})
+          try: urllib.request.urlopen(r, timeout=60); print("SAVED: the lock does not work")
+          except urllib.error.HTTPError as e: print("REFUSED", e.code, e.read()[:80])
+          P
