@@ -102,7 +102,7 @@ def eu_parties(title, h):
     if not out:
         m = re.search(r"(?:fine\b.{0,40}? on|fines?|penalt(?:y|ies) on)\s+(?:the )?([A-ZÀ-Ý][^€]*?)\s*(?:€|\u20ac|\bECU|\bEUR|\bover\b|\ba total|\bfor\b|\bin\b|\bfollowing|\baround\b|\bnearly\b|\bup to\b|\bbut\b|$)", re.sub(r"\s+", " ", title))
         v = re.search(r"(?:€|ECU|EUR|\u20ac)\s?([\d .,]+)\s*(billion|bn|million|m\b)?", title)
-        if m and not re.search(r"^(?:[A-Z ]+$)|\b(?:producers|members|companies|banks|makers|operators|groups?|firms|manufacturers|undertakings|brewers|association|federations?|Spain|Italy|Greece|France|Portugal|Belgium|Germany|Ireland)\b", m[1], re.I) and not re.search("recommend|withdraw|threat", title, re.I):
+        if m and not re.search(r"\b(?:producers|members|companies|banks|makers|operators|groups?|firms|manufacturers|undertakings|brewers|association|federations?|Spain|Italy|Greece|France|Portugal|Belgium|Germany|Ireland)\b", m[1], re.I) and not re.search("recommend|withdraw|threat", title, re.I):
             amt = float(re.sub(r"[ ,]", "", v[1]).strip(".") or 0) * ({"b": 1e9, "m": 1e6}.get((v[2] or " ")[0], 1)) if v and re.fullmatch(r"\d+(?:\.\d+)?", re.sub(r"[ ,]", "", v[1]).strip(".")) else None
             for n in re.split(r", | and ", m[1]):
                 n = clean(re.sub(r"^(?:its|their) (?:parent|subsidiary|licensee)(?: company)?,? ", "", n))
