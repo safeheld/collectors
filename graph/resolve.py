@@ -173,6 +173,12 @@ def _abroad(t):
     return out
 def _home(t):
     out = []
+    if t[0] == "znames-v1":   # English names of LEI holders whose legal name is in another script
+        for line in _read(*t):
+            if '"alias":"en"' not in line: continue
+            e = json.loads(line); k = key(str(e.get("country") or "")[:2].upper(), e.get("name"))
+            if k in NEED: out.append((k, e["bid"], None, True))
+        return out
     for line in _read(*t):
         if '"kind":"company"' not in line or '"unresolved"' in line: continue
         e = json.loads(line); c = (e.get("country") or "")[:2].upper()
@@ -193,18 +199,22 @@ def pass4():
         for r in pool.imap_unordered(_abroad, tasks(HB + ["sec-v1", "more-v1", "es-v1", "mx-v1"]), chunksize=4): todo += r
     global NEED; NEED = {x[0] for x in todo}; print("registered abroad", len(todo), collections.Counter(x[3] for x in todo).most_common(12), "names", len(NEED), flush=True)
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_home, tasks(HB), chunksize=4):
-            for k, b, p, live in r: homes[k][lead(b)] = (b, p, live or homes[k].get(lead(b), (0, 0, False))[2])
+        for r in pool.imap_unordered(_home, tasks(HB + ["znames-v1"]), chunksize=4):
+            for k, b, p, live in r: o = homes[k].get(lead(b), (b, None, False)); homes[k][lead(b)] = (b if p or not o[1] else o[0], p or o[1], live or o[2])
     W = Writer("resolve-abroad-v1", ["links"])
     for k, bid, place, src in todo:
         H = homes.get(k)
         if not H: st["no_home_company_of_that_name"] += 1; continue
         flat = place.replace(" ", ""); L = [h for h in H.values() if h[1] and (h[1] in flat if any(x.isalpha() for x in h[1]) else f" {h[1]} " in place or f"{h[1][:3]} {h[1][3:]}" in place)]
         if len(L) > 1: L = [h for h in L if h[2]]
+        meth, conf = "country+exact_legal_name+postcode", 0.95
+        if not L and src == "sec-v1" and len(H) == 1 and len(k[3:].split()) >= 2:   # one company of that name at home: the same postal area, or a name of three words or more
+            h = next(iter(H.values())); area = bool(h[1]) and re.search(rf" {re.escape(h[1][:3])}\d*( \d+)? ", place)
+            if h[2] and (area or len(k[3:].split()) >= 3): L = [h]; meth, conf = "country+exact_legal_name_unique" + ("+postal_area" if area else ""), 0.9
         if len(L) != 1 or lead(L[0][0]) == lead(bid): st["same_name_other_place" if not L else "several" if len(L) > 1 else "already_joined"] += 1; continue
         st["joined_" + k[:2]] += 1
-        l = {"from": bid, "to": L[0][0], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95, "method": "country+exact_legal_name+postcode", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
-        W.put("links", bid, l); W.put("links", L[0][0], l)
+        l = {"from": bid, "to": L[0][0], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": conf, "method": meth, "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
+        st["by_" + meth] += 1; W.put("links", bid, l); W.put("links", L[0][0], l)
     W.close(dict(st))
 
 for n, f in (('1', pass1), ('2', pass2), ('3', pass3), ('4', pass4)):
