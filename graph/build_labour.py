@@ -51,7 +51,7 @@ P.clear()
 for r in table("WHD/enforcement"):
     d = (r["FINDINGS_END_DATE"] or "")[:10]; bw, cmp_ = f(r["BW_ATP_AMT"]), f(r["CMP_ASSD"])
     if f(r["CASE_VIOLTN_CNT"]) <= 0 or bw + cmp_ < 1 or not d[:4].isdigit() or int(d[:4]) < Y0 or d > DAY: continue
-    add(r["LEGAL_NAME"] or r["TRADE_NM"], r["ST_CD"], "whd", d, r["CASE_ID"], cmp_, "https://data.dol.gov/datasets/10280", f"{(r['CTY_NM'] or '').title()}, {r['ST_CD']}", back_pay=bw, workers=f(r["EE_ATP_CNT"]), child_labour=f(r["FLSA_CL_MINOR_CNT"])); st["whd_cases"] += 1
+    add(r["LEGAL_NAME"] or r["TRADE_NM"], r["ST_CD"], "whd", d, r["CASE_ID"], cmp_, "https://data.dol.gov/datasets/10362", f"{(r['CTY_NM'] or '').title()}, {r['ST_CD']}", back_pay=bw, workers=f(r["EE_ATP_CNT"]), child_labour=f(r["FLSA_CL_MINOR_CNT"])); st["whd_cases"] += 1
 # --- mines: the operator or contractor that was fined
 for r in table("MSHA/assessed_violations"):
     d = (r["FINAL_ORDER_DATE"] or "")[:10]; p = f(r["CURRENT_ASSESSMENT_AMT"])
