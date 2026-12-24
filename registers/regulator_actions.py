@@ -83,9 +83,47 @@ def ecb():
     for r in re.findall(r"(?s)<tr[^>]*>(.*?)</tr>", s):
         C = [T(c) for c in re.findall(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>", r)]; j = " | ".join(C); d = re.search(r"(\d{1,2})[ /.](\w+)[ /.](\d{4})", j); st["ecb_rows"] += 1
         if len(C) >= 3 and d and re.search(r"\d", j): st["ecb_table_like"] += 1
-E_ = {"sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb}
+LAND = r"(?:Belgium|Germany|Luxembourg|The Netherlands|Netherlands|France|Italy|Spain|Austria|Sweden|Finland|Denmark|Norway|Switzerland|Japan|Korea|South Korea|Taiwan|China|Hong Kong|Singapore|Malaysia|United Kingdom|UK|Ireland|Portugal|Greece|Poland|Czech Republic|Slovenia|Slovakia|Hungary|USA|US|United States|Canada|Brazil|Chile|Bermuda|Israel|Liechtenstein|Turkey)"
+def eu_parties(title, h):
+    """A European Commission decision: [(company, fine in euros)] from the table of fines, or from the headline when one or two companies are named in it."""
+    out = {}; clean = lambda n: re.sub(r"\s+", " ", re.sub(rf",? {LAND}$", "", re.sub(r"\([^()]*\)|[*\d]+$|\*", " ", n).strip(" ,;:")))
+    for t in re.findall(r"(?s)<table.*?</table>", h):
+        rows = [[T(c).replace("\xad", "") for c in re.findall(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>", r)] for r in re.findall(r"(?s)<tr.*?</tr>", t)]
+        if not rows or not any(re.search(r"\bfine", c, re.I) for c in rows[0]): continue
+        col = [i for i, c in enumerate(rows[0]) if re.search(r"\bfine", c, re.I) and not re.search("reduction|total", c, re.I)] or [len(rows[0]) - 1]
+        for r in rows[1:]:
+            if len(r) <= max(col) or not r[0] or re.match(r"total|of which|contacts|sum|\W*$", r[0], re.I) or len(r[0]) > 110: continue
+            v = sum(int(re.sub(r"\D", "", x)) for x in re.findall(r"\d{1,3}(?:[ .,\u00a0]\d{3})+", r[col[0]])[:1])
+            if v < 10_000: continue
+            for n in re.split(r"\s*/\s*|, | and (?=[A-Z])|; ", re.sub(r"\([^()]*\)?|[^(]*\)", " ", r[0]) if "(" in r[0] else re.sub(rf", (?={LAND}\b)|, (?={HARD}\b)", " \x01", r[0])):
+                n = clean(n.replace("\x01", "")); n = re.sub(rf" {LAND}$", "", n)
+                if len(n) >= 3 and re.match(r"[A-Z\"“‘0-9]", n) and not generic(n): n = n.strip('"“”‘’ '); out[n] = max(out.get(n, 0), v)
+    tab = bool(out)
+    if not out:
+        m = re.search(r"(?:fine\b.{0,40}? on|fines?|penalt(?:y|ies) on)\s+(?:the )?([A-ZÀ-Ý][^€]*?)\s*(?:€|\u20ac|\bECU|\bEUR|\bover\b|\ba total|\bfor\b|\bin\b|\bfollowing|\baround\b|\bnearly\b|\bup to\b|\bbut\b|$)", re.sub(r"\s+", " ", title))
+        v = re.search(r"(?:€|ECU|EUR|\u20ac)\s?([\d .,]+)\s*(billion|bn|million|m\b)?", title)
+        if m and not re.search(r"^(?:[A-Z ]+$)|\b(?:producers|members|companies|banks|makers|operators|groups?|firms|manufacturers|undertakings|brewers|association|federations?|Spain|Italy|Greece|France|Portugal|Belgium|Germany|Ireland)\b", m[1], re.I) and not re.search("recommend|withdraw|threat", title, re.I):
+            amt = float(re.sub(r"[ ,]", "", v[1]).strip(".") or 0) * ({"b": 1e9, "m": 1e6}.get((v[2] or " ")[0], 1)) if v and re.fullmatch(r"\d+(?:\.\d+)?", re.sub(r"[ ,]", "", v[1]).strip(".")) else None
+            for n in re.split(r", | and ", m[1]):
+                n = clean(re.sub(r"^(?:its|their) (?:parent|subsidiary|licensee)(?: company)?,? ", "", n))
+                if len(n) >= 3 and re.match(r"[A-Z]", n) and not generic(n): out[n] = amt
+    solo = {n: v for n, v in out.items() if re.search(r"[A-Za-zÀ-ÿ]{3}", re.sub(rf"\b(?:{HARD})\b\.?|\bN\.V\.|S\.A\.", "", n)) and not re.search(r"\b(?:solely|jointly|total|each|million)\b", n) and not re.fullmatch(rf"{LAND}|South Africa|Mexico|Australia|India", n)}
+    return [(n, v, 1 if tab else len(solo)) for n, v in solo.items()]
+def eu():
+    api = "https://ec.europa.eu/commission/presscorner/api/"
+    for p in range(1, (6 if NEW else 1400) + 1):
+        try: L = json.loads(get(f"{api}search?language=en&pagesize=100&pagenumber={p}") or "{}").get("docuLanguageListResources") or []
+        except ValueError: L = []
+        if not L and p > 1300: break
+        for x in L:
+            t = x.get("title") or ""; ref = (x.get("refCode") or "").split(" ")[0]; st["eu_read"] += 1
+            if not ref.startswith("IP/") or not re.search(r"\bfin(?:es?|ed)\b", t, re.I) or not re.search(r"commission (?:re-?impos|re-?adopt|adopt|settle|fines|impos)|^fine", re.sub(r"^[A-Z][\w ,]+: ", "", t), re.I) or re.search(r"final warning|\bcourt\b|environment|air quality|septic|immunity|member state|proposes", t, re.I): continue
+            d = json.loads(get(f"{api}documents?reference={ref}&language=en") or "{}"); P = eu_parties(t, (d.get("docuLanguageResource") or {}).get("htmlContent") or "")
+            for n, v, c in P:
+                k = (x["eventDate"], "European Commission", re.sub(r"\W", "", n.lower())); R[k] = [x["eventDate"], "European Commission", n, "fined", "Competition law", v or None, f"https://ec.europa.eu/commission/presscorner/detail/en/{ref.lower().replace('/', '_')}", re.sub(r"\s+", " ", t)[:220], "EUR", c]; st["European Commission"] += 1
+E_ = {"eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "sec cftc cfpb nydfs fintrac").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "sec cftc cfpb nydfs fintrac eu").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW:
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
