@@ -78,7 +78,7 @@ norm_ = lambda h: re.sub(r"\W", "", h.lower())
 D = lambda s: datetime.date(int(s[:4]), int(s[4:6]), int(s[6:])); iso = lambda s: f"{s[:4]}-{s[4:6]}-{s[6:]}"
 ORDER = ["workdeath", "forced", "laundering", "bribery", "greenwash", "cartel", "insider", "tax", "pollution", "breach", "recall", "insolvency", "fraud", "harass", "rights", "strike"]
 STG = ["reported", "investigation", "court_case", "criminal_action", "penalty"]
-w = Writer("cases-v1", ["links"])
+w = Writer("cases-v1", ["links"]); w.allow_shrink = True; assert st["articles"] > 30_000_000 and len(E) > 500, "too little was read"
 for b, A in E.items():
     A.sort(key=lambda x: x[0]); open_ = {}; done = []
     for a in A:
@@ -96,7 +96,8 @@ for b, A in E.items():
     for c in done + list(open_.values()):
         A_ = c["a"]; pubs = {x[5] for x in A_}; langs = collections.Counter(x[2] for x in A_); en = [x for x in A_ if x[2] == "eng"]
         if len(pubs) < 2 or len(pubs) < 3 and len({norm_(x[3]) for x in A_}) < 2: st["single_source_left_out"] += 1; continue
-        lead = max(A_, key=lambda x: (x[8] * (1.5 if x[2] == "eng" else 1), len(x[1])))   # the headline most other articles agree with; stage = max(c["st"], key=STG.index) if c["st"] else "reported"
+        lead = max(A_, key=lambda x: (x[8] * (1.5 if x[2] == "eng" else 1), len(x[1])))   # the headline most other articles agree with
+        stage = max(c["st"], key=STG.index) if c["st"] else "reported"; stage = max(c["st"], key=STG.index) if c["st"] else "reported"
         ev, us = [], set()
         for x in [lead] + A_[:3] + A_[-5:]:
             if x[4] not in us and x[5] not in {e["publisher"] for e in ev}: us.add(x[4]); ev.append({"date": iso(x[0]), "language": x[2], "headline": x[3], "publisher": x[5], "url": x[4]})
