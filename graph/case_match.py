@@ -62,6 +62,9 @@ COMMON = set("美國 美国 大陸 大陆 城市 全家 國家 国家 公司 香
 # a company's short name that is more often a piece of other names, a person or a place
 VAGUE = set("第一 迪尔|national bank|first bank|commercial bank|central bank|state bank|union bank|city bank|real estate|real estate investment|american capital|american financial|american insurance|investment partners|financial trust|european investment|capital credit|quantum financial|total service|royal academy|art institute|mercy health|partners financial services|paul mitchell|mark cuban|vincent bollore|douglas county|via alta|open gate|star insurance|southern union|royal foods".replace("第一 ", "第一|").split("|"))
 TOWN = re.compile(r"^\w+ (?:texas|ohio|kansas|michigan|oregon|california|florida|iowa|nebraska|ne|illinois|georgia|virginia|colorado|arizona|nevada|montana|utah|maine)$")
+# made-up names that can only mean the company, although the news feed's own list of organisations does not know them: Wirecard, Coinbase, Revolut, Stellantis. Read one by one on 24 December 2026
+# (graph/coined.py finds new ones: not a word, not a place, not a surname in the US census, nearly always written with a capital)
+COINED = set(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "coined_names.json"))))
 class Trust:
     """How far a name can be trusted to mean the company in a given language: the share of headlines carrying it where the news feed itself also heard an organisation of that name."""
     def __init__(self, ix): self.ix, self.n, self.o, self.low, self.all = ix, collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
@@ -76,6 +79,7 @@ class Trust:
         if name in VAGUE or TOWN.search(name): return False
         n, o = self.n[(name, lang)], self.o[(name, lang)]; long = len(name.split()) > 1 or nospace(name) and len(name) >= 4
         if not cap or not long and self.low[name] > 0.08 * self.all[name]: return False   # an ordinary word in some language: hotel, star, los
+        if name in COINED: return True
         f, z, r = WORDS["zh"].get(name, 0), WORDS["w"].get(name, 0), o / max(n, 1)   # a city, or a word people use every day, means the company only where the feed mostly hears an organisation
         if name in WORDS["place"] and not (n >= 20 and r >= 0.8) or f >= 2000 and r < 0.85 or f >= 100 and r < 0.2 or z >= 5 and r < 0.6 or z >= 4 and r < 0.35: return False
         if orgs if isinstance(orgs, int) else self.heard(k, orgs): return True

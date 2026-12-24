@@ -1,5 +1,5 @@
 """Published actions against companies by financial regulators, read from each regulator's own list: US Securities and Exchange Commission (court cases and administrative orders), Commodity Futures
-Trading Commission, Consumer Financial Protection Bureau, New York Department of Financial Services, FINTRAC (Canada) and the European Central Bank. Companies only: people named in a case are left out.
+Trading Commission, Consumer Financial Protection Bureau, New York Department of Financial Services, FINTRAC (Canada), the European Central Bank, the UK Financial Conduct Authority and others below. Companies only: people named in a case are left out.
 Output src/notices/regulator_actions.jl.gz, rows [date, authority, company, what happened, subject, amount, link, title, currency, companies in the case]. Prints counts only.
 Usage: regulator_actions.py [newest pages only]"""
 import collections, gzip, html, json, os, re, sys, time, urllib.parse, urllib.request
@@ -265,6 +265,19 @@ def dpc():
         n = next((b for a, b in WHO if re.search(a, C[1], re.I)), None) or (re.sub(r"\s+", " ", re.sub(r"\(.*?\)| T/A .*", "", C[1])).strip() if LEGAL.search(C[1]) else None)
         if not n: st["dpc_public_body"] += 1; continue
         day = f"{d[3]}-{d[2]}-{d[1]}"; R[(day, "Data Protection Commission, Ireland", re.sub(r"\W", "", n.lower()))] = [day, "Data Protection Commission, Ireland", n, "fined", "Personal data", CUR(C[3], "\u20ac"), u, f"Fined under the EU data protection law{'. Under appeal' if 'ppeal' in C[4] else ''}", "EUR", 1, "IE"]; st["Data Protection Commission, Ireland"] += 1
+def fca():
+    """Financial Conduct Authority, UK: every fine on a firm since 2013, with the amount and the FCA's own reason. People are left out."""
+    now = time.gmtime().tm_year
+    for y in range(now - 1 if NEW else 2013, now + 1):
+        for r in re.findall(r"(?s)<tr.*?</tr>", get(f"https://www.fca.org.uk/news/news-stories/{y}-fines")):
+            C = re.findall(r"(?s)<td[^>]*>(.*?)</td>", r)
+            if len(C) < 4: continue
+            st["fca_read"] += 1; n = re.sub(r"\s*\((?:formerly|trading|in |previously|and ).*", "", T(C[0]), flags=re.I).strip(" .,*"); d = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", T(C[1])); m = re.search(r"\u00a3\s?([\d,]+(?:\.\d+)?)\s*(m\b|million)?", T(C[2]), re.I)
+            if not d or not m: st["fca_not_read"] += 1; continue
+            if not (CO.search(n) or re.search(r"(?i)\b(?:bank|building society|society|plc|group|association|company|brokers?|assurance|stanley|chase|suisse|lynch|sachs)\b", n) or len(n.split()) == 1): st["fca_people_left_out"] += 1; continue
+            a = re.search(r'href="([^"]+)"', C[0] + C[3]); day = f"{d[3]}-{int(d[2]):02d}-{int(d[1]):02d}"; why = re.sub(r"^This Final Notice refers to |\s*We (?:have )?imposed a financial penalty\.?$", "", T(C[3]))
+            N = split(n) if re.search(r" and |, ", n) else [n]; N = [x.rstrip(".") for x in N] if len(N) > 1 else [n]   # one fine on several firms of a group
+            for x in N: R[(day, "UK FCA", re.sub(r"\W", "", x.lower()))] = [day, "UK FCA", x, "fined", "Financial services", round(float(m[1].replace(",", "")) * (1e6 if m[2] else 1)), urllib.parse.urljoin("https://www.fca.org.uk", a[1]) if a else f"https://www.fca.org.uk/news/news-stories/{y}-fines", why[:220], "GBP", len(N), "GB"]; st["UK FCA"] += 1
 def frc():
     """Financial Reporting Council, UK: audit firms sanctioned over their work. Named partners and unnamed accountants are left out."""
     WHO = {"KPMG": "KPMG LLP", "PwC": "PricewaterhouseCoopers LLP", "Ernst and Young (EY)": "Ernst & Young LLP", "Deloitte": "Deloitte LLP", "Grant Thornton": "Grant Thornton UK LLP", "BDO": "BDO LLP", "Forvis Mazars": "Forvis Mazars LLP", "Crowe UK": "Crowe U.K. LLP", "Baker Tilly": "Baker Tilly UK Audit LLP", "Moore Stephens": "Moore Stephens LLP", "UHY Hacker Young": "UHY Hacker Young LLP", "Saffrey Champness": "Saffery LLP", "Haysmacintyre": "haysmacintyre LLP"}
@@ -364,12 +377,15 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "frc": frc, "rbi": rbi, "cnmv": cnmv, "cysec": cysec, "fi_se": fi_se}
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "fca": fca, "frc": frc, "rbi": rbi, "cnmv": cnmv, "cysec": cysec, "fi_se": fi_se}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc frc cnmv rbi cysec fi_se").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc fca frc cnmv rbi cysec fi_se").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
-        for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
+        old = gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"); was, now_ = (collections.Counter(x) for x in ([json.loads(l)[1] for l in old if l], [r[1] for r in R.values()]))
+        whole = set() if NEW else {a for a in now_ if now_[a] >= 0.7 * was[a]}   # an authority read again from the start replaces what was held, so a name that was read wrongly does not stay
+        for l in old:
+            if l and json.loads(l)[1] in whole: continue
             if l and ('"debarred"' not in l or not st["bank_bans_read"]) and ('"UK HM Revenue and Customs"' not in l or not st["hmrc_read"]): r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
     import case_outcomes; case_outcomes.apply(R, store, st)   # how each case ended, so a dropped case is never shown as a charge
     store.put("src/notices/regulator_actions.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in sorted(R.values(), key=lambda r: r[0], reverse=True)).encode())); print("actions", len(R), dict(st), flush=True)
