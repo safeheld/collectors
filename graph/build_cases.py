@@ -7,7 +7,7 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from news_lang import ISSUES, STAGE, nf, issues
 from news_rules import judge
-from case_match import Index, Trust, accused, confirmed, stories, tok, CORE
+from case_match import Index, Trust, accused, confirmed, stories, tok, nospace, CORE
 from build_news_title import headline
 first = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "20250101"; st = collections.Counter(); t0 = time.time()
 W = json.loads(gzip.decompress(store.get("src/names/wikidata.json.gz"))); lei = {l: q for q, r in W.items() for l in r["lei"]}
@@ -97,6 +97,7 @@ norm_ = lambda h: re.sub(r"\W", "", h.lower())
 D = lambda s: datetime.date(int(s[:4]), int(s[4:6]), int(s[6:])); iso = lambda s: f"{s[:4]}-{s[4:6]}-{s[6:]}"
 ORDER = ["workdeath", "forced", "laundering", "bribery", "greenwash", "cartel", "insider", "tax", "pollution", "breach", "recall", "insolvency", "fraud", "harass", "rights", "strike"]
 STG = ["reported", "investigation", "court_case", "criminal_action", "penalty"]
+CJK_LEAD = re.compile(r"^\s*(?:[\[【\(（<《「][^\]】\)）>》」]{1,14}[\]】\)）>》」]\s*|(?:快讯|快訊|独家|獨家|突发|突發|速报|速報|단독|속보|美|日|韩|韓|中|英|法|德)\s*[:：|,，·]?\s*)+")
 w = Writer("cases-v1", ["links"]); w.allow_shrink = True; assert st["articles"] > 30_000_000 and len(E) > 500, "too little was read"
 for b, A in E.items():
     for c in stories(A):
@@ -111,9 +112,11 @@ for b, A in E.items():
         ev, us = [], set()
         for x in [lead] + A_[:3] + A_[-5:]:
             if x[4] not in us and x[5] not in {e["publisher"] for e in ev}: us.add(x[4]); ev.append({"date": iso(x[0]), "language": x[2], "headline": x[3], "publisher": x[5], "url": x[4]})
+        # in a script without spaces the company a headline is about stands at its start: "Huawei convicted" and not "insider trading at Changan before its deal with Huawei"
+        about = any(not nospace(x[3]) or -1 < CJK_LEAD.sub("", nf(x[3], x[2])).find(x[7]) <= 6 for x in K)
         iss = c["key"]; fam, plain = ISSUES.get(iss, ("legal_action", "Legal action"))
         w.put("links", b, {"from": b, "to": b, "type": "event", "event": "conduct_case", "issue": iss, "issue_name": plain, "categories": [fam], "headline": lead[3], "headline_language": lead[2], "stage": stage, "stages": {k: iso(v) for k, v in c["st"].items()},
             "from_date": c["first"].isoformat(), "last_date": c["last"].isoformat(), "articles": len(A_), "publishers": len(pubs), "languages": len(langs), "language_list": [l for l, _ in langs.most_common(8)], "countries": [x for x, _ in collections.Counter(z for y in A_ for z in y[6]).most_common(6)],
-            "sources": ev[:6], "status": "reported", "basis": "buckingham_infers", "conf": 0.8, "q": 2 if len(pubs) >= 3 else 0, "ev": {"src": "gdelt-gkg", "url": lead[4], "publisher": lead[5]}})
+            "sources": ev[:6], **({} if about else {"about": False}), "status": "reported", "basis": "buckingham_infers", "conf": 0.8, "q": 2 if len(pubs) >= 3 else 0, "ev": {"src": "gdelt-gkg", "url": lead[4], "publisher": lead[5]}})
         st["cases"] += 1; st["case_" + iss] += 1; st["cases_in_3_languages_or_more"] += len(langs) >= 3
 st["companies"] = len(E); print("cases", dict(st), round(time.time() - t0), "s", flush=True); w.close(dict(st))
