@@ -15,3 +15,12 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift; df -h / /mnt | tail -2
           for r in $RUNS; do for k in 1 2 3 4; do gh run download "$r" -R "$GITHUB_REPOSITORY" -p "$CH-*" -D "/tmp/in/$r" && break; rm -rf "/tmp/in/$r"; sleep 20; done; done
           du -sh /tmp/in; df -h / | tail -1; python3 chain/flow.py "$CH" /tmp/in ${{ matrix.p }} 16
+  live:
+    needs: part
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: { group: flow-live, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { CH: "${{ inputs.chain }}" }
+        run: python3 chain/flow_live.py "$CH"

@@ -1,8 +1,10 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
-list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|arb|base|bnb|ethn|arbn|basen|bnbn|hl|tron|xrp|xrpd|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+list entry behind each counterparty where that is known. 65,536 pieces, so one account is read in a moment, saved 256 to a file (graph/pack.py), because every file saved costs money:
+256 files a coin. chain/flow_live.py makes a finished version live. "nodes" is the many smaller blockchains together: one read answers for all of them, each account's line carries the blockchain.
+Usage: flow.py eth|arb|base|bnb|ethn|arbn|basen|bnbn|hl|tron|xrp|xrpd|ton|stellar|nodes DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); from pack import pack; RUN = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]
 from concurrent.futures import ThreadPoolExecutor
 chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain not in ("tron", "xrp", "xrpd", "ton", "stellar"); stellar = chain == "stellar"; xrp = chain in ("xrp", "xrpd"); ton = chain == "ton"
 AL = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz" if xrp else "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; VER = 0 if xrp else 0x41; IX = {c: i for i, c in enumerate(AL)}
@@ -34,7 +36,7 @@ def named(k, chain=chain):
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 with ThreadPoolExecutor(12) as ex:
-    if chain in ("arb", "base", "bnb", "hl"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
+    if chain in ("arb", "base", "bnb", "hl", "nodes"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
         for R in ex.map(lambda k: named(k, "eth"), range(256)):
             for r in R:
                 if r[2] == 1: lab[bytes.fromhex(r[0])] = r[1]
@@ -65,22 +67,23 @@ c = duckdb.connect("/tmp/f.db"); c.execute("set memory_limit='11GB'; set temp_di
 c.register("g_", pa.table({"a": pa.array(list(lab), pa.binary()), "g": list(lab.values())})); c.execute("create table g as select * from g_"); del lab
 w = 256 // parts; lo, hi = part * w, (part + 1) * w; B = lambda x: f"'\\x{x:02X}'::blob"
 rng = lambda col: f"{col}>={B(lo)}" + (f" and {col}<{B(hi)}" if hi < 256 else "")
-c.execute(f"""create table m as select * from (select t a, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from read_parquet('{src}/**/*.parquet') where {rng('t')} group by 1,2,3
-  union all select f, 1, t, sum(v), sum(n), min(t0), max(t1) from read_parquet('{src}/**/*.parquet') where {rng('f')} group by 1,2,3)""")
+FN = "regexp_extract(filename, '([a-z0-9]+)-\\d{4}-\\d\\d\\.parquet$', 1)" if coin == "nodes" else "''"; RP = f"read_parquet('{src}/**/*.parquet'{', filename=true' if coin == 'nodes' else ''})"
+c.execute(f"""create table m as select * from (select t a, {FN} c, 0 d, f p, sum(v) v, sum(n) n, min(t0) t0, max(t1) t1 from {RP} where {rng('t')} group by 1,2,3,4
+  union all select f, {FN}, 1, t, sum(v), sum(n), min(t0), max(t1) from {RP} where {rng('f')} group by 1,2,3,4)""")
 print("rows", c.execute("select count(*), count(distinct a) from m").fetchone(), flush=True)
-c.execute("create table tot as select a, d, sum(v) v, sum(n) n, count(*) k, min(t0) t0, max(t1) t1 from m group by 1,2")
-c.execute(f"create table top as select m.*, g.g from (select *, row_number() over (partition by a,d order by v desc) r from m) m left join g on m.p=g.a where r<={TOP} or g.g like '!%'")
+c.execute("create table tot as select a, c, d, sum(v) v, sum(n) n, count(*) k, min(t0) t0, max(t1) t1 from m group by 1,2,3")
+c.execute(f"create table top as select m.*, g.g from (select *, row_number() over (partition by a,c,d order by v desc) r from m) m left join g on m.p=g.a where r<={TOP} or g.g like '!%'")
 print("kept", c.execute("select count(*) from top").fetchone(), flush=True); day = lambda x: "strftime(" + x + ",'%Y%m%d')"
 UP = ThreadPoolExecutor(24)
-def one(h):   # one of 256 slices by first byte, written as 256 files by second byte
+def one(h):   # one of 256 slices by first byte, saved as one file of 256 pieces by second byte
     k = c.cursor(); q = f"a>={B(h)}" + (f" and a<{B(h + 1)}" if h < 255 else ""); T, F = {}, {}
-    for a, d, v, n, m, t0, t1 in k.execute(f"select a,d,round(v,{DP}),n,k,{day('t0')},{day('t1')} from tot where {q}").fetchall(): T.setdefault(a, [None, None])[d] = [NUM(v), int(n), m, t0, t1]
+    for a, ch, d, v, n, m, t0, t1 in k.execute(f"select a,c,d,round(v,{DP}),n,k,{day('t0')},{day('t1')} from tot where {q}").fetchall(): T.setdefault((a, ch), [None, None])[d] = [NUM(v), int(n), m, t0, t1]
     P = {}
-    for a, d, p, v, n, t0, t1, g in k.execute(f"select a,d,p,round(v,{DP}),n,{day('t0')},{day('t1')},g from top where {q} order by v desc").fetchall(): P.setdefault(a, [[], []])[d].append([text(p), NUM(v), int(n), t0, t1, g] if g else [text(p), NUM(v), int(n), t0, t1])
-    for a, t in T.items(): F.setdefault(a[1], []).append(json.dumps([text(a), *t, *P.get(a, [[], []])], separators=(",", ":")))
-    list(UP.map(lambda x: store.put(f"src/chain/flow/{coin}/{h:02x}{x[0]:02x}.jl.gz", gzip.compress(("\n".join(sorted(x[1])) + "\n").encode(), 6)), F.items()))
+    for a, ch, d, p, v, n, t0, t1, g in k.execute(f"select a,c,d,p,round(v,{DP}),n,{day('t0')},{day('t1')},g from top where {q} order by v desc").fetchall(): P.setdefault((a, ch), [[], []])[d].append([text(p), NUM(v), int(n), t0, t1, g] if g else [text(p), NUM(v), int(n), t0, t1])
+    for (a, ch), t in T.items(): F.setdefault(f"{a[1]:02x}", []).append(json.dumps([text(a) + (f".{ch}" if ch else ""), *t, *P.get((a, ch), [[], []])], separators=(",", ":")))
+    if F: store.put(f"src/chain/flowp/{coin}/{RUN}/{h:02x}", pack(dict(zip(F, UP.map(lambda x: gzip.compress(("\n".join(sorted(x)) + "\n").encode(), 6), F.values())))))
     return len(T)
 with ThreadPoolExecutor(3) as ex: n = sum(ex.map(one, range(lo, hi)))
 a, b = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from tot").fetchone()
-if part == 0: store.put(f"src/chain/flow/{coin}/meta.json", json.dumps({"from": a, "to": b, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+if part == 0: store.put(f"src/chain/flowp/{coin}/{RUN}/meta.json", json.dumps({"from": a, "to": b, **({"blockchains": [x[0] for x in c.execute("select distinct c from tot order by 1").fetchall()]} if coin == "nodes" else {}), "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
 print("accounts written", n, a, b, flush=True)
