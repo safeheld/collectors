@@ -3,7 +3,7 @@ without a registry number) to registered companies when exactly one registered c
 cleaned legal name. Output: probable same_as links (Buckingham inference, evidence attached), never silent merges."""
 import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from resolve_keys import key, tight, domain_key, SUF
+from resolve_keys import key, skey, tight, domain_key, SUF
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
 def _read(b, i):
     d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
@@ -24,7 +24,7 @@ def _registered(t):
         if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed"): continue
         for nm in {e.get("name"), e.get("name_en")} - {None}:
             k = key((e.get("country") or "")[:2].upper(), nm)
-            for k in {k, tight(k)} - {None}:
+            for k in {k, tight(k), skey((e.get("country") or "")[:2].upper(), nm)} - {None}:
                 if k in NEED: out.append((k, e["bid"], (e.get("ev") or {}).get("src") == "gleif"))
     return out
 def pass1():
@@ -35,8 +35,8 @@ def pass1():
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1"]), chunksize=4): todo += r
-    want = lambda c, n: domain_key((c or "")[:2].upper(), n[1:]) if str(n or "").startswith("~") else key((c or "")[:2].upper(), n)   # a supplier known by its web domain
+        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "licences-v1"]), chunksize=4): todo += r
+    want = lambda c, n: domain_key((c or "")[:2].upper(), n[1:]) if str(n or "").startswith("~") else key((c or "")[:2].upper(), n) or skey((c or "")[:2].upper(), n)   # a supplier known by its web domain
     need = {k for k in (want(c, n) for _, c, n, _ in todo) if k}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
     import groups
