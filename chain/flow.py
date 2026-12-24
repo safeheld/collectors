@@ -35,11 +35,14 @@ def named(k, chain=chain):
     d = store.get(f"src/chain/named/{chain}/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
-with ThreadPoolExecutor(12) as ex:
+need = None   # only the names of accounts that appear in these payments are kept: a small blockchain then runs in little memory
+if evm and os.environ.get("SMALL"):
+    q = duckdb.connect(); q.execute("set memory_limit='1GB'; set temp_directory='/tmp/duck'"); need = {bytes(x[0]) for x in q.execute(f"select f from read_parquet('{src}/**/*.parquet') union select t from read_parquet('{src}/**/*.parquet')").fetchall()}; q.close(); print("accounts in these payments", len(need), flush=True)
+with ThreadPoolExecutor(2 if need else 12) as ex:
     if chain in ("arb", "base", "bnb", "hl", "nodes"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
-        for R in ex.map(lambda k: named(k, "eth"), range(256)):
+        for R in (named(k, "eth") for k in range(256)) if need is not None else ex.map(lambda k: named(k, "eth"), range(256)):
             for r in R:
-                if r[2] == 1: lab[bytes.fromhex(r[0])] = r[1]
+                if r[2] == 1 and (need is None or bytes.fromhex(r[0]) in need): lab[bytes.fromhex(r[0])] = r[1]
     for R in ex.map(named, range(256)):
         for r in R: lab[bytes.fromhex(r[0]) if evm else raw(r[0])] = r[1]          # customer account at an exchange
     for R in ex.map(pub, range(256)):
@@ -63,7 +66,7 @@ for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]:
     try: lab[raw(w["a"])] = "!" + w["b"]                                                       # "!": on a sanctions list
     except Exception: pass
 print("labels", len(lab), flush=True)
-c = duckdb.connect("/tmp/f.db"); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
+c = duckdb.connect("/tmp/f.db"); c.execute(f"set memory_limit='{os.environ.get('SMALL') or 11}GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
 c.register("g_", pa.table({"a": pa.array(list(lab), pa.binary()), "g": list(lab.values())})); c.execute("create table g as select * from g_"); del lab
 w = 256 // parts; lo, hi = part * w, (part + 1) * w; B = lambda x: f"'\\x{x:02X}'::blob"
 rng = lambda col: f"{col}>={B(lo)}" + (f" and {col}<{B(hi)}" if hi < 256 else "")
