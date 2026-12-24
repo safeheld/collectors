@@ -1,0 +1,10 @@
+name: Graph build LEI facts
+on: { workflow_dispatch: {}, schedule: [{ cron: "41 10 * * 6" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy; python3 graph/build_leifacts.py
