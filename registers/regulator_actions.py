@@ -109,6 +109,21 @@ def eu_parties(title, h):
                 if len(n) >= 3 and re.match(r"[A-Z]", n) and not generic(n): out[n] = amt
     solo = {n: v for n, v in out.items() if re.search(r"[A-Za-zÀ-ÿ]{3}", re.sub(rf"\b(?:{HARD})\b\.?|\bN\.V\.|S\.A\.", "", n)) and not re.search(r"\b(?:solely|jointly|total|each|million)\b", n) and not re.fullmatch(rf"{LAND}|South Africa|Mexico|Australia|India", n)}
     return [(n, v, 1 if tab else len(solo)) for n, v in solo.items()]
+# the decision names a brand or a family name; this is the company it was addressed to. "Mitsubishi" alone has been four different companies.
+EUN = {"2000-07-12|Mitsubishi": "Mitsubishi Heavy Industries, Ltd.", "2014-04-02|Mitsubishi": "Mitsubishi Cable Industries, Ltd.", "2025-04-01|Mitsubishi": "Mitsubishi Motors Corporation", "2025-04-01|Volvo": "Volvo Car Corporation", "2016-07-19|Volvo": "AB Volvo",
+  "2016-07-19|Renault": "Renault Trucks SAS", "2025-04-01|Renault": "Renault S.A.", "2014-04-02|Hitachi": "Hitachi Metals, Ltd.", "2016-01-27|Hitachi": "Hitachi Automotive Systems, Ltd.", "Hitachi": "Hitachi, Ltd.", "Melco": "Mitsubishi Electric Corporation", "2014-09-03|Samsung": "Samsung Electronics Co., Ltd.",
+  "1998-02-18|Samsung": "Samsung Electronics Co., Ltd.", "SAS": "Scandinavian Airlines System", "Yamaha": "Yamaha Corporation", "Schneider": "Schneider Electric SA", "Siemens": "Siemens AG", "Toshiba": "Toshiba Corporation", "Visa": "Visa International Service Association", "Fuji": "FUJIFILM Holdings Corporation",
+  "Maxell": "Hitachi Maxell, Ltd.", "Sony": "Sony Corporation", "Asahi": "Asahi Glass Company, Limited", "Guardian": "Guardian Industries Corp.", "Dow": "The Dow Chemical Company", "DuPont US of which Dow": "E. I. du Pont de Nemours and Company", "ENI": "Eni S.p.A.", "Continental": "Continental AG",
+  "Philips": "Koninklijke Philips N.V.", "Panasonic": "Panasonic Corporation", "Daimler": "Daimler AG", "Bosch": "Robert Bosch GmbH", "NYK": "Nippon Yusen Kabushiki Kaisha", 'K" LINE': "Kawasaki Kisen Kaisha, Ltd.", "NGK": "NGK Spark Plug Co., Ltd.", "MOL": None, "Pioneer": "Pioneer Corporation",
+  "US chipmaker Qualcomm": "Qualcomm Incorporated", "Qualcomm": "Qualcomm Incorporated", "Crown": "Crown Holdings, Inc.", "Silgan": "Silgan Holdings Inc.", "Meta": "Meta Platforms, Inc.", "Facebook": "Meta Platforms, Inc.", "Ford": "Ford Motor Company", "Honda": "Honda Motor Co., Ltd.", "Hyundai": "Hyundai Motor Company",
+  "Mazda": "Mazda Motor Corporation", "Nissan": "Nissan Motor Co., Ltd.", "Suzuki": "Suzuki Motor Corporation", "Tata": "Tata Motors Limited", "Toyota": "Toyota Motor Corporation", "Kia": "Kia Corporation", "Temu": "Whaleco Technology Limited", "TikTok": "TikTok Technology Limited", "IFF": "International Flavors & Fragrances Inc.",
+  "Bank of America Merrill Lynch": "Bank of America Corporation", "ADM": "Archer-Daniels-Midland Company", "RBS": "The Royal Bank of Scotland Group plc", "Akzo": "Akzo Nobel N.V.", "Bae rlocher": "Baerlocher GmbH", "Zeon": "Zeon Corporation", "Bayer": "Bayer AG", "AB InBev": "Anheuser-Busch InBev SA/NV",
+  "MUFG": "Mitsubishi UFJ Financial Group, Inc.", "JPMorgan": "JPMorgan Chase & Co.", "JP Morgan": "JPMorgan Chase & Co.", "For the conduct of Eurofoam 1 : - Eurofoam": "Eurofoam GmbH", "Greiner - Greiner": "Greiner Holding AG", "Recticel - Recticel": None, "Jointly and severally NEC Corporation": "NEC Corporation", "Novo mesto": None,
+  "Novácke chemické závody and 1.garantovaná": "Novácke chemické závody, a.s.", "Fuji Electrics": "Fuji Electric Holdings Co., Ltd.", "Compas": None, "Hansa": "Hansa Metallwerke AG", "Transworld": None, "HSE": None, "ARA": "Altstoff Recycling Austria AG", "NSK": "NSK Ltd.", "NTN": "NTN Corporation", "SKF": "AB SKF", "NFC": "Nachi-Fujikoshi Corp.",
+  "Crédit Agricole": "Crédit Agricole S.A.", "Intel": "Intel Corporation", "Apple": "Apple Inc.", "Microsoft": "Microsoft Corporation", "Nike": "Nike, Inc.", "Canon": "Canon Inc.", "Guess": "Guess?, Inc.", "Orbia": "Orbia Advance Corporation, S.A.B. de C.V.", "Focus Home": "Focus Home Interactive S.A.", "Hella": "Hella GmbH & Co. KGaA",
+  "ALSTOM SA AREVA T&D SA": "Alstom SA", "Telekomunikacja Polska S.A": "Telekomunikacja Polska S.A.", "Google": ["Google LLC", "Alphabet Inc."], "Dole": "Dole Food Company, Inc.", "Asus": "ASUSTeK Computer Inc.", "Sanyo": "Sanyo Electric Co., Ltd.", "Furukawa": "Furukawa Electric Co., Ltd.", "Fujikura": "Fujikura Ltd."}
+def addressed(d, n):
+    x = EUN[f"{d}|{n}"] if f"{d}|{n}" in EUN else EUN.get(n, n); return x if isinstance(x, list) else [x] if x else []
 def eu():
     api = "https://ec.europa.eu/commission/presscorner/api/"
     for p in range(1, (6 if NEW else 1400) + 1):
@@ -119,7 +134,7 @@ def eu():
             t = x.get("title") or ""; ref = (x.get("refCode") or "").split(" ")[0]; st["eu_read"] += 1
             if not ref.startswith("IP/") or not re.search(r"\bfin(?:es?|ed)\b", t, re.I) or not re.search(r"commission (?:re-?impos|re-?adopt|adopt|settle|fines|impos)|^fine", re.sub(r"^[A-Z][\w ,]+: ", "", t), re.I) or re.search(r"final warning|\bcourt\b|environment|air quality|septic|immunity|member state|proposes", t, re.I): continue
             d = json.loads(get(f"{api}documents?reference={ref}&language=en") or "{}"); P = eu_parties(t, (d.get("docuLanguageResource") or {}).get("htmlContent") or "")
-            for n, v, c in P:
+            for n, v, c in [(m, v, c) for n, v, c in P for m in addressed(x["eventDate"], n) if not (m == "Alphabet Inc." and x["eventDate"] < "2016")]:
                 k = (x["eventDate"], "European Commission", re.sub(r"\W", "", n.lower())); R[k] = [x["eventDate"], "European Commission", n, "fined", "Competition law", v or None, f"https://ec.europa.eu/commission/presscorner/detail/en/{ref.lower().replace('/', '_')}", re.sub(r"\s+", " ", t)[:220], "EUR", c]; st["European Commission"] += 1
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
