@@ -5,9 +5,9 @@ With "arb", "base" or "bnb" as the second word it does the same for Arbitrum, Ba
 account known on Ethereum and from the addresses the exchanges publish as their own; an address must really collect from many there before it counts.
 Confirmed: what came in went out within the period. Probable: every payment out goes to one exchange, but part of the money is older or still there."""
 import collections, csv, gzip, io, json, os, sys, time
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb
+sys.path[:0] = [os.path.join(os.path.dirname(__file__), "..", "obliged_entities"), os.path.dirname(os.path.abspath(__file__))]; import store, duckdb, notown
 from concurrent.futures import ThreadPoolExecutor
-src = sys.argv[1]; CH = sys.argv[2] if len(sys.argv) > 2 else "eth"; coll = list(csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode()))); print("collecting accounts", len(coll), flush=True)
+src = sys.argv[1]; CH = sys.argv[2] if len(sys.argv) > 2 else "eth"; coll = list(csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode()))); ok = {r[0] for r in notown.drop("eth", [(r["address"], r["exchange"]) for r in coll])}; coll = [r for r in coll if r["address"] in ok]; print("collecting accounts", len(coll), flush=True)
 c = duckdb.connect("/tmp/n.db"); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'; set preserve_insertion_order=false")
 c.execute("create table s(a blob, ex varchar)"); c.executemany("insert into s values (unhex(?),?)", [(r["address"][2:], r["exchange"]) for r in coll])
 def pubk(k):
@@ -15,7 +15,7 @@ def pubk(k):
 with ThreadPoolExecutor(12) as ex: PB = [x for R in ex.map(pubk, range(256)) for x in R]
 c.execute("create table pb(a blob, ex varchar)"); PB and c.executemany("insert into pb values (?,?)", PB)
 if CH != "eth":
-    L = json.loads(store.get("src/chain/collecting_eth_learned.json")); c.executemany("insert into s select unhex(?),? where not exists (select 1 from s where a=unhex(?))", [(a, x, a) for a, x, _ in L])
+    L = notown.drop("eth", json.loads(store.get("src/chain/collecting_eth_learned.json"))); c.executemany("insert into s select unhex(?),? where not exists (select 1 from s where a=unhex(?))", [(a, x, a) for a, x, _ in L])
 import glob
 files = sorted(glob.glob(src + f"/**/{CH}-*.parquet", recursive=True)); year = lambda f: os.path.basename(f)[len(CH) + 1:len(CH) + 5]; Y = sorted({year(f) for f in files}); print("months", len(files), "years", Y, flush=True)
 # exchanges replace their collecting accounts, so each year is matched on its own; within a year new collecting accounts are learned from the customers of the year after
@@ -30,7 +30,7 @@ if CH != "eth":
         c.register("r_", pa.table({"a": pa.array([x[0] for x in R], pa.binary()), "ex": [x[1] for x in R], "g": [x[2] for x in R]})); c.execute("insert into en select * from r_"); c.unregister("r_")
     # where the customers Ethereum already showed send their money here: an account practically only one exchange's customers pay is where that exchange collects
     got = c.execute("""with k as (select e.t, en.ex, count(distinct e.f) n from read_parquet(?) e join en on e.f=en.a where en.g=1 and e.t not in (select a from s) and e.t not in (select a from en) group by 1,2)
-      select t, arg_max(ex,n), max(n), sum(n) from k group by 1 having max(n)>=300 and max(n)>=0.99*sum(n)""", [files]).fetchall(); print("collecting accounts learned from Ethereum's customers", dict(collections.Counter(x[1] for x in got)), flush=True)
+      select t, arg_max(ex,n), max(n), sum(n) from k group by 1 having max(n)>=300 and max(n)>=0.99*sum(n)""", [files]).fetchall(); got = notown.drop(CH, got); print("collecting accounts learned from Ethereum's customers", dict(collections.Counter(x[1] for x in got)), flush=True)
     if got: c.executemany("insert into s values (?,?)", [(x[0], x[1]) for x in got])
     print("collecting accounts in use on", CH, c.execute("select ex,count(*) from s group by 1 order by 2 desc").fetchall(), flush=True)
 FIL = ""
@@ -49,7 +49,7 @@ for y in reversed(Y):
         c.execute("create or replace table known as select a, any_value(ex) ex from (select a, ex from nm where g=1 union all select a, ex from ny where g=1) group by a having count(distinct ex)=1")
         got = c.execute("""select e.t, max(k.ex), count(*) n, count(distinct k.ex) d from e join known k on e.f=k.a where e.t not in (select a from s) and e.t not in (select a from known) group by 1 having n>=300 and d=1""").fetchall()
         tot = dict(c.execute("select t, count(*) from e where t in (select unnest(?::blob[])) group by 1", [[r[0] for r in got]]).fetchall()) if got else {}
-        new = [(r[0], r[1]) for r in got if r[2] >= 0.35 * tot.get(r[0], 1e9)]
+        new = notown.drop(CH, [(r[0], r[1]) for r in got if r[2] >= 0.35 * tot.get(r[0], 1e9)])
         for a, x in new: print(y, "collecting account learned", x, bytes(a).hex()[:10], [r[2] for r in got if r[0] == a][0], "of", tot[a], flush=True)
         if not new: break
         c.executemany("insert into s values (?,?)", new); c.executemany("insert into sy values (?,?,?)", [(a, x, y) for a, x in new])
@@ -70,7 +70,7 @@ for step in (1, 2):   # the second pass starts from the customers the first one 
       select k.t, arg_max(k.ex,k.n), max(k.n), sum(k.n), any_value(tot.n) from k join tot using(t) group by 1 having max(k.n)>=100 order by 3 desc""").fetchall()
     print("accounts paid by 100 or more known customers", len(got), flush=True)
     for a, x, m, k, n in got[:60]: print("candidate", bytes(a).hex()[:10], x, m, "of known", k, "of all payers", n, flush=True)
-    new = [(a, x, "full") for a, x, m, k, n in got if m >= 300 and m >= 0.99 * k]   # practically every known customer paying it belongs to one exchange
+    new = notown.drop(CH, [(a, x, "full") for a, x, m, k, n in got if m >= 300 and m >= 0.99 * k])   # practically every known customer paying it belongs to one exchange
     for a, x, _ in new: print("collecting account learned", x, bytes(a).hex()[:10], flush=True)
     if new: c.executemany("insert into sy values (?,?,?)", new); c.executemany("insert into s values (?,?)", [(a, x) for a, x, _ in new])
     c.execute("create or replace table o as select f a,count(distinct coalesce(s.ex,'?')) nx,max(s.ex) ex,bool_and(s.ex is not null) ok,sum(v) vo,max(t1) lo from e left join s on t=s.a group by 1")
@@ -99,7 +99,7 @@ def out(k):
     store.put(f"src/chain/named/{CH}/{k:02x}.jl.gz", gzip.compress(("\n".join(json.dumps(r) for r in R) + "\n").encode())); return len(R)
 with ThreadPoolExecutor(4) as ex: n = sum(ex.map(out, range(256)))
 lo, hi = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from e").fetchone()
-store.put(f"src/chain/named/{CH}/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "collecting_accounts": c.execute("select count(*) from s").fetchone()[0], "services": [x[0] for x in c.execute("select distinct ex from named order by 1").fetchall()], "test": {"accounts": TEST[0], "right": TEST[1] or 0, "wrong": TEST[2] or 0, "against": "accounts the exchanges publish as their own"}, "also_named_on_ethereum": {"accounts": BOTH[0], "same": BOTH[1] or 0, "different": BOTH[2] or 0} if BOTH else None, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
+store.put(f"src/chain/named/{CH}/meta.json", json.dumps({"accounts": n, "from": lo, "to": hi, "programs": True, "collecting_accounts": c.execute("select count(*) from s").fetchone()[0], "services": [x[0] for x in c.execute("select distinct ex from named order by 1").fetchall()], "test": {"accounts": TEST[0], "right": TEST[1] or 0, "wrong": TEST[2] or 0, "against": "accounts the exchanges publish as their own"}, "also_named_on_ethereum": {"accounts": BOTH[0], "same": BOTH[1] or 0, "different": BOTH[2] or 0} if BOTH else None, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode()); print("stored", n, lo, hi, flush=True)
 sys.path.insert(0, os.path.dirname(__file__)); import exposure, re
 def r20(a): assert re.fullmatch(r"0x[0-9a-fA-F]{40}", a); return bytes.fromhex(a[2:])
 exposure.run(c, store, CH, r20, lambda b: bytes(b).hex())

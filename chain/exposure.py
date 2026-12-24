@@ -8,6 +8,11 @@ def run(c, store, chain, to_raw, to_text):
     for w in W:
         try: L.setdefault(to_raw(w["a"]), w)
         except Exception: pass
+    for l in gzip.decompress(store.get("src/watchlists/official_wallets.jl.gz") or gzip.compress(b"")).decode().split("\n"):   # accounts the FBI or a US court claim names for stolen coins (official.py)
+        w = json.loads(l) if l else {}
+        if w.get("t") == "theft":
+            try: L.setdefault(to_raw(w["a"]), w)
+            except Exception: pass
     c.execute("create table l(a blob)"); c.executemany("insert into l values (?)", [(a,) for a in L])
     print("listed accounts on", chain, len(L), "seen paying or paid in the period", c.execute("select count(*) from l where a in (select f from e union select t from e)").fetchone()[0], flush=True)
     # d = 'in': money came from the listed account; 'out': money went to it

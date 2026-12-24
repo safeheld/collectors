@@ -45,6 +45,6 @@ for e, C in S.items():
     for t in C.values():
         for f in ("in", "x_from", "x_to"): t[f] = round(t[f], 0 if t["unit"] == "usd" else 3)
         t["parties"] = [[n, round(v)] for n, v in t["parties"].most_common(5)]
-store.put("src/chain/service_stats.json", json.dumps({"as_of": time.strftime("%Y-%m-%d"), "period": per, "services": S, "accounts": {e: U[e] + sum(t["confirmed"] + t["probable"] for ch, t in C.items() if ch in ("tron", "btc")) for e, C in S.items()}}, ensure_ascii=False).encode())
+store.put("src/chain/service_stats.json", json.dumps({"as_of": time.strftime("%Y-%m-%d"), "programs": all((meta(f"src/chain/named/{ch}/meta.json") or {}).get("programs") for ch in ("eth", "arb")), "period": per, "services": S, "accounts": {e: U[e] + sum(t["confirmed"] + t["probable"] for ch, t in C.items() if ch in ("tron", "btc")) for e, C in S.items()}}, ensure_ascii=False).encode())
 print("accounts in all, each address once", sum(U.values()) + sum(t["confirmed"] + t["probable"] for C in S.values() for ch, t in C.items() if ch in ("tron", "btc")), flush=True)
 for e, C in sorted(S.items(), key=lambda x: -sum(t["confirmed"] for t in x[1].values())): print(e, {ch: (t["confirmed"], t["probable"], t["in"], "dealt with a listed account", t["x"]) for ch, t in C.items()}, flush=True)
