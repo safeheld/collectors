@@ -67,6 +67,16 @@ def scan(t):   # US names from the state registers and every country's names fro
                 k = ("K", c[:2], words(c[:2], nm))
                 if k[2] and k in NEED: out.append((k, 0 if not gl else 1, e["bid"], live))
     return out
+def joint(S, name):   # several companies of one group can file one report together: its list belongs to the one that filed it (the report's number starts with that company's own number), or to the one that is not itself on the list. PacifiCorp is on Berkshire Hathaway Energy's list; it does not own the others
+    G = collections.defaultdict(list); tidy = lambda n: usname(re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", n or ""))
+    for c, (r, _) in S.items(): G["/".join(r["url"].split("/")[-2:])].append(c)
+    for L in G.values():
+        if len(L) < 2: continue
+        first = str(int(re.sub(r"\D", "", S[L[0]][0]["url"].split("/")[-2])[:10] or 0)); on = {usname(n) for n, _, _ in S[L[0]][1]}; own = [first] if first in L else [c for c in L if tidy(name.get(c)) not in on]
+        if len(own) == 1:
+            for c in L:
+                if c != own[0]: S[c] = (S[c][0], [])
+    return S
 def main():
     rows = [json.loads(x) for x in gzip.decompress(store.get("src/fin/us/latest.jl.gz")).decode().split("\n") if x]; by = {r["id"][8:]: r for r in rows}
     ex = {}
@@ -74,7 +84,7 @@ def main():
         if x:
             r = json.loads(x); c = str(int(r["cik"]))
             if c not in ex or r["date"] > ex[c]["date"]: ex[c] = r
-    S = {c: (r, subs(r["text"])) for c, r in ex.items()}; st = collections.Counter(filers=len(rows), exhibits=len(S), exhibits_read=sum(1 for _, s in S.values() if s), subsidiaries=sum(len(s) for _, s in S.values()))
+    S = joint({c: (r, subs(r["text"])) for c, r in ex.items()}, {c: r["name"] for c, r in by.items()}); st = collections.Counter(filers=len(rows), exhibits=len(S), exhibits_read=sum(1 for _, s in S.values() if s), subsidiaries=sum(len(s) for _, s in S.values()))
     print(dict(st), flush=True)
     clean = lambda n: re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", (n or "").strip(), flags=re.I).rstrip(" /")
     def cand(n, pl, z=None, single=False, listed=False):
