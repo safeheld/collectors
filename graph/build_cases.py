@@ -30,17 +30,8 @@ items = {bid[q]: {"n": r["n"], "rank": (1_000 if r["isin"] else 0) + min(900, ki
 IX = Index(items); TR = Trust(IX); print("names", len(IX.a), "names in scripts without spaces", sum(map(len, IX.z.values())), flush=True)
 have = [k for p in ("src/news/", "src/news_x/") for k, _ in store.ls(p) if k.endswith(".jl.gz") and k.split("/")[-1][:8] >= first]
 VER = "m3-" + str(len(IX.a)) + "-" + str(sum(map(len, IX.z.values())))   # a file read with the same names is never read again
-held = {k for k, _ in store.ls("src/news_match/")}
 def day(k):   # one day's file: the headlines that accuse, with the company named in them, and how often each name was heard as a company
-    ck = "src/news_match/" + k.split("/", 1)[1]
-    if ck in held:
-        try:
-            c = json.loads(gzip.decompress(store.get(ck)))
-            if c["v"] == VER: return k, c["r"], c["n"], c["t"]
-        except BaseException: pass
-    x = "/news_x/" in k; out, n, T = [], 0, {}
-    try: txt = gzip.decompress(store.get(k)).decode()
-    except BaseException: return k, out, 0, []
+    x = "/news_x/" in k; out, n, T = [], 0, {}; txt = gzip.decompress(store.get(k)).decode()
     seen = set()
     for line in txt.split("\n"):
         try: a = json.loads(line)
@@ -53,24 +44,52 @@ def day(k):   # one day's file: the headlines that accuse, with the company name
         for b, name, cap in F:
             he = TR.heard(b, a["orgs"]); t = T.setdefault((name, lang), [0, 0, 0]); t[0] += 1; t[1] += he; t[2] += not cap
             if acc: out.append((b, name, cap, lang, a["date"], h[:240], a["url"], a["source"], int(he), a["countries_fips"][:4]))
-    t = [[*q, *v] for q, v in T.items()]; store.put(ck, gzip.compress(json.dumps({"v": VER, "n": n, "r": out, "t": t}, ensure_ascii=False).encode(), 6))
-    return k, out, n, t
-H = []
-with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context("fork")) as ex:
-    for j, (k, o, n, t) in enumerate(ex.map(day, have, chunksize=2)):
-        st["articles"] += n; st["days"] += 1; H += o
-        for name, lang, a, b, c in t: TR.n[(name, lang)] += a; TR.o[(name, lang)] += b; TR.all[name] += a; TR.low[name] += c
-        if j % 200 == 199: print(j + 1, "files", st["articles"], "articles", len(H), "accusing headlines that carry a company name", round(time.time() - t0), "s", flush=True)
-H = [r for r in H if TR.ok(r[0], r[1], r[3], r[2], r[8])]; st["trusted"] = len(H); print("trusted", len(H), flush=True)
-store.put("src/names/cases_trusted.jl.gz", gzip.compress("\n".join(json.dumps([*r, IX.main[r[0]]], ensure_ascii=False) for r in H).encode(), 6))
-E = collections.defaultdict(list)
-for b, name, cap, lang, d, h, u, src, _, cc in H:
-    I = accused(h, lang, name)
-    if I and lang == "eng":
-        c, w = judge(" ".join(norm(h)), " ".join(norm(name)))
-        if not c: I = []
-    if not I: st["not_about_the_company"] += 1; continue
-    E[b].append((d, I, lang, h, u, src, cc, name)); st["articles_about_a_company"] += 1
+    return {"d": k.split("/")[-1][:8], "n": n, "r": out, "t": [[*q, *v] for q, v in T.items()]}
+def month(u):   # what was found is kept a month to a file, so eleven years of news are 280 files and a new day rewrites two of them
+    folder, m, K = u; ck = f"src/news_match/{folder}/{m}.jl.gz"; old = {}
+    try:
+        L = [json.loads(l) for l in gzip.decompress(store.get(ck)).decode().split("\n") if l]
+        if L[0]["v"] == VER: old = {x["d"]: x for x in L[1:]}
+    except BaseException: pass
+    R, new = [], 0
+    for k in K:
+        d = k.split("/")[-1][:8]
+        if d in old: R.append(old[d]); continue
+        try: c = json.loads(gzip.decompress(store.get(f"src/news_match/{folder}/{d}.jl.gz") or b""))   # kept a day to a file until 24 December 2026
+        except BaseException: c = {}
+        try: R.append({"d": d, "n": c["n"], "r": c["r"], "t": c["t"]} if c.get("v") == VER else day(k)); new += 1
+        except BaseException as e: print("not read", k, type(e).__name__, flush=True)
+    if new: store.put(ck, gzip.compress("\n".join(json.dumps(x, ensure_ascii=False) for x in [{"v": VER}, *R]).encode(), 6))
+    return u, [(x["n"], x["t"], len(x["r"])) for x in R]   # the headlines stay in the file: eleven years of them do not fit in memory
+def keep(u):   # second reading, once it is known how far each name can be trusted: the headlines that really accuse the company
+    out, n = [], 0
+    for l in gzip.decompress(store.get(f"src/news_match/{u[0]}/{u[1]}.jl.gz")).decode().split("\n")[1:]:
+        if l:
+            for r in json.loads(l)["r"]:
+                if not TR.ok(r[0], r[1], r[3], r[2], r[8]): continue
+                n += 1; I = accused(r[5], r[3], r[1])
+                if I and r[3] == "eng" and not judge(" ".join(norm(r[5])), " ".join(norm(r[1])))[0]: I = []
+                out.append((r, I))
+    return out
+U = collections.defaultdict(list)
+for k in sorted(have): U[(k.split("/")[1], k.split("/")[-1][:6])].append(k)
+U = sorted(((f, m, K) for (f, m), K in U.items()), key=lambda u: (u[1], u[0]))
+AT_ONCE, fork, rows = int(os.environ.get("BK_AT_ONCE") or 4), multiprocessing.get_context("fork"), 0
+with ProcessPoolExecutor(AT_ONCE, mp_context=fork) as ex:
+    for j, (u, R) in enumerate(ex.map(month, U)):
+        for n, T, r in R:
+            st["articles"] += n; st["days"] += 1; rows += r
+            for name, lang, a, b, c in T: TR.n[(name, lang)] += a; TR.o[(name, lang)] += b; TR.all[name] += a; TR.low[name] += c
+        if j % 10 == 9 or j + 1 == len(U): print(u[1], j + 1, "of", len(U), "months", st["articles"], "articles", rows, "accusing headlines that carry a company name", round(time.time() - t0), "s", flush=True)
+E, T = collections.defaultdict(list), []
+with ProcessPoolExecutor(AT_ONCE, mp_context=fork) as ex:
+    for L in ex.map(keep, U):
+        for r, I in L:
+            T.append(json.dumps([*r, IX.main[r[0]]], ensure_ascii=False)); b, name, cap, lang, d, h, url, src, _, cc = r
+            if I: E[b].append((d, I, lang, h, url, src, cc, name)); st["articles_about_a_company"] += 1
+            else: st["not_about_the_company"] += 1
+st["trusted"] = len(T); print("trusted", len(T), round(time.time() - t0), "s", flush=True)
+store.put("src/names/cases_trusted.jl.gz", gzip.compress("\n".join(T).encode(), 6)); del T
 E = {b: C for b, A in E.items() if (C := confirmed(A))}; st["borne_out_by_another_publisher"] = sum(map(len, E.values()))
 for A in E.values():
     for a in A: st["lang_" + a[2]] += 1

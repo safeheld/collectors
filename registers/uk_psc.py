@@ -28,6 +28,6 @@ for p in parts:
                        "nat": d.get("nationality"), "res": d.get("country_of_residence"),
                        "dob": f"{dob.get('year','')}-{dob.get('month','')}" if dob else None,
                        "reg_no": ident.get("registration_number"), "reg_country": ident.get("country_registered") or ident.get("place_registered"),
-                       "legal_form": ident.get("legal_form")})
+                       "legal_form": ident.get("legal_form"), **({"statement": d["statement"]} if d.get("statement") else {})})   # a company with no one to name says so, or says why it cannot name them
     os.remove("/tmp/psc.zip"); print("done", p, flush=True)
 c.close({"source": base + "en_pscdata.html", "fetched": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})

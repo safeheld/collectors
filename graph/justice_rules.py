@@ -46,10 +46,12 @@ def sentences(t):   # "Goldman Sachs (Malaysia) Sdn. Bhd." is not the end of a s
         if out and re.search(r"\b(?:Inc|Ltd|Co|Corp|Sdn|Bhd|No|St|Dr|Mr|Mrs|Ms|Jr|Sr|Bros|Cos|Pte|Pty|Assoc|Mass|Calif|Fla|Tex|Conn|Pa|Va|Md)\.$", out[-1]) and not re.match(r"(?:The|In|According|This|As|Under|Today)\b", x): out[-1] += " " + x
         else: out.append(x)
     return out
+GIVEN_BACK = re.compile(r"\b(?:transfers?|returns?|repatriates?|repatriation|distribut\w+|shares?|remit\w*|remission|compensat\w+)\b.{0,90}\b(?:forfeit\w*|victims?|assets|remission|recovered)\b|\bforfeited (?:assets|funds)\b.{0,60}\b(?:to|for|with)\b", re.I)
 def parties(title, text, wide=False):
     """[(company name as written, what happened)]"""
     title = title.replace("’", "'"); text = text.replace("’", "'")
     if not re.search(r"plead|guilty|agree|\bpays?\b|paying|settl|resol|sentenc|convict|charg|indict|\bsue|lawsuit|complaint|\bfine|penalt|admit|consent|decree|judgment|order|prosecution|violat|reach|secur|convict|prosecut|penalis|must|guilt", title, re.I): return []
+    if GIVEN_BACK.search(title) and not re.search(r"plead|convict|sentenc|charged|agrees? to|to pay\b", title, re.I): return []   # money from an old case handed to victims or to another country
     if re.match(r"(?:(?:second|third|another) )?(?:former|ex-)", title, re.I): return []
     if re.match(r"(?:two|three|four|five|six|seven|eight|nine|ten|another|\d+) (?!.*\b(?:companies|firms|corporations|banks|hospitals|contractors|subsidiaries)\b)", title, re.I): return []   # people, not a company
     subj = re.split(r"\b(?:pleads?|pled|admits?|admitted|sentenced|charged|convicted|indicted|found guilty|gets|arrested|to serve|caused)\b", title, maxsplit=1, flags=re.I)[0]

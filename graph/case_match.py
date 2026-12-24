@@ -109,6 +109,11 @@ def accused(title, lang, name):
     if lang == "eng" and AID.search(t) and not hard: return []   # the company is helping
     if not after.strip() and not hard and re.search(r"[:\u2013\u2014]\s*" + r"\W+".join(map(re.escape, name.split())) + r"\W*$", t): return []   # "AI makes attacks costlier: Munich Re": it is the one commenting
     if FAKE.search(t): I = [k for k in I if k not in ("fraud", "breach", "crime", "probe", "lawsuit")]
+    if first in ("boeing", "airbus") and re.match(r"\W*(?:[abm]?\d{3}|dreamliner|max\b|jets?\b|planes?\b|aircraft|helicopter|flight|avi[oó]n)", after) and not hard - {"probe"}: return []   # what happened to an aircraft of that make
+    if first in ("boeing", "airbus") and re.search(r"\b(?:\d+|two|three|four|five|six|deux|trois|quatre|cinq|six|dos|tres|cuatro|cinco|zwei|drei|vier|funf|due|tre|quattro|cinque)\s*$", before) and re.match(r"\W*[ab]?\d{3}", after): return []   # "the sale of five Boeing 777": the goods in somebody else's case
+    if "cartel" in I and re.search(r"[垄壟]断地位|[垄壟]斷地位", t) and not re.search(r"滥用|濫用|罚|罰|调查|調查|诉|訴", t): I.remove("cartel")   # a strong place in the market is not a case
+    if lang == "eng" and re.search(r"\b(?:joins?|to join|joined|assists?|helps? with|cooperat\w+ with|supports?)\b.*\b(?:probe|investigation|inquiry)\b", t) and "fine" not in I: I = [k for k in I if k not in ("probe", "legal")]   # it is helping with somebody else's inquiry
+    if lang == "eng" and re.search(r"\bincident (?:in|at|on|near|outside)\b", t) and not {"fine", "lawsuit"} & set(I): I = [k for k in I if k not in ("probe", "crime", "legal")]   # something that happened at a branch
     if "cartel" in I and OKAY.search(t): I.remove("cartel")   # the competition office let a purchase through
     if CLAIM.search(after) or re.search(r"(?:заявлени\w+|иск\w{0,3}|жалоб\w+|lawsuit by|suit by|complaint by|demanda de|klage von|klage der|plainte de)\s+$", before): I = [k for k in I if k not in ("lawsuit", "insolvency", "fraud", "crime")]   # the company is the one bringing the case
     if first in CARS and STREETX.search(t) and "recall" not in I: I = [k for k in I if k in ("cartel", "bribery", "laundering", "greenwash", "tax", "insider", "strike")]
@@ -144,11 +149,12 @@ ORDER = ["workdeath", "forced", "laundering", "bribery", "greenwash", "cartel", 
 def stories(A, gap=45):
     """Splits one company's confirmed articles into the separate matters they are about: an article joins a matter when it says the same things, or, in another language, when it raises the same issue in the
     same days. A matter ends after 45 quiet days. Returns [{"key", "a": [articles], "first", "last"}]."""
-    import datetime; D = lambda s: datetime.date(int(s[:4]), int(s[4:6]), int(s[6:8])).toordinal(); C = []
+    import datetime; D = lambda s: datetime.date(int(s[:4]), int(s[4:6]), int(s[6:8])).toordinal(); C, live = [], []
     for a in sorted(A, key=lambda x: x[0]):
         core = [i for i in ORDER if i in a[1]]; key = core[0] if core else "legal"; m = marks(a[3], a[2], a[7]); d = D(a[0]); best = None
-        for c in C:
-            if d - c["d1"] > gap or key != "legal" and c["key"] != "legal" and c["key"] not in core: continue
+        live = [c for c in live if d - c["d1"] <= gap]
+        for c in live:
+            if key != "legal" and c["key"] != "legal" and c["key"] not in core: continue
             w = c["w"].get(a[2])
             if w:
                 n = c["n"][a[2]]; ov = sum(1 for x in m if w[x] >= max(1, .12 * min(n, 60))); s = ov / max(3, min(len(m), 7))
@@ -158,7 +164,7 @@ def stories(A, gap=45):
             else: continue
             if best is None or s > best[0]: best = (s, c)
         if best: c = best[1]
-        else: c = {"key": key, "a": [], "d1": d, "w": {}, "n": collections.Counter()}; C.append(c)
+        else: c = {"key": key, "a": [], "d1": d, "w": {}, "n": collections.Counter()}; C.append(c); live.append(c)
         if c["key"] == "legal" and key != "legal": c["key"] = key
         c["a"].append(a); c["d1"] = d; c["n"][a[2]] += 1; c["w"].setdefault(a[2], collections.Counter()).update(m)
     return C

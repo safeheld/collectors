@@ -85,7 +85,7 @@ for k, r in records(psc_keys):
         else:
             rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name")})
     else:
-        rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "kind": kind})
+        rec.update({"from": None, "conf": 0.0, "method": "unresolved", "name": r.get("name"), "kind": kind, **({"statement": r["statement"]} if r.get("statement") else {})})
     W.put("links", cb, rec)
     if rec.get("from"): W.put("links", rec["from"], rec)
     pl += 1

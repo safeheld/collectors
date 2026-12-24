@@ -1,6 +1,6 @@
 """Where every job reads and saves. On our own server (BK_DATA is the data folder) that is a plain folder on its disk and nothing is charged for;
 elsewhere it is Buckingham storage, reached with the GitHub Actions identity token (no stored secrets)."""
-import json, os, re, shutil, sys, time, urllib.request, urllib.parse, urllib.error, uuid
+import json, os, re, shutil, sys, threading, time, urllib.request, urllib.parse, urllib.error, uuid
 HOME = os.environ.get("BK_DATA")
 STORE = os.environ.get("BK_SERVICE", "http://127.0.0.1:8080") if HOME else "https://r2load-frof.bcc-site-e3w.pages.dev"
 _tok = [None, 0]
@@ -19,12 +19,33 @@ def put(o, data):
     SAVES[0] += 1
     if SAVES[0] > MOST: print(f"STOPPED: this job tried to save more than {MOST} files", flush=True); os._exit(3)
     for t in range(9):
+        slip, no = next_save()
         try:
             r = urllib.request.Request(f"{STORE}/gh/put?o={urllib.parse.quote(o)}", data=data, method="PUT",
-                                       headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0"})
+                                       headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0", "x-save-slip": slip, "x-save-number": str(no)})
             urllib.request.urlopen(r, timeout=300).read(); return
+        except urllib.error.HTTPError as e:
+            if e.code == 423:   # another day has begun, or saving has been switched off: the next slip tells which
+                with _slip["lock"]: _slip["left"] = 0
+                continue
+            why(e, f"put {o} {len(data)} bytes"); time.sleep(5 * (t + 1))
         except Exception as e: why(e, f"put {o} {len(data)} bytes"); time.sleep(5 * (t + 1))
     raise SystemExit("storage unavailable")
+_slip = {"lock": threading.RLock(), "left": 0, "slip": "", "n": 0, "pid": 0}
+def next_save():   # every attempt to save uses one number of a slip; a slip is asked for in small lots, so what is left over at the end is little
+    with _slip["lock"]:
+        if _slip["pid"] != os.getpid(): _slip.update(left=0, pid=os.getpid())   # a program started from this one never uses the same numbers
+        if not _slip["left"]:
+            n = 25 if SAVES[0] < 100 else 200
+            for t in range(9):
+                try:
+                    j = json.loads(ask(f"/gh/slip?n={n}", "POST")); _slip.update(slip=j["slip"], n=j["n"], left=j["n"]); break
+                except urllib.error.HTTPError as e:
+                    if e.code == 423: print("STOPPED:", e.read().decode()[:200], flush=True); os._exit(4)
+                    why(e, "slip"); time.sleep(3 * (t + 1))
+                except Exception as e: why(e, "slip"); time.sleep(3 * (t + 1))
+            else: raise SystemExit("storage unavailable")
+        _slip["left"] -= 1; return _slip["slip"], _slip["n"] - _slip["left"]
 def get(o):
     if HOME: return own_get(o)
     for t in range(9):
