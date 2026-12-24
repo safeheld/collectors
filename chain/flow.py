@@ -34,7 +34,7 @@ def named(k, chain=chain):
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 with ThreadPoolExecutor(12) as ex:
-    if chain in ("arb", "base", "bnb"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
+    if chain in ("arb", "base", "bnb", "hl"):   # the same address is the same account on every blockchain of this kind: what Ethereum shows about it holds here, unless this blockchain says otherwise
         for R in ex.map(lambda k: named(k, "eth"), range(256)):
             for r in R:
                 if r[2] == 1: lab[bytes.fromhex(r[0])] = r[1]
@@ -50,6 +50,11 @@ if evm:
     for k in {"eth", chain}:
         d = store.get(f"src/chain/collecting_{k}_learned.json")
         for a, x, _ in json.loads(d) if d else []: lab[bytes.fromhex(a)] = "=" + x
+if stellar:   # the network's public directory (chain/stellar_names.py): exchanges by name, and accounts reported there as fraud
+    d = json.loads(store.get("src/chain/directory_stellar.json"))
+    for a, n in d["reported"].items(): lab[raw(a)] = "~" + n[:40]
+    for a, (k, n, t) in d["named"].items():
+        if t in ("exchange", "custodian"): lab[raw(a)] = "=" + k
 if chain == "tron":
     for a, x in json.loads(store.get("src/chain/collecting_tron_learned.json") or b"[]"): lab[bytes.fromhex(a)] = "=" + x
 for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"]:

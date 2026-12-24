@@ -1,0 +1,10 @@
+name: Stellar names
+on: { workflow_dispatch: {}, schedule: [{ cron: "23 3 * * 1" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 chain/stellar_names.py
