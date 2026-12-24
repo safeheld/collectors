@@ -1,5 +1,5 @@
 """Finds which company a headline is about, in any script, from the names companies carry in Wikidata (one item per Legal Entity Identifier). Used by build_cases.py."""
-import collections, os, re, sys
+import collections, json, os, re, sys
 sys.path.insert(0, os.path.dirname(__file__)); from news_lang import nf, issues, NOSPACE
 FORMS = set("""inc incorporated corp corporation ltd limited plc llc llp lp co company sa s.a ag se nv bv spa srl gmbh kgaa kg ab asa as a/s oyj oy abp aps sas sarl sca pjsc ojsc jsc cjsc pao oao ooo zao tbk pt bhd berhad kk kabushiki kaisha
  holding holdings group groupe grupo gruppe gruppo koncern the de cv sab saa ltda eireli dd ad doo kft nyrt zrt rt as sro spzoo sp z o.o pte pty tas aş anonim sirketi public joint stock
@@ -14,7 +14,8 @@ def cut(ts):
     while len(ts) > 1 and ts[-1] in FORMS: ts = ts[:-1]
     while len(ts) > 1 and ts[0] in FORMS: ts = ts[1:]
     return ts
-KATA = re.compile(r"[\u30a0-\u30ff]+")
+KATA = re.compile(r"[\u30a0-\u30ff\u3099\u309a]+")   # with the voicing marks that follow a letter once a name is taken apart
+WORDS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "common_words.json")))   # company names that are also cities, or ordinary words
 class Index:
     def __init__(self, items):   # items: key -> {"n": [[lang, name, main]], "rank": bigger wins a shared name}
         c = collections.defaultdict(set); z = collections.defaultdict(set); self.lat = collections.defaultdict(set); self.main = {}; self.words = {}
@@ -71,6 +72,8 @@ class Trust:
     def ok(self, k, name, lang, cap, orgs):
         n, o = self.n[(name, lang)], self.o[(name, lang)]; long = len(name.split()) > 1 or nospace(name) and len(name) >= 4
         if not cap or not long and self.low[name] > 0.08 * self.all[name]: return False   # an ordinary word in some language: hotel, star, los
+        f, z, r = WORDS["zh"].get(name, 0), WORDS["w"].get(name, 0), o / max(n, 1)   # a city, or a word people use every day, means the company only where the feed mostly hears an organisation
+        if name in WORDS["place"] and not (n >= 20 and r >= 0.5) or f >= 2000 and r < 0.5 or f >= 100 and r < 0.2 or z >= 5 and r < 0.6 or z >= 4 and r < 0.35: return False
         if orgs if isinstance(orgs, int) else self.heard(k, orgs): return True
         if nospace(name) and len(name) < 3: return n >= 5 and o / n >= 0.3 or self.ix.items[k].get("rank", 0) >= 1000 and (name in self.ix.mains.get(k, ())) and name not in COMMON
         return (n >= 5 and o / n >= (0.08 if long else 0.3)) or (long and n < 5)
@@ -78,12 +81,43 @@ class Trust:
 FAKE = re.compile(r"phishing|smishing|suplant|se hacen pasar|en nombre de|in nome di|finto|falso|falsa|fake|falsche|gefalschte|betrugsmasche|vorsicht|warnt|achtung|cuidado|alerta|attenzione|usurp|faux |se font passer|oszusci|podszywa|falszyw|namens|nep|sahte|adina|falsas|ложн|от имени|предупре|лжесотруд|假冒|冒充|假|防诈|防詐|사칭|なりすまし|偽|注意|หลอกลวง|แอบอ้าง|mao danh|gia mao|canh bao|mengatasnamakan|waspada|falso", re.I)
 OKAY = re.compile(r"erlaubt|genehmig|freigab|grunes licht|approv|clears|aprueb|autoriz|autoris|feu vert|dà l'ok|via libera|zgod|zatwierdz|schval|onay|izin|одобр|разреш|批准|許可|承認|승인|goedgekeur|godkend|godkann|hyvaksy|jovahagy|aproba")
 CORE = {"fraud", "bribery", "laundering", "cartel", "tax", "insider", "pollution", "greenwash", "strike", "forced", "workdeath", "harass", "rights", "breach", "recall", "insolvency"}
+PLATFORM = set("facebook instagram whatsapp messenger tiktok youtube google gmail telegram twitter linkedin snapchat amazon shopify ebay paypal etsy alibaba aliexpress wechat 微信 抖音 微博 line zoom netflix spotify uber airbnb booking roblox discord apple iphone visa mastercard microsoft outlook zalo viber vk zelle venmo фейсбук гугл телеграм вконтакте فيسبوك انستغرام واتساب جوجل غوغل フェイスブック 臉書 脸书 谷歌 구글 페이스북 네이버 카카오 naver kakao lazada shopee tokopedia mercado olx".split())
+CARS = set("honda toyota bmw audi mercedes benz ford tesla hyundai kia nissan mazda porsche volvo renault peugeot citroen fiat skoda seat opel dacia chevrolet jeep subaru suzuki yamaha harley ferrari lamborghini maserati lexus jaguar volkswagen mitsubishi isuzu byd geely 奔驰 奔馳 宝马 寶馬 奥迪 奧迪 本田 丰田 豐田 特斯拉 福特 保时捷 保時捷".split())
+STREETX = re.compile(r"stolen|stole|carjack|crash|collision|hit and run|hit-and-run|driver|motorist|police|chase|robber|theft|thief|killed|dies|suspect|unfall|fahrer|polizei|gestohlen|diebstahl|accident|conducteur|voiture volee|chauffard|volante|robad|robo|choque|conductor|accidente|ladron|rubat|incident|sequestrat|roubad|acidente|motorista|motociclist|calint|kaza|surucu|polis|угон|дтп|водител|авари|kradz|wypad|kierowc|pijan|furt|sofer|车祸|車禍|肇事|酒驾|酒駕|撞|司機|司机|盗|竊")
+CLAIM = re.compile(r"^\W*(?:\w+\W+){0,2}?(?:sues|suing|files? (?:a )?(?:law)?suit|takes \w+ to court|demanda a|demando a|denuncia a|querella contra|poursuit|attaque|porte plainte|assigne|verklagt|klagt gegen|reicht klage|geht gegen|fa causa|denuncia|querela|processa|move acao|aciona|подал|потребова|требует|обжалова|обратил|подает|намерен подать|dava act|dava ac|suc duyurusu|pozywa|pozwa|oskarza|daa in judecata|klaagt|spant|stamt|stamn|起诉|起訴|提告|控告|状告|狀告|を提訴|提訴|고소|제소|kien|gugat|menggugat)", re.I)
+ONIT = re.compile(r"(?:\bon|\bvia|\bthrough|\busing|\bover|\bin|\bfrom|\bby|\bbacked by|\bowned by|\ben|\bpor|\btraves de|\bsur|\bauf|\buber|\bbei|\bsu|\bsulla|\bsul|\btramite|\bpelo|\bpela|\bno|\bna|\bpe|\bprin|\bop|\bpa|\bв|\bна|\bчерез|\bу|\bprzez|\btrang|\bqua|\btren|\bdi|\blewat|\bعبر|\bعلى|\bfake|\ballege\w*|在|用|透過|通过|經由|利用|假冒)\s*(?:the |la |el |le |los |une? |das |dem |der )?$", re.I)
+def segment(t, name):   # a round-up headline carries several stories: only the one that names the company counts
+    P = re.split(r"[;；|｜丨]| / |／", t); return next((x for x in P if name in x), t) if len(P) >= 3 else t
 def accused(title, lang, name):
-    """The issues a headline raises about the named company; empty when it is only a crime near its premises or a warning about impostors."""
-    I = [k for k, _ in issues(title, lang)]
+    """The issues a headline raises about the named company; empty when it is only a crime near its premises, a warning about impostors, something done on its platform or in its cars, or a case the company itself brought."""
+    t = segment(nf(title, lang), name); I = [k for k, _ in issues(t, lang)]
     if not I: return []
-    t = nf(title, lang)
+    at = t.find(name); before, after = t[:max(at, 0)], t[at + len(name):] if at >= 0 else ""; first = name.split()[0]; hard = {"fine", "lawsuit", "probe"} & set(I)
     if FAKE.search(t): I = [k for k in I if k not in ("fraud", "breach", "crime", "probe", "lawsuit")]
     if "cartel" in I and OKAY.search(t): I.remove("cartel")   # the competition office let a purchase through
+    if CLAIM.search(after) or re.search(r"(?:заявлени\w+|иск\w{0,3}|жалоб\w+|lawsuit by|suit by|complaint by|demanda de|klage von|klage der|plainte de)\s+$", before): I = [k for k in I if k not in ("lawsuit", "insolvency", "fraud", "crime")]   # the company is the one bringing the case
+    if first in CARS and STREETX.search(t) and "recall" not in I: I = [k for k in I if k in ("cartel", "bribery", "laundering", "greenwash", "tax", "insider", "strike")]
+    if first in PLATFORM:   # what people do on a platform is not what the platform did
+        if ONIT.search(before): I = [k for k in I if k == "fine" and re.search(r"\d", t)] if "fine" in I else []
+        elif not hard: I = [k for k in I if k in ("breach", "strike", "recall", "cartel", "bribery", "forced", "greenwash", "tax", "insolvency")]
+    elif ONIT.search(before) and re.search(r"(?:backed|owned) by\s*$", before): return []
     if "crime" in I and not set(I) & (CORE - {"strike", "recall", "harass"} | {"fine"}): I = [k for k in I if k not in ("crime", "probe")]   # an arrest alone: a robbery, a driver, a customer
     return I
+STOP = set("the and for with that this from after over into have has was were are its his her will says said about more than been they their would could des les une pour dans avec par sur est qui que los las del una por con para como mas und der die das den dem von mit fur auf ist ein eine nach bei wegen della dei che per con una nel non piu alla dal com para uma dos das pela pelo bir icin ile daha nie jest dla przez oraz och att som till med det".split())
+def marks(title, lang, name):   # what a headline says besides the company's name: words, numbers, or pairs of characters
+    t = nf(title, lang).replace(name, " ")
+    if lang in NOSPACE and nospace(t): c = "".join(ch for ch in t if ch.isalnum()); return {c[i:i + 2] for i in range(len(c) - 1)}
+    return {w[:7] for w in re.findall(r"\w+", t) if (len(w) >= 4 or w.isdigit()) and w not in STOP}
+def confirmed(A):
+    """A: [(date, issues, language, headline, address, publisher, countries, name)] about one company. Keeps the articles that another publisher bears out within four days: the same story in the same
+    language, or the same issue in another language with a number or a name in common. Returns them with how many other articles tell the same story."""
+    A = sorted(A, key=lambda x: x[0]); M = [marks(x[3], x[2], x[7]) for x in A]; D = [int(x[0][:4]) * 372 + int(x[0][4:6]) * 31 + int(x[0][6:8]) for x in A]; n = [0] * len(A); own = [set() for _ in A]
+    for i in range(len(A)):
+        for j in range(i + 1, min(len(A), i + 400)):
+            if D[j] - D[i] > 4: break
+            if A[i][5] == A[j][5]: continue
+            both = len(M[i] & M[j]); small = max(1, min(len(M[i]), len(M[j])))
+            if A[i][2] == A[j][2]: same = both / small >= (0.3 if A[i][2] in NOSPACE else 0.34) and both >= (4 if A[i][2] in NOSPACE else 2)
+            else: same = bool(set(A[i][1]) & set(A[j][1])) and (both >= 2 or both >= 1 and any(w.isdigit() and len(w) >= 3 or re.match(r"[a-z]{5}", w) for w in M[i] & M[j]))
+            if same: n[i] += 1; n[j] += 1; own[i].add(A[j][5]); own[j].add(A[i][5])
+    return [(*a, k) for a, k in zip(A, n) if k]
