@@ -136,6 +136,46 @@ def eu():
             d = json.loads(get(f"{api}documents?reference={ref}&language=en") or "{}"); P = eu_parties(t, (d.get("docuLanguageResource") or {}).get("htmlContent") or "")
             for n, v, c in [(m, v, c) for n, v, c in P for m in addressed(x["eventDate"], n) if not (m == "Alphabet Inc." and x["eventDate"] < "2016")]:
                 k = (x["eventDate"], "European Commission", re.sub(r"\W", "", n.lower())); R[k] = [x["eventDate"], "European Commission", n, "fined", "Competition law", v or None, f"https://ec.europa.eu/commission/presscorner/detail/en/{ref.lower().replace('/', '_')}", re.sub(r"\s+", " ", t)[:220], "EUR", c]; st["European Commission"] += 1
+def post(u, d):
+    for t in range(4):
+        try: time.sleep(.3); return json.loads(urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(d).encode(), headers={**UA, "content-type": "application/json"}), timeout=60).read())
+        except Exception: time.sleep(4 * (t + 1))
+    st["unread_pages"] += 1; return {}
+def hkd(t):
+    m = re.search(r"(?:HK)?\$\s?([\d,.]+)(?:\s*(million|billion))?", t); return round(float(m[1].strip(".,").replace(",", "")) * {"million": 1e6, "billion": 1e9}.get(m[2], 1)) if m and re.search(r"\d", m[1]) else None
+def fincen():
+    for r in re.findall(r"(?s)<tr.*?</tr>", get("https://www.fincen.gov/news/enforcement-actions/")):
+        d = re.search(r"data-date=['\"]?(\d{4}-\d\d-\d\d)", r) or re.search(r"datetime=['\"]?(\d{4}-\d\d-\d\d)", r); a = re.search(r"(?s)<a href=['\"]?([^'\" >]+)[^>]*>(.*?)</a>", r)
+        if not d or not a: continue
+        t = T(a[2]); st["fincen_read"] += 1; n = re.sub(r"^(?:In (?:the matter of|re):?|Assessment of Civil Money Penalty (?:against|in the matter of)|(?:FinCEN )?(?:Enforcement Action|Consent Order)(?: against| -)?|Announcement of)\s+", "", t, flags=re.I); n = re.sub(r"\b(?:the )?(?:New York|NY) (?:Agency and )?Branch (?:of )?(?=[A-Z])", "", n); n = re.sub(r"\s*(?:Attachment|Exhibit) [A-Z]\b.*", "", n); n = re.sub(r"(Inc\.|N\.A\.) (?:and )?(?=[A-Z])", r"\1; ", n)
+        add(d[1], "US Treasury FinCEN", [re.sub(r" ([,.])", r"\1", y) for y in split(n)], "fined", "Money laundering controls", None, urllib.parse.urljoin("https://www.fincen.gov", a[1]), t)
+def hkma():
+    for o in range(0, 1000 if NEW else 13000, 1000):
+        L = (json.loads(get(f"https://api.hkma.gov.hk/public/press-releases?lang=en&pagesize=1000&offset={o}") or "{}").get("result") or {}).get("records") or []
+        for x in L:
+            t = html.unescape(x["title"]); m = re.search(r"Monetary Authority (?:takes disciplinary actions? against|reprimands(?: and fines)?|fines|orders) (.+?) for contraventions? of (?:specified provisions under )?(?:the )?(.*)", t); st["hkma_read"] += 1
+            if not m: continue
+            b = T(re.sub(r"(?s)<script.*?</script>|<style.*?</style>", " ", get(x["link"]))); b = b[b.find(t[:40]) + len(t):] if t[:40] in b else b; many = re.match(r"(?:two|three|four|five|six|\d+) (?:banks|licensees|institutions)", m[1]); N = []
+            if many:
+                q = re.search(r"disciplinary actions? against (.+?)(?:\(collectively|\. | under | for | pursuant)", b); N = [y for y in split(re.sub(r"\(([A-Z][\w ]{1,18})\)", "", q[1])) if re.search(r"Bank|Limited|Ltd|SA|AG", y)] if q else []
+            else: N = [re.sub(r"\s*\(also known as.*?\)|, Hong Kong Branch", "", m[1]).strip()]
+            st["hkma_many_unread"] += bool(many and not N); f = re.search(r"pecuniary penalt(?:y|ies)[^.]{0,120}?HK\$\s?[\d,.]+(?: million)?", b)
+            for n in N: add(x["date"], "Hong Kong Monetary Authority", [n], "fined", "Money laundering controls" if "Laundering" in m[2] else "Payments and stored value", hkd(f[0]) if f and not many else None, x["link"], t, "HKD")
+        if len(L) < 1000: break
+def sfc_hk():
+    now = time.gmtime().tm_year
+    for y in range(now - 1 if NEW else 2003, now + 1):
+        for x in post("https://apps.sfc.hk/edistributionWeb/api/news/search", {"lang": "EN", "category": "enforcement", "year": str(y), "pageNo": 0, "pageSize": 1000}).get("items") or []:
+            t = re.sub(r"\s+", " ", x["title"]).strip(); C = []; st["sfc_hk_read"] += 1
+            for c in x.get("targetCeList") or []:
+                n = re.sub(r"\s+", " ", c.get("ceName") or "").strip(); n = "The " + n[:-5] if n.endswith(", The") else n; n = re.sub(r"\b(L|Li|Lim|Limi|Limit|Limite)$", "Limited", n) if len(c.get("ceName") or "") >= 58 else n
+                if c.get("masked") or not CO.search(n) and not re.search(r"\bBank|Aktiengesellschaft", n): continue
+                w = [q for q in re.findall(r"[A-Za-z0-9]{3,}", n) if q.lower() not in ("the", "and", "limited", "company", "hong", "kong", "securities", "international", "asia", "group", "holdings", "capital", "asset", "management", "corporation", "banking")]
+                if (w[0].lower() if w else n.lower()[:5]) in t.lower() or len(x["targetCeList"]) == 1 and re.search(r"HSBC", t): C.append(n)
+            if not C or re.search(r"restriction notices? .*(?:freeze|account)|against [\w ]{3,40} (?:former|ex-)", t, re.I) or re.search(r"\b(?:former|ex-)\b.{0,60}\b(?:jailed|suspend|banned|convicted|fined)|withdraws|lifts|resum", t, re.I) and not re.search(r"^SFC (?:reprimands and )?fines", t) or re.search(r"\b(?:appeal|dismiss|adjourn)", t, re.I) and not re.search("affirm|uphold", t, re.I): continue
+            how = "fined" if re.search(r"(?:SFC|SFAT|Tribunal|Court).{0,60}\bfin(?:es?|ed)\b", t) else "order" if re.search(r"^SFC (?:publicly )?(?:reprimands|suspends dealings|issues restriction notice|revokes|bans)", t) else "convicted" if re.search(r"\bconvicted\b|pleads? guilty|pleaded guilty", t, re.I) and not re.search(r"acquit", t, re.I) else "charged_or_sued" if any(re.search(r"(?:proceedings|prosecution|legal action|charges|summons(?:es)?)\b.{0,25}\b(?:against|for)\s+(?:the )?" + re.escape(re.findall(r"[A-Za-z0-9]{3,}", n)[0]) + r"|\bsues (?:the )?" + re.escape(re.findall(r"[A-Za-z0-9]{3,}", n)[0]) + "|^" + re.escape(re.findall(r"[A-Za-z0-9]{3,}", n)[0]) + r".{0,60}(?:faces|charged)", t, re.I) for n in C) else None
+            if not how: st["sfc_hk_other"] += 1; continue
+            add(x["issueDate"][:10], "Hong Kong Securities and Futures Commission", C if how != "fined" or len(C) == 1 else C[:4], how, "Trading in its shares suspended by the regulator" if "suspends dealings" in t else "Securities", hkd(t) if how == "fined" else None, f"https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo={x['newsRefNo']}", t, "HKD")
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
     import csv, io, pycountry
@@ -154,9 +194,9 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb}
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu fincen hkma sfc_hk").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
