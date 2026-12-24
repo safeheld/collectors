@@ -5,7 +5,8 @@ People are kept by name and role only. The Argentine file carries identity numbe
 reg6-v1: South Korea, corporations selling online or by post (Fair Trade Commission, read by registers/kr_sellers.py: representative, address, own website, trading or closed). No restriction on use.
 reg7-v1: Brazil, listed companies (Securities Commission CVM, yearly reference form): every holder step by step up to the top with exact shares and home country, companies held, boards, deals with related parties. ODbL.
 reg8-v1: Chile, every legal entity known to the tax office since it began, with start and end of trading, and for those trading last year the sales band, workers and activity.
-Prints counts only. Usage: build_boards.py tw|ar|cvm|kr|cl [folder with files already downloaded]"""
+reg9-v1: Kazakhstan, every legal entity with its director (Ministry of Justice, read by registers/kz.py). Names are written in Latin letters, the register's own beside them.
+Prints counts only. Usage: build_boards.py tw|ar|cvm|kr|cl|kz [folder with files already downloaded]"""
 import collections, csv, gzip, io, json, os, re, subprocess, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *; import foreign
 csv.field_size_limit(10**8); DAY = time.strftime("%Y-%m-%d"); WHAT, HELD = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "/tmp"
@@ -295,7 +296,30 @@ def chile(W):
         size = no({"year": y, "sales": BAND.get(t[0]), "workers": t[1] or None, "equity": "negative" if t[3] else None}) if t else None
         W.put("entities", b, no({"bid": b, "kind": "company", "name": clean(r[3]), "ids": [f"CL-RUT:{i}"], "country": "CL", "legal_form": CLF[k], "status": "active" if t and not end else "ceased trading" if end else "registered, no activity reported last year", "trading_since": dmy(r[4]) or (t[2] if t else None), "ended": end, "activity": t[4] if t else None, "city": t[5] if t else None, "size": size if size and len(size) > 1 else None, "ev": ev}))
         W.put("ids", b, {"id": f"CL-RUT:{i}", "bid": b, "method": "official_id"}); st["cl_companies"] += 1; st["cl_trading"] += bool(t); st["cl_with_sales_band"] += bool(size and size.get("sales")); st["cl_with_workers"] += bool(size and size.get("workers")); st["cl_negative_equity"] += bool(size and size.get("equity")); st["cl_foreign"] += 411 <= k <= 417
+# ---------------------------------------------------------------- Kazakhstan
+CYR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэюяәғқңөұүһі", "a b v g d e e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya a gh q ng o u u h i".replace("_", "").split(" ")))
+def latin(t): return "".join((lambda v: v.upper() if ch.isupper() and (len(v) < 2 or n.isupper() or not n.isalpha()) else v.capitalize() if ch.isupper() else v)(CYR[ch.lower()]) if ch.lower() in CYR else ch for ch, n in zip(t, t[1:] + " "))
+KZF = [(r"филиал|представительство", "Branch", "Branch of"), (r"товарищество с ограниченной ответственностью|тоо\b|жауапкершілігі шектеулі серіктестігі", "Limited liability partnership (TOO)", "LLP"), (r"товарищество с дополнительной", "Partnership with additional liability", "ALP"), (r"акционерное общество|ао\b", "Joint-stock company (AO)", "JSC"), (r"коммандитное товарищество", "Limited partnership", "LP"), (r"полное товарищество", "General partnership", "GP"),
+    (r"(?:коммунальное |республиканское )?государственное (?:коммунальное |казенное )*(?:казенное )?предприятие|(?:коммунальное|республиканское) .{0,40}предприятие", "State enterprise", "State Enterprise"), (r"(?:коммунальное |республиканское )?государственное учреждение|коммунальное .{0,30}учреждение", "State institution", "State Institution"), (r".{0,40}кооператив", "Cooperative", "Cooperative"), (r"(?:республиканское |местное |областное )?общественное объединение", "Public association", "Public Association"), (r".{0,40}религиозное объединение", "Religious association", "Religious Association"),
+    (r"(?:корпоративный |частный |общественный |благотворительный )?.{0,20}фонд", "Foundation", "Foundation"), (r"(?:частное |негосударственное )?.{0,30}учреждение", "Private institution", "Institution"), (r"объединение юридических лиц|ассоциация", "Association", "Association"), (r"(?:крестьянское|фермерское)", "Farm", "Farm"), (r"коллегия адвокатов|адвокатская", "Law office", "Law Office"), (r"объединение", "Association", "Association"), (r"профсоюз|профессиональный союз", "Trade union", "Trade Union")]
+def kazakhstan(W):
+    src, url = "kz-moj", "https://data.egov.kz/datasets/view?index=gbd_ul"; ev = {"src": src, "seen": DAY, "url": url}; done = set()
+    for k in range(230):
+        f = os.path.join(HELD, f"{k:03d}.jl.gz"); d = open(f, "rb").read() if os.path.exists(f) else store.get(f"src/reg/kz/{k:03d}.jl.gz")
+        if not d: st["kz_blocks_missing"] += k < 202; continue
+        for line in gzip.decompress(d).decode().split("\n"):
+            if not line: continue
+            r = json.loads(line); i, full = r.get("b") or "", clean(r.get("n") or r.get("k"))
+            if not re.fullmatch(r"\d{12}", i) or i in done or len(full) < 3: st["kz_left_out"] += 1; continue
+            done.add(i); b = company_bid("KZ-BIN", i); form, short = next(((e, a) for x, e, a in KZF if re.match(x, full, re.I)), (None, None)); q = re.search(r"[\"«<“](.+)[\"»>”]", full); core_ = clean(re.sub(r"[\"«»<>“”]", "", q[1])) if q and form != "Branch" else None
+            tail = clean(full[q.end():]) if q else ""; nm = f"{latin(core_)} {short}" if core_ and short and not tail else latin(re.sub(r"[\"«»]", "", full))
+            W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "name_local": full, "name_kk": r.get("k") if r.get("k") != full else None, "trading_name": f"TOO {latin(core_)}" if core_ and short == "LLP" else f"AO {latin(core_)}" if core_ and short == "JSC" else None, "ids": [f"KZ-BIN:{i}"], "country": "KZ", "legal_form": form, "status": {"Зарегистрирован": "active", "Ликвидирован": "liquidated", "Прекращена деятельность": "ended"}.get(r.get("s"), latin(r.get("s") or "") or None), "founded": r.get("d") if re.match(r"(19|20)\d\d-", r.get("d") or "") else None, "address": clean(r.get("a")) or None, "activity": clean(r.get("o")).capitalize() or None, "ev": ev}))
+            W.put("ids", b, {"id": f"KZ-BIN:{i}", "bid": b, "method": "official_id"}); st["kz_companies"] += 1; p = clean(r.get("p")); w = p.split()
+            if 2 <= len(w) <= 5 and all(re.fullmatch(r"[^\W\d_][\w'\-]*\.?", x) for x in w) and not CORPKZ.search(p):
+                x = person_bid(f"KZ-PERSON-LOCAL:{i}|{p.upper()}"); W.put("entities", x, no({"bid": x, "kind": "person", "name": latin(p.title()), "name_local": p, "country": "KZ", "method": "unresolved_local"})); both(W, {"from": x, "to": b, "type": "officer_of", "role": "Director", "status": "active", "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": ev}); st["kz_directors"] += 1
+            elif p: st["kz_director_left_out"] += 1
+CORPKZ = re.compile(r"(?i)\b(тоо|ао|зао|оао|товарищество|компания|нет|отсутств|ликвид|неизвест|временн|управля|конкурсн)")
 def main():
     if WHAT == "cvm": lands()
-    W = Writer({"tw": "reg4-v1", "ar": "reg5-v1", "cvm": "reg7-v1", "kr": "reg6-v1", "cl": "reg8-v1"}[WHAT], ["entities", "ids", "links"]); {"tw": taiwan, "ar": argentina, "cvm": listed_brazil, "kr": korea, "cl": chile}[WHAT](W); print(WHAT, dict(st), flush=True); W.close(dict(st))
+    W = Writer({"tw": "reg4-v1", "ar": "reg5-v1", "cvm": "reg7-v1", "kr": "reg6-v1", "cl": "reg8-v1", "kz": "reg9-v1"}[WHAT], ["entities", "ids", "links"]); {"tw": taiwan, "ar": argentina, "cvm": listed_brazil, "kr": korea, "cl": chile, "kz": kazakhstan}[WHAT](W); print(WHAT, dict(st), flush=True); W.close(dict(st))
 main()
