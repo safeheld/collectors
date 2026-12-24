@@ -33,3 +33,6 @@ for line in gzip.decompress(store.get("src/notices/uk_gov/enforcement.jl.gz") or
 R = sorted(K.values(), key=lambda r: r[0], reverse=True); st["companies"] = len({re.sub(r"\W", "", r[2].lower()) for r in R}); print("justice", len(R), dict(st), R[-1][0], R[0][0], flush=True)
 if st["releases"] < 200_000: raise SystemExit("not all releases are held: the last good list stays")
 store.put("src/watchlists/justice_new.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in R).encode()))
+old = len(gzip.decompress(store.get("src/watchlists/justice.jl.gz") or gzip.compress(b"")).decode().split("\n"))
+if 0.98 * old <= len(R) <= 1.03 * old + 5: store.put("src/watchlists/justice.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in R).encode())); print("live list replaced", old, len(R))
+else: print("held for a check before it goes live", old, len(R))   # a day adds a handful; a jump means the reading changed
