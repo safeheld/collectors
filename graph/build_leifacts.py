@@ -19,6 +19,9 @@ c = lambda k: I.get(k); LEI, NM, CR, XD, SU, SN, RS, NR, ES, LJ = (c(k) for k in
 if SU is None: SU, SN = c("Entity.SuccessorEntity.SuccessorLEI"), c("Entity.SuccessorEntity.SuccessorEntityName")
 print("columns", {k: v is not None for k, v in dict(created=CR, expired=XD, successor=SU, successor_name=SN, events=EV or None).items()}, [k for k in h if "uccessor" in k][:6], flush=True)
 day = lambda s: s[:10] if s and s[:4].isdigit() and "1500" < s[:4] <= DAY[:4] and s[:10] <= DAY else None
+def again():   # the file once more from the top
+    r = csv.reader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8", errors="replace")); next(r); return r
+want = {x[SU] for x in again() if x[SU]}; NAMES = {x[LEI]: " ".join(x[NM].split())[:140] for x in again() if x[LEI] in want}; print("successors named", len(NAMES), "of", len(want), flush=True)
 W = None if TEST else Writer("leifacts-v1", ["links"]); show = []
 for n, x in enumerate(fh):
     if TEST and n > TEST: break
@@ -31,8 +34,8 @@ for n, x in enumerate(fh):
         elif x[t] == "CHANGE_LEGAL_NAME" and day(x[d]): old.append(day(x[d]))
     if day(x[CR]) and x[CR][:7] != x[IR][:7] and x[CR][5:10] != "01-01": f["created"] = day(x[CR]); st["created"] += 1
     if x[ES] == "INACTIVE": f["ended"] = (gone or (0, 0))[1] or day(x[XD]); f["how"] = (gone or ("closed",))[0]; st["ended"] += 1
-    if SU is not None and x[SU] and x[SU] != v: f["successor"] = BID.get(x[SU]) or company_bid("LEI", x[SU]); f["successor_lei"] = x[SU]; st["successor"] += 1
-    if SN is not None and x[SN]: f["successor_name"] = x[SN][:140]
+    if SU is not None and x[SU] and x[SU] != v: f["successor"] = BID.get(x[SU]) or company_bid("LEI", x[SU]); f["successor_lei"] = x[SU]; f["successor_name"] = NAMES.get(x[SU]); st["successor"] += 1
+    if SN is not None and x[SN] and not f.get("successor_name"): f["successor_name"] = x[SN][:140]
     if old: f["renamed"] = sorted(set(old))[-3:]; st["renamed"] += 1
     if x[RS] == "LAPSED" and x[ES] == "ACTIVE" and day(x[NR]): f["not_confirmed_since"] = day(x[NR]); st["not_confirmed"] += 1
     if f:
