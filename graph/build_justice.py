@@ -30,6 +30,8 @@ for line in gzip.decompress(store.get("src/notices/uk_gov/enforcement.jl.gz") or
     else:
         P = uk_agency(r["authority"], r["title"], r["text"])
         for n, how in P: add(r, r["authority"], n, how, None if how == "w" else money(r["title"]) or money(r["text"][:1500]), cur="GBP", among=len(P))
+for line in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):   # financial regulators' own lists (registers/regulator_actions.py)
+    if line: r = json.loads(line); K.setdefault((re.sub(r"\W", "", r[2].lower()), r[1], r[0]), r); st[r[1]] += 1
 R = sorted(K.values(), key=lambda r: r[0], reverse=True); st["companies"] = len({re.sub(r"\W", "", r[2].lower()) for r in R}); print("justice", len(R), dict(st), R[-1][0], R[0][0], flush=True)
 if st["releases"] < 200_000: raise SystemExit("not all releases are held: the last good list stays")
 store.put("src/watchlists/justice_new.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in R).encode()))

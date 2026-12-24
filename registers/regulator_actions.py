@@ -1,0 +1,87 @@
+"""Published actions against companies by financial regulators, read from each regulator's own list: US Securities and Exchange Commission (court cases and administrative orders), Commodity Futures
+Trading Commission, Consumer Financial Protection Bureau, New York Department of Financial Services, FINTRAC (Canada) and the European Central Bank. Companies only: people named in a case are left out.
+Output src/notices/regulator_actions.jl.gz, rows [date, authority, company, what happened, subject, amount, link, title, currency, companies in the case]. Prints counts only.
+Usage: regulator_actions.py [newest pages only]"""
+import collections, gzip, html, json, os, re, sys, time, urllib.parse, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "graph")); import store
+from justice_rules import HARD, SOFT, money, generic
+UA = {"User-Agent": "Buckingham Intelligence data@buckinghamcapitalconsulting.com"}; NEW = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] else 0; st = collections.Counter(); R = {}
+def get(u):
+    for t in range(6):
+        try: time.sleep(.25); return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60).read().decode("utf8", "ignore")
+        except Exception as e:
+            if getattr(e, "code", 0) in (404, 410): return ""
+            time.sleep(4 * (t + 1))
+    st["unread_pages"] += 1; return ""
+T = lambda s: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+CO = re.compile(rf"\b(?:{HARD}|{SOFT}|Fund|Funds|Trust|Capital|Partners|Partnership|Exchange|Securities|Technologies|Financial|Management|Advisors|Advisers|Insurance|Mortgage|Services|Systems|International|Global|Industries|Energy|Media|Networks|Ventures|Labs|Foundation|Credit Union|Bankshares|Bancorp|Bancshares|ltée|SA|Co-operative)\b\.?", re.I)
+def split(s):   # "Alpha LLC, Beta Inc. and Jane Doe": the companies in a list of parties
+    s = re.sub(r",? (?:et al\.?|and (?:others|related (?:entities|parties)))", "", re.sub(r"\((?:[^()]{0,80})\)", " ", s)); s = re.sub(r"\s+", " ", s).strip(" .;,")
+    s = re.sub(rf",\s+({HARD}\b\.?)", lambda m: "\x01" + m[1], s)   # the comma before a legal form belongs to the name
+    out = []
+    for x in re.split(r";|,(?! (?:N\.A|New York Branch))|\band\b(?= (?:the )?[A-Z])(?![^,;]{0,25}\b(?:Company|Co\.|Sons|Trust Company|Associates|Partners|Bank|Trust)\b)|/(?=[A-Z])| f/k/a | d/b/a | a/k/a | formerly known as | doing business as ", s):
+        x = re.sub(r"^(?:and|the|as well as|SEC v\.|CFTC v\.)\s+", "", x.replace("\x01", ", ").strip(" .,;:"), flags=re.I).strip()
+        if 3 < len(x) < 110 and CO.search(x) and not generic(x) and re.match(r"[A-Z0-9]", x) and not re.search(r"\b(Esq|CPA|Jr|M\.D|Commission|Department of|Attorney General)\b", x): out.append(x + ("." if re.search(r"\b(?:Inc|Corp|Ltd|Co|L\.P|N\.A|S\.A)$", x) else ""))
+    return list(dict.fromkeys(out))[:12]
+def add(d, auth, names, how, subject, amt, url, title, cur="USD"):
+    for n in names:
+        k = (d, auth, re.sub(r"\W", "", n.lower()))
+        if k not in R: R[k] = [d, auth, n, how, subject, amt, url, title[:220], cur, len(names)]; st[auth] += 1; st[how] += 1
+def sec(kind, how, auth):
+    n = 0
+    for p in range(NEW or 400):
+        s = get(f"https://www.sec.gov/enforcement-litigation/{kind}?page={p}"); rows = re.findall(r'(?s)<tr class="pr-list-page-row">(.*?)</tr>', s)
+        if not rows: break
+        for r in rows:
+            d = re.search(r'datetime="(\d{4}-\d\d-\d\d)', r); m = re.search(r"(?s)release-view__respondents'>(.*?)</div>", r); a = re.search(r"href=['\"]([^'\"]+)", m[1] if m else "")
+            if not d or not m: continue
+            n += 1; t = T(m[1]); add(d[1], auth, split(t), how, None, None, urllib.parse.urljoin("https://www.sec.gov", a[1]) if a else None, t)
+    st[kind + "_read"] = n
+def cftc():
+    for p in range(NEW or 300):
+        s = get(f"https://www.cftc.gov/LawRegulation/EnforcementActions/index.htm?page={p}"); b = re.search(r"(?s)<tbody>(.*?)</tbody>", s)
+        if not b or "<tr" not in b[1]: break
+        for r in re.findall(r"(?s)<tr>(.*?)</tr>", b[1]):
+            d = re.search(r'datetime="(\d{4}-\d\d-\d\d)', r); L = re.findall(r'(?s)<a href="([^"]+)"[^>]*>(.*?)</a>', r)
+            if not d or not L: continue
+            title = T(L[0][1]); url = urllib.parse.urljoin("https://www.cftc.gov", L[0][0]); st["cftc_read"] += 1; got = {}
+            for u, x in L[1:]:
+                x = T(x); m = re.match(r"(Amended Complaint|Complaint|Consent Order[^:]*|Order[^:]*|Default Judgment[^:]*|Judgment[^:]*|Final Order[^:]*)\s*[:,]\s*(.*)", x)
+                if m and not re.search("whistleblow|TRO|restraining|exempt", x, re.I):
+                    for n in split(m[2]): got[n] = "charged_or_sued" if "Complaint" in m[1] and got.get(n) != "settlement" else "settlement"
+            for h in set(got.values()): add(d[1], "US Commodity Futures Trading Commission", [n for n in got if got[n] == h], h, "Derivatives and commodities", money(title), url, title)
+def cfpb():
+    for p in range(1, (NEW or 40) + 1):
+        s = get(f"https://www.consumerfinance.gov/enforcement/actions/?page={p}"); A = re.findall(r'(?s)<article class="o-post-preview".*?</article>', s)
+        if not A: break
+        for a in A:
+            d = re.search(r'datetime="(\d{4}-\d\d-\d\d)', a); m = re.search(r'(?s)o-post-preview__title">\s*<a href="([^"]+)">(.*?)</a>', a); x = T((re.search(r'(?s)o-post-preview__description">(.*?)</div>', a) or ["", ""])[1])
+            if not d or not m: continue
+            st["cfpb_read"] += 1; how = "settlement" if re.search(r"issued an order|consent order|settle|stipulated|proposed final judgment", x, re.I) else "charged_or_sued"
+            add(d[1], "US Consumer Financial Protection Bureau", split(T(m[2])) or [T(m[2])][: 1 if CO.search(T(m[2])) else 0], how, "Consumer finance", money(x), "https://www.consumerfinance.gov" + m[1], x or T(m[2]))
+def nydfs():
+    for pg, sub in (("enforcement_actions", "Banking and money transmission"), ("enforcement_actions_Insurance", "Insurance"), ("enforcement_actions_mortgage", "Mortgages")):
+        s = get("https://www.dfs.ny.gov/industry_guidance/" + pg)
+        for r in re.findall(r"(?s)<tr>(.*?)</tr>", s):
+            C = re.findall(r"(?s)<td[^>]*>(.*?)</td>", r); d = re.search(r"\d{4}-\d\d-\d\d", C[0]) if len(C) > 1 else None; a = re.search(r'(?s)<a href="([^"]+)"[^>]*>(.*?)</a>', C[1]) if d else None
+            if not a: continue
+            t = T(a[2]); m = re.match(r"(?:Amended |Supplemental )?(Consent Order|Agreement|Settlement[^t]*|Stipulation[^t]*|Statement of Charges[^r]*|Order)\s*(?:and \w+(?: \w+)? )?(?:to|with|against|regarding|concerning|for|in the matter of|of)\s+(?:the )?(.*)", t, re.I); st["nydfs_read"] += 1
+            if m: add(d[0], "New York Department of Financial Services", split(m[2]), "charged_or_sued" if re.search("charges", m[1], re.I) else "settlement", sub, money(t), urllib.parse.urljoin("https://www.dfs.ny.gov", a[1]), t)
+def fintrac():
+    s = get("https://fintrac-canafe.canada.ca/pen/4-eng")
+    for d, x in re.findall(r"(?s)<td class='nowrap'>\[(\d{4}-\d\d-\d\d)\]</td>\s*<td>(.*?)</td>", s):
+        a = re.search(r"(?s)<a href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>", x); t = T(x); st["fintrac_read"] += 1
+        if a: n = T(a[2]); add(d, "FINTRAC, Canada", [n] if CO.search(n) or re.search(r"\d{4}|Bank|Casino|Credit|Caisse", n) else [], "fined", "Money laundering controls", money(t), urllib.parse.urljoin("https://fintrac-canafe.canada.ca/pen/", a[1]), t, "CAD")
+def ecb():
+    s = get("https://www.bankingsupervision.europa.eu/activities/sanctions/supervisory-sanctions/html/index.en.html")
+    for r in re.findall(r"(?s)<tr[^>]*>(.*?)</tr>", s):
+        C = [T(c) for c in re.findall(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>", r)]; j = " | ".join(C); d = re.search(r"(\d{1,2})[ /.](\w+)[ /.](\d{4})", j); st["ecb_rows"] += 1
+        if len(C) >= 3 and d and re.search(r"\d", j): st["ecb_table_like"] += 1
+E_ = {"sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb}
+if __name__ == "__main__":
+    for k in (os.environ.get("ONLY") or "sec cftc cfpb nydfs fintrac").split(): E_[k](); print(k, len(R), flush=True)
+    if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
+    if NEW:
+        for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
+            if l: r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
+    store.put("src/notices/regulator_actions.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in sorted(R.values(), key=lambda r: r[0], reverse=True)).encode())); print("actions", len(R), dict(st), flush=True)
