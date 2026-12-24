@@ -75,6 +75,15 @@ try:
                     e.clear()
                 elif e.tag.split("}")[-1] in ("DistinctParty", "Location", "IDRegDocument"): e.clear()
             print("OFAC listing days", lst, nd, flush=True)
+            try:
+                import ofac as treasury
+                N, S, kinds = treasury.more("/tmp/adv.xml", iso); q = [0, 0]
+                for u, v in N.items():
+                    if u in ofac and ofac[u]["type"] == "entity": q[0] += len(set(v) - set(ofac[u]["regs"])); ofac[u]["regs"] = sorted({x for x in ofac[u]["regs"] if x[0] and x[1]} | set(v))
+                for u, v in S.items():
+                    if u in ofac: ofac[u]["own"] = v; q[1] += len(v)
+                print("OFAC numbers the short file leaves out", q[0], "names in their own script", q[1], "kinds of number", len(kinds), flush=True)
+            except Exception as e: print("OFAC full numbers", type(e).__name__, str(e)[:120], flush=True)
     except Exception as e: print("OFAC listing days", type(e).__name__, str(e)[:120], flush=True)
     print("OFAC", len(ofac), flush=True)
 except Exception as e: print("OFAC error", type(e).__name__, flush=True)
@@ -264,11 +273,11 @@ W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
 for r in rows:
     b = company_bid("SANCTION", f"{r['list']}:{r['uid']}")
     W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"], "listed_on": r.get("listed"),
-                          "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []))[:30], "dob_years": sorted(set(r.get("dob") or [])),
+                          "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []))[:30] + (r.get("own") or []), "dob_years": sorted(set(r.get("dob") or [])),
                           "country": (lambda R, C: next(iter(R)) if len(R) == 1 else next(iter(C)) if len(C) == 1 else None)({c for c, n in r["regs"] if c and n}, {c for c in (r.get("countries") or []) if c}),
                           "countries": sorted(set(c for c in (r.get("countries") or []) if c)), "regs": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n}),
                           "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
-    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30], "t": r["type"], "p": r["programs"], **({"d": r["listed"]} if r.get("listed") else {}),
+    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30] + (r.get("own") or []), "t": r["type"], "p": r["programs"], **({"d": r["listed"]} if r.get("listed") else {}),
                            "y": sorted(set(r.get("dob") or [])), "c": sorted(set(c for c in (r.get("countries") or []) if c)),
                            "r": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n})}, ensure_ascii=False))
     for c, num in set(r["regs"]):

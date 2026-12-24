@@ -42,13 +42,13 @@ def firm_id(inn, ogrn):   # the company's own record, by register number, or by 
     if 10**12 <= o < 10**13: return company_bid("RU-OGRN", str(o)), "official_id", 1.0
     i = num(inn)
     if i:
-        k = int(np.searchsorted(IN, i))
+        k = int(np.searchsorted(IN, np.uint64(i)))
         if k < len(IN) and IN[k] == i: return company_bid("RU-OGRN", str(int(OG[k]))), "tax_number", 1.0
     return None, None, None
 def who(inn, o, n):   # a person's ID: the oldest company number the person appears at, and a serial number where several people start at one company
     i = num(inn)
     if i:
-        k = int(np.searchsorted(PI, i))
+        k = int(np.searchsorted(PI, np.uint64(i)))
         if k < len(PI) and PI[k] == i: return person_bid(f"RU-PERSON:{int(PO[k])}|{int(PR[k])}"), "tax_number", 0.98, int(PN[k])
     return person_bid(f"RU-PERSON-LOCAL:{o}|{' '.join(sorted(clean(n).upper().split()))}"), "unresolved_local", 0.5, None
 def scan(p):   # first pass: which tax number belongs to which company, and at which companies a person appears
