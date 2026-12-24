@@ -1,9 +1,10 @@
 """Company accounts from official open data, in one shape: {"id": "<scheme>:<number>", "d": period end, "ccy", "cur": {...}, "prev": {...}}.
 fr  France: turnover, profits and solvency ratios from accounts filed at the commercial courts (INPI / Ministry of the Economy open data)
 lv  Latvia: annual report figures (Register of Enterprises open data)      ee  Estonia: annual report elements (e-Business Register open data)
+ec  Ecuador: yearly accounts of every company supervised by the Superintendency of Companies (its open ranking files), in US dollars
 br  Brazil: yearly accounts of companies registered with the Securities Commission (CVM open data, ODbL), with the auditor's doubt about continuing in business
 us  SEC: annual figures of every 10-K, 20-F and 40-F filer, with listing, sector, state of incorporation and address (public domain)
-Usage: world_accounts.py fr|lv|ee|us|br. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
+Usage: world_accounts.py fr|lv|ee|us|br|ec. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
 import collections, csv, datetime, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 from multiprocessing import get_context
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
@@ -135,6 +136,21 @@ def sec(nm):
         r.update({"d": ends[0], "ccy": next((s[k][ends[0]][1] for k in ("turnover", "net_assets", "profit_after_tax") if ends[0] in s[k]), "USD"), "cur": at(ends[0]), "prev": at(prev) if prev else {}})
     else: r["prev"] = {}
     return r
+def ec():
+    B = "https://appscvsmovil.supercias.gob.ec/ranking/recursos/"; st = collections.Counter(); ruc = {}; by = collections.defaultdict(dict); y = datetime.date.today().year
+    for f in ("bi_compania.csv", "bi_ranking.csv"):
+        if not os.path.exists("/tmp/" + f): fetch(B + f, "/tmp/" + f)
+    for r in csv.DictReader(open("/tmp/bi_compania.csv", encoding="utf-8-sig", errors="replace", newline="")): ruc[r["expediente"].strip()] = r["ruc"].strip()
+    M = {"ingresos_ventas": "turnover", "activos": "total_assets", "patrimonio": "net_assets", "utilidad_an_imp": "profit_before_tax", "utilidad_neta": "profit_after_tax", "n_empleados": "employees"}
+    for r in csv.DictReader(open("/tmp/bi_ranking.csv", encoding="utf-8-sig", errors="replace", newline="")):
+        if not r["anio"].isdigit() or int(r["anio"]) < y - 4: continue
+        i = ruc.get(r["expediente"].strip()); c = {k: num(r[a]) for a, k in M.items() if num(r.get(a)) is not None}
+        if not i or len(i) != 13 or not (c.get("total_assets") or c.get("turnover")): st["no_number_or_empty"] += 1; continue
+        c = {k: round(v) for k, v in c.items()}; q = num(r.get("liquidez_corriente"))
+        if q is not None and 0 < q < 1000: c["liquidity_ratio_pct"] = round(q * 100, 1)
+        if not c.get("employees"): c.pop("employees", None)
+        by[i][r["anio"] + "-12-31"] = c
+    save("ec", [{"id": "EC-RUC:" + i, "d": d, "ccy": "USD", "cur": c, "prev": p} for i, d, c, p in two(by) if d >= str(y - 3)], st)
 def br():
     st = collections.Counter(); by = collections.defaultdict(dict); doubt, whole = {}, {}; y = datetime.date.today().year
     KEY = [("BPA", r"1$", "total_assets", None), ("BPA", r"1\.01$", "current_assets", r"(?i)circulante"), ("BPP", r"2\.01$", "creditors_within_one_year", r"(?i)circulante"), ("BPP", r"2\.\d+$", "net_assets", r"(?i)^patrim.nio l.quido"), ("BPA", r"1\.01\.01$", "cash", r"(?i)caixa"),
@@ -176,4 +192,4 @@ def us():
             if not r: st["no_submission_record"] += 1; continue
             out.append(r); st["with_accounts"] += "d" in r; st["with_lei"] += "lei" in r; st["listed"] += "exchanges" in r
     save("us", out, st)
-if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br}[sys.argv[1]]()
+if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec}[sys.argv[1]]()
