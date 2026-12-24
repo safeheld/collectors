@@ -1,0 +1,15 @@
+name: Own-coin payments
+on:
+  workflow_dispatch: { inputs: { net: { required: true, description: "arbn, basen or bnbn" }, months: { required: true, description: "list of months" } } }
+permissions: { contents: read }
+jobs:
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - env: { M: "${{ matrix.m }}", N: "${{ inputs.net }}" }
+        run: pip install -q duckdb pyarrow && python3 chain/native_month.py "$N" "$M" "/tmp/$N-$M.parquet"
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ inputs.net }}-${{ matrix.m }}", path: "/tmp/${{ inputs.net }}-${{ matrix.m }}.parquet", retention-days: 14, compression-level: 0 }

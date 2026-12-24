@@ -1,6 +1,6 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|ethn|arb|base|bnb|hl|tron|xrp|xrpd|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|arb|base|bnb|ethn|arbn|basen|bnbn|hl|tron|xrp|xrpd|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
@@ -28,8 +28,8 @@ def text(b):
     p = bytes([VER]) + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
     while n: n, r = divmod(n, 58); s = AL[r] + s
     return AL[0] * (len(p) - len(p.lstrip(b"\0"))) + s
-lab = {}; ether = chain == "ethn"   # ether on Ethereum: the same accounts, and so the same names, as the dollar coins there
-def named(k, chain="eth" if ether else chain):
+lab = {}; own = {"ethn": "eth", "arbn": "arb", "basen": "base", "bnbn": "bnb"}; coin = chain; chain = own.get(chain, chain); DP = 4 if coin in own else 0; NUM = (lambda v: float(f"{v:.8g}")) if DP else int   # a blockchain's own coin moves between the same accounts, and so the same names, as the dollar coins there
+def named(k, chain=chain):
     d = store.get(f"src/chain/named/{chain}/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
@@ -47,7 +47,7 @@ with ThreadPoolExecutor(12) as ex:
                 except (AssertionError, KeyError, OverflowError, ValueError): pass
 if evm:
     for r in csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode())): lab[raw(r["address"])] = "=" + r["exchange"]
-    for k in {"eth", chain} - {"ethn"}:
+    for k in {"eth", chain}:
         d = store.get(f"src/chain/collecting_{k}_learned.json")
         for a, x, _ in json.loads(d) if d else []: lab[bytes.fromhex(a)] = "=" + x
 if stellar:   # the network's public directory (chain/stellar_names.py): exchanges by name, and accounts reported there as fraud
@@ -74,13 +74,13 @@ print("kept", c.execute("select count(*) from top").fetchone(), flush=True); day
 UP = ThreadPoolExecutor(24)
 def one(h):   # one of 256 slices by first byte, written as 256 files by second byte
     k = c.cursor(); q = f"a>={B(h)}" + (f" and a<{B(h + 1)}" if h < 255 else ""); T, F = {}, {}
-    for a, d, v, n, m, t0, t1 in k.execute(f"select a,d,round(v),n,k,{day('t0')},{day('t1')} from tot where {q}").fetchall(): T.setdefault(a, [None, None])[d] = [int(v), int(n), m, t0, t1]
+    for a, d, v, n, m, t0, t1 in k.execute(f"select a,d,round(v,{DP}),n,k,{day('t0')},{day('t1')} from tot where {q}").fetchall(): T.setdefault(a, [None, None])[d] = [NUM(v), int(n), m, t0, t1]
     P = {}
-    for a, d, p, v, n, t0, t1, g in k.execute(f"select a,d,p,round(v),n,{day('t0')},{day('t1')},g from top where {q} order by v desc").fetchall(): P.setdefault(a, [[], []])[d].append([text(p), int(v), int(n), t0, t1, g] if g else [text(p), int(v), int(n), t0, t1])
+    for a, d, p, v, n, t0, t1, g in k.execute(f"select a,d,p,round(v,{DP}),n,{day('t0')},{day('t1')},g from top where {q} order by v desc").fetchall(): P.setdefault(a, [[], []])[d].append([text(p), NUM(v), int(n), t0, t1, g] if g else [text(p), NUM(v), int(n), t0, t1])
     for a, t in T.items(): F.setdefault(a[1], []).append(json.dumps([text(a), *t, *P.get(a, [[], []])], separators=(",", ":")))
-    list(UP.map(lambda x: store.put(f"src/chain/flow/{chain}/{h:02x}{x[0]:02x}.jl.gz", gzip.compress(("\n".join(sorted(x[1])) + "\n").encode(), 6)), F.items()))
+    list(UP.map(lambda x: store.put(f"src/chain/flow/{coin}/{h:02x}{x[0]:02x}.jl.gz", gzip.compress(("\n".join(sorted(x[1])) + "\n").encode(), 6)), F.items()))
     return len(T)
 with ThreadPoolExecutor(3) as ex: n = sum(ex.map(one, range(lo, hi)))
 a, b = c.execute("select strftime(min(t0),'%Y-%m-%d'),strftime(max(t1),'%Y-%m-%d') from tot").fetchone()
-if part == 0: store.put(f"src/chain/flow/{chain}/meta.json", json.dumps({"from": a, "to": b, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+if part == 0: store.put(f"src/chain/flow/{coin}/meta.json", json.dumps({"from": a, "to": b, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
 print("accounts written", n, a, b, flush=True)
