@@ -59,7 +59,9 @@ LINK_KEEP = ("from", "to", "type", "share_band", "role", "status", "control", "t
 def _lkey(l):
     x = [l.get(k) for k in LINK_KEEP]
     if l.get("type") == "event": x += [l.get("event"), l.get("from_date"), (l.get("ev") or {}).get("url")]        # each event is its own fact
-    elif l.get("type") == "holds_licence": x += [l.get("licence_type"), l.get("reference")]                        # so is each licence
+    if l.get("event") == "conduct_case":   # a case is one fact that moves: new when it opens, when it reaches a new stage, and when it spreads to 5, 25 or 100 publishers
+        p = l.get("publishers") or 0; x = [l.get("from"), "conduct_case", l.get("issue"), l.get("from_date"), l.get("stage"), sum(p >= n for n in (5, 25, 100))]
+    if l.get("type") == "holds_licence": x += [l.get("licence_type"), l.get("reference")]                        # so is each licence
     elif l.get("type") == "goods_trade": x += [l.get("flow")]                                                      # imports and exports are two facts
     return json.dumps(x, separators=(",", ":"), default=str)
 def diff_shard(kind, i, old_t, new_t, day, sig):

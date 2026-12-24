@@ -10,18 +10,22 @@ jobs:
     if: (inputs.from || 'collect') == 'collect'
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    strategy: { fail-fast: false, matrix: { run: ["registers/gazettes.py gb", "registers/gazettes.py fr", "registers/gazettes.py es", "registers/uk_accounts.py daily", "news/gdelt.py"] } }
+    strategy: { fail-fast: false, matrix: { run: ["registers/gazettes.py gb", "registers/gazettes.py fr", "registers/gazettes.py es", "registers/uk_accounts.py daily", "news/gdelt.py", "news/gdelt.py world"] } }
     steps:
       - uses: actions/checkout@v4
       - if: contains(matrix.run, ' es')
         run: sudo apt-get install -y -qq poppler-utils >/dev/null
-      - run: python3 ${{ matrix.run }}
+      - if: "!contains(matrix.run, ' world')"
+        run: python3 ${{ matrix.run }}
+      - if: contains(matrix.run, ' world')
+        run: python3 news/gdelt.py
+        env: { FEED: x }
   build:
     needs: collect
     if: ${{ !cancelled() && contains(fromJSON('["collect","build"]'), inputs.from || 'collect') }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy: { fail-fast: false, matrix: { b: [notices, accounts, es, news, sanctions] } }
+    strategy: { fail-fast: false, matrix: { b: [notices, accounts, es, news, sanctions, cases] } }
     steps:
       - uses: actions/checkout@v4
       - if: matrix.b == 'sanctions'

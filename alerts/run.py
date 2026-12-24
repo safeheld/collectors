@@ -69,7 +69,7 @@ def fetch(k):   # a file written after we changed how a source is read holds onl
 def batches():   # 48 files at a time: a heavy rebuild day writes tens of millions of signals
     with concurrent.futures.ThreadPoolExecutor(12) as ex:
         for a in range(0, len(sig_files), 48): yield from ex.map(fetch, sig_files[a:a + 48])
-skipped = 0
+skipped = 0; BEFORE = {}   # how each running case stood in the last build
 for k, L in batches():
     build = k.split("/")[2]
     if L is None: skipped += 1; continue
@@ -83,7 +83,10 @@ for k, L in batches():
             if build.startswith("resolve") and not w.get("include_matching"): continue
             lk = s.get("link") or {}
             if lk.get("type") == "accounts" and s.get("signal") == "link_removed": continue   # last year's accounts giving way to this year's
-            if lk.get("type") == "event" and (lk.get("event") in ("news_mention", "solvent_liquidation") or s.get("signal") == "link_removed"
+            if lk.get("event") == "conduct_case":   # a company's running case: told when it opens, moves to a new stage or spreads; quiet cases stay quiet
+                if s.get("signal") == "link_removed": BEFORE[(lk["from"], lk["issue"], lk["from_date"])] = lk; continue
+                if str(lk.get("last_date") or "") < recent: continue
+            elif lk.get("type") == "event" and (lk.get("event") in ("news_mention", "solvent_liquidation") or s.get("signal") == "link_removed"
                                               or max(str(lk.get("from_date") or ""), str(lk.get("to_date") or "")) < (recent if lk.get("event") == "adverse_media" else gazette)): continue   # only fresh adverse events alert
             hit = next((x for x in ends if x in watched), None)
             if hit: alerts.append({"client": client, "date": day, "reason": "direct", "watched": watched[hit], "build": build, "signal": s}); continue
@@ -95,6 +98,14 @@ print("signals read", n + n_all[0], "real changes", n, "files of our own re-mode
 def story(a):   # headlines about one company, one theme and one day are one alert, with the number of stories
     l = a["signal"].get("link") or {}
     return (a["watched"], a.get("linked_party"), l.get("from"), l.get("from_date"), tuple(l.get("categories") or ())) if l.get("event") == "adverse_media" else id(a)
+def cases(alerts):   # say what moved in a running case, and let the case speak for that party's single headlines of the day
+    has = {(a["watched"], a.get("linked_party")) for a in alerts if (a["signal"].get("link") or {}).get("event") == "conduct_case"}
+    for a in alerts:
+        l = a["signal"].get("link") or {}
+        if l.get("event") != "conduct_case": continue
+        o = BEFORE.get((l["from"], l["issue"], l["from_date"])); a["case_moved"] = "opened" if not o else "new_stage" if o["stage"] != l["stage"] else "spread"
+        if o: a["case_before"] = {k: o.get(k) for k in ("stage", "publishers", "languages", "last_date")}
+    return [a for a in alerts if (a["signal"].get("link") or {}).get("event") != "adverse_media" or (a["watched"], a.get("linked_party")) not in has]
 TELLS = ("share_band", "share_pct", "role", "control", "status", "class")   # what a reader would call a change in an existing relationship
 def settle(alerts):   # one relationship removed and added again on one day is a change to it, or nothing at all, never an ending and a beginning
     pair = {}
@@ -120,6 +131,7 @@ def weight(a):   # what a compliance officer must read first
     if t in ("sanctioned_as", "sanctions_exposure_via_ownership"): return 1 if k != "link_removed" else 2
     if k == "risk_changed": return 2 if s["after"]["score"] > s["before"]["score"] else 4
     if t == "holds_licence" and (k == "link_removed" or re.search("(?i)warn|revok|cancel|suspend|withdraw", f"{l.get('licence_type')} {l.get('status')}")): return 2
+    if l.get("event") == "conduct_case": return 2 if l.get("stage") in ("court_case", "criminal_action", "penalty") or (l.get("publishers") or 0) >= 25 else 3
     if t == "event" and l.get("event") not in ("adverse_media",) or k == "entity_changed" and s["before"].get("status") != s["after"].get("status"): return 2
     if t in ("controls", "beneficial_owner_of", "parent_of", "ultimate_parent_of", "holds_licence", "supervised_by", "political_exposure"): return 3
     return 4 if t == "event" else 5
@@ -137,7 +149,7 @@ def tell(alerts, watched):   # every alert carries the names of its parties, so 
                 "url": f"https://sanctionssearch.ofac.treas.gov/Details.aspx?id={l['ev']['uid']}" if str(l.get("list")).startswith("OFAC") and str((l.get("ev") or {}).get("uid") or "").isdigit() else None}.items() if v not in (None, "")}
     alerts.sort(key=lambda a: (a["priority"], a["reason"] != "direct"))
 for client, w, watched, via, alerts in W:
-    alerts[:] = settle(alerts); first = {}
+    alerts[:] = cases(settle(alerts)); first = {}
     for a in alerts:
         x = first.setdefault(story(a), a)
         if x is not a: x["stories"] = x.get("stories", 1) + 1
