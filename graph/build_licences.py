@@ -4,7 +4,7 @@ status and source. The firm is joined to its permanent company ID by LEI, by Fre
 in the same country (shown as a Buckingham match); otherwise it stands as its own licensed-firm record."""
 import csv, gzip, io, json, os, re, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from resolve_keys import key
+from resolve_keys import key, abroad
 import groups
 canon = groups.load(); lead = lambda b: canon.get(b, b)   # records already joined as one company count once
 rows = list(csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/snapshot.csv.gz")).decode())))
@@ -33,7 +33,7 @@ DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq
 want = {b for r in rows for b in number_bids(r)}; have_num = set()
 US = {"PENNSYLVANIA": "PA", "NEW YORK": "NY", "TEXAS": "TX", "COLORADO": "CO", "CONNECTICUT": "CT", "OREGON": "OR"}
 num = lambda c, x: (c, re.sub(r"[^A-Z0-9]", "", str(x).upper()).lstrip("0C" if c == "IE" else "0"))
-BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "usfin-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
+BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "usfin-v1", "reg3-v1", "reg2-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
 def scan(t):   # one shard of one register: what it says about the names and numbers wanted
     b, kind, i = t; d = store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz"); out = []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
@@ -45,12 +45,14 @@ def scan(t):   # one shard of one register: what it says about the names and num
         r = json.loads(line)
         if r.get("kind") != "company" or not r.get("ids"): continue
         if r["bid"] in want: out.append(("N", r["bid"]))
-        c = (r.get("country") or "")[:2].upper(); gl = (r.get("ev") or {}).get("src") == "gleif"
+        ab = abroad(r)
+        if ab == 1: continue
+        c = (r.get("country") or "")[:2].upper(); gl = ab == 2 or (r.get("ev") or {}).get("src") == "gleif"
         for nm in {r.get("name"), r.get("name_en")} - {None}:
             k = key(c, nm)
-            if gl and len(r["ids"]) > 1: out.append(("G", num(c, r["ids"][1].partition(":")[2]), r["bid"], k))   # LEI holders by their own national number, kept with the name as a cross-check
+            if gl and not ab and len(r["ids"]) > 1: out.append(("G", num(c, r["ids"][1].partition(":")[2]), r["bid"], k))   # LEI holders by their own national number, kept with the name as a cross-check
             if not (k and k in need): continue
-            if b == "us-v1": out.append(("U", (k, r.get("region")), r["bid"], not DEAD.search(str(r.get("status") or ""))))   # a US name only counts inside its own state: the same name can be another firm elsewhere
+            if b in ("us-v1", "reg2-v1"): out.append(("U", (k, r.get("region")), r["bid"], not DEAD.search(str(r.get("status") or ""))))   # a US name only counts inside its own state: the same name can be another firm elsewhere
             else: out.append(("E" if gl else "R", k, r["bid"]))
     return out
 from multiprocessing import get_context

@@ -105,7 +105,7 @@ def main():
         for n, p, _ in s: NEED.update(cand(n, p))
     NEED.discard(("US", "", None)); hit = collections.defaultdict(dict); canon = groups.load(skip=("sec-v1",)); lead = lambda b: canon.get(b, b)
     with get_context("fork").Pool(4, maxtasksperchild=32) as pool:
-        for res in pool.imap_unordered(scan, [(b, i) for b in ("us-v1", *REG.values()) for i in range(NS)], chunksize=4):
+        for res in pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "reg2-v1", *REG.values()) for i in range(NS)], chunksize=4):
             for k, r, b, live in res: x = hit[k]; b = lead(b); x[b] = min(x.get(b, (9, 9)), (0 if live else 1, r))
     def pick(k):   # the one company that fits: a live record beats a dissolved one; two equal claimants give no match
         x = hit.get(k)
@@ -127,6 +127,8 @@ def main():
               "ev": {"src": "us-sec-edgar", "seen": DAY, "url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={c}"}}.items() if v})
         W.put("ids", b, {"id": r["id"], "bid": b, "method": "official_id"}); st["listed"] += bool(r.get("exchanges"))
         if m: both({"from": b, "to": m, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": METH[k[0]][1], "method": METH[k[0]][0], "ev": {"src": "buckingham-resolver", "seen": DAY}}); st["filers_joined_" + k[0]] += 1; st["listed_joined"] += bool(r.get("exchanges"))
+        n2 = next((pick(x) for x in F[c] if x[0] == "N"), None) if m and k[0] == "Z" else None   # a listed company found by its postcode in one state's register is also joined to its global ID, which stands under the state it was formed in (PayPal Holdings: Texas and Delaware)
+        if n2 and lead(n2) != lead(m): both({"from": b, "to": n2, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": METH["N"][1], "method": METH["N"][0], "ev": {"src": "buckingham-resolver", "seen": DAY}}); st["filers_joined_to_global_id_too"] += 1
         a = accounts_link(b, r, "us-sec-edgar", f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={c}&type=10-K", DAY)
         if a: W.put("links", b, a); st["accounts"] += 1; st["standing_" + a["standing"]] += 1
     for c, (r, s) in S.items():

@@ -2,9 +2,12 @@
 Legal entities come from Empresas (one per 8-digit CNPJ root); establishments only give each entity its head-office
 status, address area and start date (branches are not counted as companies). Sole traders (natureza 2135, empresario
 individual) and natural-person registrations (natureza 4xxx) are left out. Partners and administrators from Socios:
-companies by CNPJ root, people by name plus the masked CPF the register publishes, foreign partners by country and name."""
+companies by CNPJ root, people by name plus the masked CPF the register publishes, foreign partners by country and name.
+A company based abroad (natureza 2216) carries its home country, so that it can be joined to its own home register (resolve.py, pass 4)."""
 import csv, io, os, sys, zipfile, sqlite3, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
+from br_countries import CODE
+from resolve_keys import SUF
 keys = [k for k, _ in store.ls("src/reg/")]
 def latest(prefix):   # newest day holding this file family
     days = sorted({k.split("/")[2] for k in keys if f"/br/{prefix}" in k})
@@ -25,16 +28,16 @@ def table(prefix):
 NAT, QUAL, PAIS = table("Naturezas"), table("Qualificacoes"), table("Paises")
 print("tables", len(NAT), len(QUAL), len(PAIS), flush=True)
 db = sqlite3.connect("/tmp/br.db"); db.execute("pragma journal_mode=off"); db.execute("pragma synchronous=off")
-db.execute("create table m (b text primary key, st text, uf text, mun text, cep text, ini text, fant text)")
+db.execute("create table m (b text primary key, st text, uf text, mun text, cep text, ini text, fant text, pais text, cid text)")
 SIT = {"01": "null", "02": "active", "03": "suspended", "04": "inactive", "08": "closed"}
 n = 0
 for f in files("Estabelecimentos"):
     batch = []
     for r in rows(f):
         if len(r) < 21 or r[3] != "1": continue   # head office only
-        batch.append((r[0], SIT.get(r[5], r[5]), r[19], r[20], r[18], r[10], r[4]))
-        if len(batch) >= 200000: db.executemany("insert or replace into m values (?,?,?,?,?,?,?)", batch); n += len(batch); batch = []
-    db.executemany("insert or replace into m values (?,?,?,?,?,?,?)", batch); n += len(batch); db.commit()
+        batch.append((r[0], SIT.get(r[5], r[5]), r[19], r[20], r[18], r[10], r[4], CODE.get(r[9].strip().zfill(3)) if r[9].strip() else None, r[8].strip() or None))
+        if len(batch) >= 200000: db.executemany("insert or replace into m values (?,?,?,?,?,?,?,?,?)", batch); n += len(batch); batch = []
+    db.executemany("insert or replace into m values (?,?,?,?,?,?,?,?,?)", batch); n += len(batch); db.commit()
     print("head offices", f.rsplit("/", 1)[-1], n, flush=True)
 JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 class Part:   # Brazil is too large for one runner's disk: each parallel job keeps the shards it owns, as its own build root
@@ -42,18 +45,20 @@ class Part:   # Brazil is too large for one runner's disk: each parallel job kee
     def put(self, kind, bid, rec):
         if shard(bid) % JOBS == JOB: self.w.put(kind, bid, rec)
     def close(self, meta): self.w.close(meta)
+ABROAD = {"2216", "3212"}   # companies, and foundations or associations, based abroad that hold shares or property in Brazil: the register names their home country
+CORP = SUF | set("HOLDING HOLDINGS GROUP BANK FUND TRUST PARTNERS PARTNERSHIP CAPITAL INVESTMENT INVESTMENTS INTERNATIONAL VENTURES FOUNDATION INTERNACIONAL PARTICIPACOES COMERCIO INDUSTRIA GLOBAL ENTERPRISES SOLUTIONS SERVICES TECHNOLOGIES INVERSIONES".split()) - {"DE", "A", "S", "CO", "THE", "SE", "AS", "AB"}
 W = Part(); st = collections.Counter()
 for f in files("Empresas"):
     for r in rows(f):
         if len(r) < 7: continue
         root, name, nat = r[0], r[1], r[2]
         if nat == "2135" or nat.startswith("4"): st["sole_traders_and_persons_skipped"] += 1; continue
-        m = db.execute("select st, uf, mun, cep, ini, fant from m where b=?", (root,)).fetchone() or (None,) * 6
+        m = db.execute("select st, uf, mun, cep, ini, fant, pais, cid from m where b=?", (root,)).fetchone() or (None,) * 8
         b = company_bid("BR-CNPJ", root)
-        W.put("entities", b, {"bid": b, "kind": "company", "name": name, "ids": [f"BR-CNPJ:{root}"], "country": "BR", "legal_form": NAT.get(nat, nat),
+        W.put("entities", b, {"bid": b, "kind": "company", "name": name, "ids": [f"BR-CNPJ:{root}"], "country": (m[6] or "BR") if nat in ABROAD else "BR", "legal_form": NAT.get(nat, nat),
                               "status": m[0], "region": m[1], "postcode": m[3], "founded": f"{m[4][:4]}-{m[4][4:6]}-{m[4][6:]}" if m[4] and len(m[4]) == 8 else None,
-                              "trading_name": m[5] or None, "capital": r[4] or None, "ev": {"src": "br-receita-cnpj", "seen": latest("Empresas")}})
-        W.put("ids", b, {"id": f"BR-CNPJ:{root}", "bid": b, "method": "official_id"}); st["companies"] += 1; st["active"] += m[0] == "active"
+                              "trading_name": m[5] or None, **({"registered_in": "BR", **({"city": m[7]} if m[7] else {})} if nat in ABROAD and m[6] else {}), "capital": r[4] or None, "ev": {"src": "br-receita-cnpj", "seen": latest("Empresas")}})
+        W.put("ids", b, {"id": f"BR-CNPJ:{root}", "bid": b, "method": "official_id"}); st["companies"] += 1; st["active"] += m[0] == "active"; st["based_abroad"] += nat in ABROAD; st["based_abroad_country_named"] += nat in ABROAD and bool(m[6])
     print("companies", f.rsplit("/", 1)[-1], dict(st), flush=True)
 db.close(); os.remove("/tmp/br.db")
 OWNER_WORDS = ("SÓCIO", "SOCIO", "ACIONISTA", "TITULAR", "COTISTA", "QUOTISTA", "FUNDADOR", "CONSORCIADO", "PROPRIET")
@@ -65,11 +70,15 @@ for f in files("Socios"):
         cb = company_bid("BR-CNPJ", root); q = QUAL.get(qcode, qcode)
         if kind == "1" and len(doc) in (8, 14):   # corporate partner: published with its 8-character CNPJ root (older files carry all 14)
             pb = company_bid("BR-CNPJ", doc[:8]); meth = "official_id"; st["corporate_partners"] += 1
-        elif kind == "3":
-            c = PAIS.get(pais, "")
-            pb = company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(nm))}"); meth = "name_only"
-            W.put("entities", pb, {"bid": pb, "kind": "company", "name": nm, "country_name": c or None, "method": "name_only", "identity": "unresolved"})
         elif kind == "1": st["corporate_partner_without_number"] += 1; continue
+        elif kind == "3":   # a partner from abroad without a Brazilian number: a company when its name says so, otherwise a person
+            c = PAIS.get(pais, ""); iso = CODE.get(pais.strip().zfill(3)) if pais.strip() else None; meth = "name_only"
+            if set(norm(nm)) & CORP:
+                pb = company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(nm))}"); st["foreign_companies_by_name"] += 1
+                W.put("entities", pb, {"bid": pb, "kind": "company", "name": nm, "country_name": c or None, **({"country": iso} if iso else {}), "method": meth, "identity": "unresolved"})
+            else:
+                pb = person_bid(f"BR-PERSON:{' '.join(norm(nm))}|{doc or c}"); st["foreign_people"] += 1
+                W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": iso, "method": meth})
         else:
             pb = person_bid(f"BR-PERSON:{' '.join(norm(nm))}|{doc}"); meth = "name+masked_id"
             W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": "BR", "method": meth}); st["people"] += 1

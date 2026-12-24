@@ -3,7 +3,7 @@ without a registry number) to registered companies when exactly one registered c
 cleaned legal name. Output: probable same_as links (Buckingham inference, evidence attached), never silent merges."""
 import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from resolve_keys import key, skey, tight, domain_key, SUF
+from resolve_keys import key, skey, tight, domain_key, abroad, SUF
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
 def _read(b, i):
     d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
@@ -21,16 +21,16 @@ def _registered(t):
     for line in _read(*t):
         if not line or '"kind":"company"' not in line or '"unresolved"' in line: continue
         e = json.loads(line)
-        if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed"): continue
+        if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed") or abroad(e) == 1: continue
         for nm in {e.get("name"), e.get("name_en")} - {None}:
             k = key((e.get("country") or "")[:2].upper(), nm)
             for k in {k, tight(k), skey((e.get("country") or "")[:2].upper(), nm)} - {None}:
-                if k in NEED: out.append((k, e["bid"], (e.get("ev") or {}).get("src") == "gleif"))
+                if k in NEED: out.append((k, e["bid"], abroad(e) == 2 or (e.get("ev") or {}).get("src") == "gleif"))
     return out
 def pass1():
     global reg, reg_lei, todo
     reg, reg_lei, todo = {}, {}, []
-    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1"]
+    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1"]
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
@@ -160,6 +160,8 @@ def _place(e): return " " + re.sub(r"[^A-Z0-9]+", " ", " ".join(str(e.get(k) or 
 def _pc(c, p):
     p = re.sub(r"[^A-Z0-9]+", " ", str(p or "").upper()).strip(); q = p.replace(" ", "")
     return q if (len(q) >= 5 and any(x.isalpha() for x in q) if c in ("GB", "IE", "NL", "CA", "MT") else sum(x.isdigit() for x in q) >= 4) else None
+FORM = {"LIMITED": "LTD", "INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO"}
+def _full(n): return " ".join(FORM.get(x, x) for x in norm(n))   # the whole name, legal form included
 def _abroad(t):
     out = []
     for line in _read(*t):
@@ -169,7 +171,7 @@ def _abroad(t):
         at = {SCHEME_C.get(x) or x[:2] if x != "SEC-CIK" else "US" for x in s}
         if c in at: continue
         k = key(c, e.get("name"))
-        if k: out.append((k, e["bid"], _place(e), t[0]))
+        if k: out.append((k, e["bid"], _place(e), t[0], _full(e.get("name"))))
     return out
 def _home(t):
     out = []
@@ -177,7 +179,7 @@ def _home(t):
         for line in _read(*t):
             if '"alias":"en"' not in line: continue
             e = json.loads(line); k = key(str(e.get("country") or "")[:2].upper(), e.get("name"))
-            if k in NEED: out.append((k, e["bid"], None, True))
+            if k in NEED: out.append((k, e["bid"], None, True, ""))
         return out
     for line in _read(*t):
         if '"kind":"company"' not in line or '"unresolved"' in line: continue
@@ -187,7 +189,7 @@ def _home(t):
             k = key(c, nm)
             if k in NEED:
                 p = _pc(c, e.get("postcode")) or (lambda m: m and m.group(1).replace(" ", ""))(re.search(r"\b([A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2})\b", _place(e)) if c == "GB" else None)
-                out.append((k, e["bid"], p, not re.search(r"dissol|closed|ceased|struck|removed|no longer|inactive", str(e.get("status") or ""), re.I)))
+                out.append((k, e["bid"], p, not re.search(r"dissol|closed|ceased|struck|removed|no longer|inactive", str(e.get("status") or ""), re.I), _full(e.get("name")) if any(SCHEME_C.get(str(x).split(":")[0]) == c for x in e.get("ids") or []) else ""))
     return out
 def pass4():
     from multiprocessing import get_context
@@ -200,9 +202,9 @@ def pass4():
     global NEED; NEED = {x[0] for x in todo}; print("registered abroad", len(todo), collections.Counter(x[3] for x in todo).most_common(12), "names", len(NEED), flush=True)
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_home, tasks(HB + ["znames-v1"]), chunksize=4):
-            for k, b, p, live in r: o = homes[k].get(lead(b), (b, None, False)); homes[k][lead(b)] = (b if p or not o[1] else o[0], p or o[1], live or o[2])
+            for k, b, p, live, full in r: o = homes[k].get(lead(b), (b, None, False, "")); homes[k][lead(b)] = (b if p or not o[1] else o[0], p or o[1], live or o[2], full or o[3])   # full: its name in its own national register, empty when only a global ID is held
     W = Writer("resolve-abroad-v1", ["links"])
-    for k, bid, place, src in todo:
+    for k, bid, place, src, full in todo:
         H = homes.get(k)
         if not H: st["no_home_company_of_that_name"] += 1; continue
         flat = place.replace(" ", ""); L = [h for h in H.values() if h[1] and (h[1] in flat if any(x.isalpha() for x in h[1]) else f" {h[1]} " in place or f"{h[1][:3]} {h[1][3:]}" in place)]
@@ -211,6 +213,9 @@ def pass4():
         if not L and src == "sec-v1" and len(H) == 1 and len(k[3:].split()) >= 2:   # one company of that name at home: the same postal area, or a name of three words or more
             h = next(iter(H.values())); area = bool(h[1]) and re.search(rf" {re.escape(h[1][:3])}\d*( \d+)? ", place)
             if h[2] and (area or len(k[3:].split()) >= 3): L = [h]; meth, conf = "country+exact_legal_name_unique" + ("+postal_area" if area else ""), 0.9
+        if not L and src != "sec-v1" and len(H) == 1:   # a branch abroad carries its head office's name: the home register holds exactly one company of that name, and it is live
+            h = next(iter(H.values()))
+            if h[2] and h[3] and (h[3] == full or len(k[3:].split()) >= 2 and len(k) >= 11): L = [h]; meth, conf = "country+exact_legal_name_unique", 0.85
         if len(L) != 1 or lead(L[0][0]) == lead(bid): st["same_name_other_place" if not L else "several" if len(L) > 1 else "already_joined"] += 1; continue
         st["joined_" + k[:2]] += 1
         l = {"from": bid, "to": L[0][0], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": conf, "method": meth, "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}

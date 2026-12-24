@@ -7,7 +7,7 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from news_lang import ISSUES, STAGE, nf, issues
 from news_rules import judge
-from case_match import Index, Trust, accused, confirmed, stories, tok, nospace, CORE
+from case_match import Index, Trust, other, accused, confirmed, stories, tok, nospace, CORE
 from build_news_title import headline
 first = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "20250101"; st = collections.Counter(); t0 = time.time()
 W = json.loads(gzip.decompress(store.get("src/names/wikidata.json.gz"))); lei = {l: q for q, r in W.items() for l in r["lei"]}
@@ -60,13 +60,17 @@ def month(u):   # what was found is kept a month to a file, so eleven years of n
         try: R.append({"d": d, "n": c["n"], "r": c["r"], "t": c["t"]} if c.get("v") == VER else day(k)); new += 1
         except BaseException as e: print("not read", k, type(e).__name__, flush=True)
     if new: store.put(ck, gzip.compress("\n".join(json.dumps(x, ensure_ascii=False) for x in [{"v": VER}, *R]).encode(), 6))
-    return u, [(x["n"], x["t"], len(x["r"])) for x in R]   # the headlines stay in the file: eleven years of them do not fit in memory
+    small = collections.defaultdict(lambda: [0, 0])   # how one-word names are written in headlines that have capitals
+    for x in R:
+        for r in x["r"]:
+            if " " not in r[1] and any(w[0].isupper() for w in r[5].split()[1:]): z = small[r[1]]; z[0] += 1; z[1] += not r[2]
+    return u, [(x["n"], x["t"], len(x["r"])) for x in R], dict(small)   # the headlines stay in the file: eleven years of them do not fit in memory
 def keep(u):   # second reading, once it is known how far each name can be trusted: the headlines that really accuse the company
     out, n = [], 0
     for l in gzip.decompress(store.get(f"src/news_match/{u[0]}/{u[1]}.jl.gz")).decode().split("\n")[1:]:
         if l:
             for r in json.loads(l)["r"]:
-                if not TR.ok(r[0], r[1], r[3], r[2], r[8]): continue
+                if not TR.ok(r[0], r[1], r[3], r[2], r[8]) or other(r[1], r[5]): continue
                 n += 1; I = accused(r[5], r[3], r[1])
                 if I and r[3] == "eng" and not judge(" ".join(norm(r[5])), " ".join(norm(r[1])))[0]: I = []
                 out.append((r, I))
@@ -76,7 +80,8 @@ for k in sorted(have): U[(k.split("/")[1], k.split("/")[-1][:6])].append(k)
 U = sorted(((f, m, K) for (f, m), K in U.items()), key=lambda u: (u[1], u[0]))
 AT_ONCE, fork, rows = int(os.environ.get("BK_AT_ONCE") or 4), multiprocessing.get_context("fork"), 0
 with ProcessPoolExecutor(AT_ONCE, mp_context=fork) as ex:
-    for j, (u, R) in enumerate(ex.map(month, U)):
+    for j, (u, R, small) in enumerate(ex.map(month, U)):
+        for name, (a, b) in small.items(): TR.mix[name] += a; TR.small[name] += b
         for n, T, r in R:
             st["articles"] += n; st["days"] += 1; rows += r
             for name, lang, a, b, c in T: TR.n[(name, lang)] += a; TR.o[(name, lang)] += b; TR.all[name] += a; TR.low[name] += c
@@ -90,7 +95,9 @@ with ProcessPoolExecutor(AT_ONCE, mp_context=fork) as ex:
             else: st["not_about_the_company"] += 1
 st["trusted"] = len(T); print("trusted", len(T), round(time.time() - t0), "s", flush=True)
 store.put("src/names/cases_trusted.jl.gz", gzip.compress("\n".join(T).encode(), 6)); del T
-E = {b: C for b, A in E.items() if (C := confirmed(A))}; st["borne_out_by_another_publisher"] = sum(map(len, E.values()))
+def sure(q): return q[0], confirmed(q[1])
+with ProcessPoolExecutor(AT_ONCE, mp_context=fork) as ex: E = {b: C for b, C in ex.map(sure, E.items(), chunksize=40) if C}
+print("borne out", len(E), "companies", round(time.time() - t0), "s", flush=True); st["borne_out_by_another_publisher"] = sum(map(len, E.values()))
 for A in E.values():
     for a in A: st["lang_" + a[2]] += 1
 norm_ = lambda h: re.sub(r"\W", "", h.lower())

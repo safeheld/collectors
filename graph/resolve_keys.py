@@ -20,3 +20,8 @@ def tight(k):   # the same key without its spaces: how a company's name is writt
     c, w = k.split("|", 1); w = re.sub(r"( [A-Z]){1,3}$", "", w).replace(" ", ""); return f"{c}|~{w}" if len(w) >= 5 else None
 def domain_key(c, d):   # airpowergroup.com in Italy: IT|~AIRPOWERGROUP
     lab = "".join(ch for ch in str(d or "").split(".")[0].upper() if ch.isalnum()); return f"{c}|~{lab}" if c and len(lab) >= 5 else None
+
+def abroad(e):   # a register's record of a foreign company's branch (a Norwegian number for an Irish company): it repeats its head office's name and is no rival for it
+    c = str(e.get("country") or "")[:2].upper(); at = {"US" if x.startswith("SEC-") else "GB" if x.startswith("UK-") else x[:2] for x in (str(i).partition(":")[0] for i in e.get("ids") or []) if re.match(r"[A-Z]{2,3}-", x)}
+    if not c or not at or c in at or "LEI" in {str(i).partition(":")[0] for i in e["ids"]}: return 0
+    return 2 if at == {"US"} and any(str(i).startswith("SEC-") for i in e["ids"]) else 1   # 2: a foreign company filing in the US, useful only where no home record is held

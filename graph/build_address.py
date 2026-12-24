@@ -5,7 +5,7 @@ from the registers' own addresses and dates. Prints counts only."""
 import collections, os, re, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-DAY = time.strftime("%Y-%m-%d"); BUILDS = ("uk-v1", "fr-v1", "ee-v1", "lv-v1", "dk-v1", "cz-v1", "sk-v1", "au-v1", "ch-v1", "pl-v1", "ro-v1", "us-v1", "cysi-v1"); CAP = 60
+DAY = time.strftime("%Y-%m-%d"); BUILDS = ("uk-v1", "fr-v1", "ee-v1", "lv-v1", "dk-v1", "cz-v1", "sk-v1", "au-v1", "ch-v1", "pl-v1", "ro-v1", "us-v1", "reg2-v1", "cysi-v1"); CAP = 60
 DEAD = ("dissol", "struck", "closed", "cancel", "liquid", "ceased", "deleted", "removed", "radi", "inactive", "bankrupt", "merged", "forfeit", "revoked", "withdrawn", "terminat")
 NEED = set(); PLAIN = set("LIMITED LTD LLP PLC THE AND OF UK COMPANY HOLDINGS HOLDING GROUP PROPERTIES PROPERTY INVESTMENTS SERVICES MANAGEMENT INTERNATIONAL SARL SAS SCI SA EURL APS AS SRO SPOL SIA OU INC LLC CORP GMBH AG SP ZOO".split())
 def lines(b, kind, i):

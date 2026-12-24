@@ -9,7 +9,7 @@ from pyxlsb import open_workbook
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_us import name as usname, DEAD
-from resolve_keys import key
+from resolve_keys import key, abroad
 from foreign import national
 import groups
 DAY = time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 26)
@@ -99,7 +99,9 @@ def scan(t):
             if ("I", r["id"]) in WANT: out.append((("I", r["id"]), r["bid"], True))
             continue
         if '"kind":"company"' not in line or '"unresolved"' in line: continue
-        e = json.loads(line); c = str(e.get("country") or "")[:2]; live = not DEAD.search(str(e.get("status") or ""))
+        e = json.loads(line)
+        if abroad(e) == 1: continue
+        c = str(e.get("country") or "")[:2]; live = not DEAD.search(str(e.get("status") or ""))
         if c == "US":
             n = usname(e.get("name"))
             if b != "us-v1" and ("U", n) in WANT: out.append((("U", n), e["bid"], live))

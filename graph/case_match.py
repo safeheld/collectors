@@ -65,9 +65,17 @@ TOWN = re.compile(r"^\w+ (?:texas|ohio|kansas|michigan|oregon|california|florida
 # made-up names that can only mean the company, although the news feed's own list of organisations does not know them: Wirecard, Coinbase, Revolut, Stellantis. Read one by one on 24 December 2026
 # (graph/coined.py finds new ones: not a word, not a place, not a surname in the US census, nearly always written with a capital)
 COINED = set(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "coined_names.json"))))
+# names the feed hears as an organisation, but which in these headlines are more often a news agency, a person, a place or an event
+NOTONE = set("bloomberg yahoo oecd christie morrison pearson eaton cnc antofagasta ryder zenith iff ecl schiphol ajc weltwirtschaftsforum ncmec hhmi aaas jdi iai hii tatra mcdonald sgi moog autobank maaf rover fortis ocde kronos axiom kerry thomson kaufmann tommy nationalbank acme icom lovisa angi robertet arauco klockner wilcox oneida albert trimble egmont tellin fidesa omnicare essel sanyo cepi shaftesbury cymer mitsui budweiser caltech belvedere biomar sonoco lear aetna".split())
+OTHER = {"amazon": re.compile(r"(?i)rain ?forest|deforest|indigen|river|tribe|brazil|basin|jungle|forest|colombia|peru|bolivia|climate|gold min|illegal min|amazoni|selva|floresta|foret|regenwald"), "apple": re.compile(r"(?i)juice|orchard|cider|fruit|sauce|cinnamon|grower|big apple|\bpie\b|valley"),
+         "fiat": re.compile(r"(?i)fiat (?:money|currenc|crypto|on|off)"), "celsius": re.compile(r"(?i)degree|grad|temperat|heat|\d ?(?:°|celsius)"),
+         "ferrari": re.compile(r"(?i)\bf1\b|formula|grand prix|\bgp\b|leclerc|vettel|hamilton|sainz|raikkonen|alonso|binotto|vasseur|verstappen|red bull|mclaren|mercedes|scuderia|racing|race|podium|qualif|strategy|pole|monza|monaco|stolen|theft|crash|driver|driving"),
+         "prada": re.compile(r"(?i)diet prada|jaya|\bpolitician\b"), "netflix": re.compile(r"(?i)ending explained|season \d|episode|documentary|docuseries|trailer|\bcast\b|true story|what to watch|review:|based on"), "tesla": re.compile(r"(?i)attacks? on tesla|tesla (?:attacks|vandal\w*|arson)|vandal|arson|nikola tesla|set (?:on )?fire to"), "kingfisher": re.compile(r"(?i)airline|mallya|india|crore|beer|pilot"), "tomtom": re.compile(r"(?i)vanderpump|sandoval|schwartz|restaurant|bar\b"), "alcon": re.compile(r"(?i)entertainment"),
+         "sikorsky": re.compile(r"(?i)helikopter|helicopter|crash|satilan"), "grubhub": re.compile(r"(?i)order"), "deliveroo": re.compile(r"(?i)stabb|killed|attacked"), "gopro": re.compile(r"(?i)camera|pahalgam|footage|video"), "monaco": re.compile(r"(?i)strategy")}
+def other(name, title): return name in OTHER and bool(OTHER[name].search(title))   # the river, the fruit, the money or the temperature
 class Trust:
     """How far a name can be trusted to mean the company in a given language: the share of headlines carrying it where the news feed itself also heard an organisation of that name."""
-    def __init__(self, ix): self.ix, self.n, self.o, self.low, self.all = ix, collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
+    def __init__(self, ix): self.ix, self.n, self.o, self.low, self.all = ix, collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter(); self.mix, self.small = collections.Counter(), collections.Counter()
     def heard(self, k, orgs):   # the feed heard an organisation that carries this name and little else ("Los Angeles Police" is not "LOS")
         L = self.ix.lat.get(k) or ()
         for o in orgs:
@@ -76,9 +84,12 @@ class Trust:
         return False
     def see(self, k, name, lang, orgs, cap=True): self.n[(name, lang)] += 1; self.o[(name, lang)] += self.heard(k, orgs); self.all[name] += 1; self.low[name] += not cap
     def ok(self, k, name, lang, cap, orgs):
-        if name in VAGUE or TOWN.search(name): return False
+        if name in VAGUE or name in NOTONE or TOWN.search(name): return False
         n, o = self.n[(name, lang)], self.o[(name, lang)]; long = len(name.split()) > 1 or nospace(name) and len(name) >= 4
-        if not cap or not long and self.low[name] > 0.08 * self.all[name]: return False   # an ordinary word in some language: hotel, star, los
+        # an ordinary word in some language (hotel, star, los) is often written small in a headline that has capitals. A headline printed all in small letters says nothing about the name: counting those
+        # shut out Boeing, Google and Volkswagen until 24 December 2026
+        ordinary = self.small[name] > 0.08 * self.mix[name] if self.mix[name] >= 5 else self.low[name] > 0.08 * self.all[name]
+        if not cap or not long and ordinary: return False
         if name in COINED: return True
         f, z, r = WORDS["zh"].get(name, 0), WORDS["w"].get(name, 0), o / max(n, 1)   # a city, or a word people use every day, means the company only where the feed mostly hears an organisation
         if name in WORDS["place"] and not (n >= 20 and r >= 0.8) or f >= 2000 and r < 0.85 or f >= 100 and r < 0.2 or z >= 5 and r < 0.6 or z >= 4 and r < 0.35: return False
@@ -104,6 +115,33 @@ AID = re.compile(r"\b(?:helps?|help to|aids?|blocks?|blocked|blokker\w*|joins?|p
 flat = lambda s: re.sub(r"[^\w&+\u0900-\u0dff]+", " ", s).strip()
 def segment(t, name):   # a round-up headline carries several stories: only the one that names the company counts
     P = re.split(r"[;；|｜丨]| / |／", t); return next((x for x in P if name in flat(x)), t) if len(P) >= 3 else t
+# a law firm looking for shareholders to represent is an advertisement, not an investigation: it runs after every fall in a share price
+ADVERT = re.compile(r"\b(?:llp|llc|pllc|p\.? ?c\.?|p\.? ?a\.?)\b.{0,60}\binvestigat|investigat\w*.{0,60}\bon behalf of|attorneys? encourage|law (?:firm|offices?|group)\b.{0,40}\b(?:investigat|announc|remind|encourag)|(?:shareholder|investor|stock) (?:alert|notif\w*|reminder|update)|class action (?:reminder|filed|lawsuit (?:has|on behalf|behalf|filed))|deadline (?:alert|reminder)|act now|lost money|louisiana attorney general,? kahn|by former louisiana|legal notice|investigation (?:alert|update|initiated|continued)|announces (?:an? )?investigations?\b.{0,40}\b(?:of|on|into)\b|breaking investigation|fraud (?:notice|news)|sued for securities|securities fraud:|loses? money on|"
+                    r"fields kupka|halper sadeh|bragar eagel|monteverde|rowley law|johnson (?:fistel|weaver)|rigrodsky|pomerantz|rosen law|levi & ?korsinsky|levi korsinsky|faruqi|kahn swick|bernstein liebhard|glancy|schall law|robbins (?:geller|llp|arroyo)|gross law|berger montagu|hagens berman|kirby mcinerney|bronstein|portnoy law|holzer|kuznicki|federman|kessler topaz|berman tabacco|dicello|gibbs law|bfa law|lowey dannenberg|wolf haldenstein|scott ?\+ ?scott|howard g\.? smith|frank r\.? cruz|lifshitz|gainey mckenna|brower piven|arons ?& ?arons|arons arons|\brm law|j w investigates|\bgpm\b|wolf popper|klein law|labaton|zhang investor|block & levit")
+# words that carry "investigation" or "contamination" and accuse nobody: a new medicine, soil tests before a wind farm, a review of a purchase, a share of people who met a fraud
+STUDY = re.compile(r"investigational|clinical (?:trial|stud|hold)|phase (?:\d|i+)\b|fast track designation|(?:site|soil|ground|geotechnical|seabed|marine|feasibility) investigation|investigation (?:contract|services|works)|ground investigation|pfas investigation and|decryptor|ransomware (?:risk assessment|report|survey|trends)|air pollution control|activated carbon|fraud (?:reduction|prevention|detection|solution|index|risk (?:decreas|increas|index))|(?:reduce|reduces|lower|lowers|cut) (?:iban |payment |card )?fraud")
+MERGER = re.compile(r"\b(?:acqui\w+|merger|merge|takeover|buyout|purchase of|deal|bid for|remed(?:y|ies)|tie-up|joint venture|fusion|ubernahme|rachat|adquisicion|acquisizione|fusione|overname)\b")
+WRONG = re.compile(r"\bfin(?:e|es|ed|ing)\b|abus\w+|cartel|price[- ]fix|collu\w+|monopol\w+|charged|guilty|lawsuit|\bsue[sd]?\b|\bsuing\b|gun[- ]jump|jumping (?:the )?gun|breach\w*|raid\w*|multa|amende|bu(?:ss|ß)geld|sanc[tz]ion\w*|boete|insider|bribe\w*|corrupt\w*|fraud|market abuse")
+SHARE = re.compile(r"\d ?%|\d per ?cent|\d percent|\d prozent|\d por ciento|\d pour cent|one in (?:three|four|five|six|ten)|(?:a|more than a|over a) (?:third|quarter|half) of|half of|survey|\bstudy\b|studie|etude|estudio|sondage|umfrage|\bfinds\b|report (?:finds|reveals|shows|uncovers)|annual (?:\w+ )?report|research (?:finds|apt|shows)|whitepaper")
+# these companies publish about other people's break-ins and frauds: their name in such a headline is mostly the source
+SOURCE = set("eset sophos fortinet avast kaspersky mcafee symantec norton crowdstrike proofpoint mandiant fireeye bitdefender zscaler akamai cloudflare cisco ibm verizon google microsoft deloitte kpmg pwc ey accenture ipsos gartner experian lexisnexis bankrate corelogic opentext netapp qualys splunk okta nielsen cerved transunion sift feedzai group-ib f-secure withsecure rapid7 tenable".split()) | {"trend micro", "check point", "palo alto networks", "ernst & young", "ernst young", "booz allen", "kroll"}
+HIT = re.compile(r"^\W*(?:s\W|inc\W|corp\W|\w+ )?\W*(?:was|is|been|has been|says (?:it|its|own)|confirm\w*|admit\w*|disclos\w*|suffer\w*|hit|hacked|breach\w*|data (?:breach|leak)|leak\w*|customers?|employees?|staff|source code|ransomware attack|cyber ?attack|sued|fined|fires?|to pay|agrees|settles?|must|faces?|accused|charged|under|reveals? (?:it|data|breach)|denies|flaw|zero-day|vulnerab\w*|firewalls?|users?)\b")
+HITB = re.compile(r"(?:hack(?:ed|s|ers? (?:hit|breach\w*|attack\w*|exploit\w*))?|breach(?:ed|es)?|attack(?:ed|s)?|hits?|fin(?:e|es|ed)|sue[sd]?|suing|against|at|from|stolen from|accus\w+|charg\w+|probe[sd]?|investigat\w+|leak\w*|target\w*|exploit\w*)(?: (?:the|big four|auditors?|accountants?|consultants?|giant|firm|\w+ giant|\w+ firm))?\s*$")
+OWN = re.compile(r"\bits (?:own )?(?:\w+ ){0,3}(?:source code|networks?|systems?|e-?mails?|accounts?|staff|employees?|servers?|customers?|clients?|executives?)\b|senior leadership|gained access to|accessed (?:e-?mails|its)|\bown (?:network|systems|employees|staff)")
+SETTLED = re.compile(r"settle\w*|penalt\w*|\bcourt\b|\bjudge\b|regulator|watchdog|class action|compensat\w*|\bfine[sd]?\b|承认|承認|遭受|被罚|被罰")
+def idle(t, f, name, I, before, after):
+    """A headline that names the company and an issue, and accuses nobody: an advertisement of a law firm, a study, a medicine on trial, a purchase waiting for the competition office."""
+    if ADVERT.search(t) or STUDY.search(t): return []
+    S = set(I); at = t.find(name)
+    if S <= {"cartel", "probe", "legal"} and MERGER.search(t) and not WRONG.search(t): return []   # the review every large purchase goes through
+    if S & {"breach", "fraud", "crime", "harass", "pollution", "rights", "recall"} and not S & {"fine", "lawsuit"}:
+        if SHARE.search(t) and (name in SOURCE or not S - {"breach", "fraud"} and not HIT.search(after) and not HITB.search(before)): return []
+        if name in SOURCE and (OWN.search(t) or SETTLED.search(t)): return I
+        if name in SOURCE and S & {"breach", "fraud"} and not HIT.search(after) and not HITB.search(before): return []
+        if re.search(r"it'?s a scam|offered a .{0,3}free|scams? (?:using|involving)|using .{0,25}name", t) : return []
+        if S <= {"fraud", "breach", "crime"} and re.search(r"\b(?:shopper|customer|pensioner|couple|mum|dad|woman|man|grandmother|victim)s?(?:'s)?\b.{0,40}\b(?:scam|fraudster|steal|stole|tricked|anger|warning|lost)", t): return []   # a customer met a thief
+        if re.match(r"\W*(?:-?backed|-linked|-?owned) (?:universit|school|startup|start-up)", after): return []
+    return I
 def accused(title, lang, name):
     """The issues a headline raises about the named company; empty when it is only a crime near its premises, a warning about impostors, something done on its platform or in its cars, or a case the company itself brought."""
     t = segment(nf(title, lang), name); I = [k for k, _ in issues(t, lang)]
@@ -137,7 +175,7 @@ def accused(title, lang, name):
         elif not hard: I = [k for k in I if k in ("breach", "strike", "recall", "cartel", "bribery", "forced", "greenwash", "tax", "insolvency")]
     elif ONIT.search(before) and re.search(r"(?:backed|owned) by\s*$", before): return []
     if "crime" in I and not set(I) & (CORE - {"strike", "recall", "harass"} | {"fine"}): I = [k for k in I if k not in ("crime", "probe")]   # an arrest alone: a robbery, a driver, a customer
-    return I
+    return idle(t, f, name, I, before, after) if I else I
 STOP = set("the and for with that this from after over into have has was were are its his her will says said about more than been they their would could des les une pour dans avec par sur est qui que los las del una por con para como mas und der die das den dem von mit fur auf ist ein eine nach bei wegen della dei che per con una nel non piu alla dal com para uma dos das pela pelo bir icin ile daha nie jest dla przez oraz och att som till med det".split())
 def marks(title, lang, name):   # what a headline says besides the company's name: words, numbers, or pairs of characters
     t = flat(nf(title, lang)).replace(name, " ")

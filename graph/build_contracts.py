@@ -5,7 +5,7 @@ their federal ID (UEI). Elsewhere a supplier is kept only when its national numb
 import collections, csv, gzip, io, os, re, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from resolve_keys import key
+from resolve_keys import key, abroad
 from foreign import national
 from resolve_us import name as usname
 import groups
@@ -41,6 +41,7 @@ def scan(t):
         if c == "DE" and str(e.get("status")).startswith("Removed"): continue   # moved to another court: the live record holds the name
         for x in e.get("ids") or ():
             if x in WI: out.append(("I", x, e["bid"]))
+        if abroad(e) == 1: continue
         if c == "US":
             u = usname(e.get("name"))
             if u in WU: out.append(("U", u, e["bid"]))
