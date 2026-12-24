@@ -157,7 +157,12 @@ def hkma():
             if not m: continue
             b = T(re.sub(r"(?s)<script.*?</script>|<style.*?</style>", " ", get(x["link"]))); b = b[b.find(t[:40]) + len(t):] if t[:40] in b else b; many = re.match(r"(?:two|three|four|five|six|\d+) (?:banks|licensees|institutions)", m[1]); N = []
             if many:
-                q = re.search(r"disciplinary actions? against (.+?)(?:\(collectively|\. | under | for | pursuant)", b); N = [y for y in split(re.sub(r"\(([A-Z][\w ]{1,18})\)", "", q[1])) if re.search(r"Bank|Limited|Ltd|SA|AG", y)] if q else []
+                q = re.search(r"(?:banks: |total of HK\$[\d,.]+ (?:million )?against )(.{20,600}?)(?:\. The Monetary|, as well as|\. Details)", b); tot = re.search(r"penalties of a total of (HK\$[\d,.]+(?: million)?)", b)
+                for y in re.split(r"\s\((?!Hong Kong|Asia|Switzerland|China)[A-Z](?:[^()]|\([A-Z]+\))*\)(?:, | and |$)?", q[1] if q else ""):
+                    y = re.sub(r"^and |, Hong Kong Branch$", "", y.strip(" ,")); N += [y] if len(y) > 5 else []
+                f = tot
+                for n in N: R[(x["date"], "Hong Kong Monetary Authority", re.sub(r"\W", "", n.lower()))] = [x["date"], "Hong Kong Monetary Authority", n, "fined", "Money laundering controls", hkd(tot[1]) if tot else None, x["link"], t[:220], "HKD", len(N)]
+                st["hkma_many_unread"] += not N; continue
             else: N = [re.sub(r"\s*\(also known as.*?\)|, Hong Kong Branch", "", m[1]).strip()]
             st["hkma_many_unread"] += bool(many and not N); f = re.search(r"pecuniary penalt(?:y|ies)[^.]{0,120}?HK\$\s?[\d,.]+(?: million)?", b)
             for n in N: add(x["date"], "Hong Kong Monetary Authority", [n], "fined", "Money laundering controls" if "Laundering" in m[2] else "Payments and stored value", hkd(f[0]) if f and not many else None, x["link"], t, "HKD")
@@ -196,7 +201,7 @@ def banks():
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
 E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu fincen hkma sfc_hk").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
