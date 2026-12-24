@@ -1,5 +1,5 @@
 name: US Justice Department record
-on: { workflow_dispatch: { inputs: { pages: { default: "" }, only_list: { default: "" } } }, schedule: [{ cron: "41 5 * * *" }] }
+on: { workflow_dispatch: { inputs: { pages: { default: "" }, only_list: { default: "" }, only: { default: "" } } }, schedule: [{ cron: "41 5 * * *" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   collect:
@@ -10,5 +10,6 @@ jobs:
       - if: "!inputs.only_list"
         run: python3 registers/us_doj_news.py "${{ github.event_name == 'schedule' && '20' || inputs.pages }}"
       - if: "!inputs.only_list || inputs.only_list == 'actions'"
+        env: { ONLY: "${{ inputs.only }}" }
         run: pip install -q pycountry && python3 registers/regulator_actions.py "${{ github.event_name == 'schedule' && '3' || '' }}"
       - run: python3 graph/build_justice.py

@@ -143,7 +143,7 @@ E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "char
 if __name__ == "__main__":
     for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
-    if NEW:
+    if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
-            if l and '"debarred"' not in l: r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
+            if l and ('"debarred"' not in l or not st["bank_bans_read"]): r = json.loads(l); R.setdefault((r[0], r[1], re.sub(r"\W", "", r[2].lower())), r)
     store.put("src/notices/regulator_actions.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in sorted(R.values(), key=lambda r: r[0], reverse=True)).encode())); print("actions", len(R), dict(st), flush=True)
