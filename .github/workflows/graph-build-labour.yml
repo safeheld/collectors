@@ -1,0 +1,10 @@
+name: Graph build safety and pay record
+on: { workflow_dispatch: {}, schedule: [{ cron: "17 11 * * 6" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: df -h / && python3 graph/build_labour.py

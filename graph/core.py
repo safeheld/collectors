@@ -61,6 +61,7 @@ def _lkey(l):
     if l.get("type") == "event": x += [l.get("event"), l.get("from_date"), (l.get("ev") or {}).get("url")]        # each event is its own fact
     if l.get("event") == "conduct_case":   # a case is one fact that moves: new when it opens, when it reaches a new stage, and when it spreads to 5, 25 or 100 publishers
         p = l.get("publishers") or 0; x = [l.get("from"), "conduct_case", l.get("issue"), l.get("from_date"), l.get("stage"), sum(p >= n for n in (5, 25, 100))]
+    if l.get("event") in ("workplace_safety", "mine_safety", "pay_and_hours"): x = [l.get("from"), l.get("event"), l.get("from_date"), l.get("cases")]   # one line a year: it changes when another case is added
     if l.get("type") == "holds_licence": x += [l.get("licence_type"), l.get("reference")]                        # so is each licence
     elif l.get("type") == "goods_trade": x += [l.get("flow")]                                                      # imports and exports are two facts
     return json.dumps(x, separators=(",", ":"), default=str)
