@@ -271,6 +271,42 @@ def frc():
         w = re.search(r"(?:financial (?:sanction|penalty)|fined?)\b[^\u00a3]{0,40}\u00a3.{0,420}", b); w = re.split(r"\b(?:Mr|Ms|Mrs|Dr|A published|Non-financial|severely)\b", w[0])[0] if w else ""   # the firm's own sanction comes first; what it pays is the figure after any reduction
         V = [CUR(x, "\u00a3") for x in re.findall(r"\u00a3\s?[\d,.]+\s?(?:million|m\b)?", w)]; amt = (V[0] if re.search(r"(?:discounted|reduced) from", w) else V[-1] if len(V) > 1 and re.search(r"(?:to|is|of) \u00a3[^\u00a3]*$", w) else V[0]) if V else None
         R[(day, "UK Financial Reporting Council", re.sub(r"\W", "", n.lower()) + T(C[1])[:20])] = [day, "UK Financial Reporting Council", n, "fined" if amt else "sanctioned", "Audit", amt, u, f"Sanctioned over its work on {T(C[1])}", "GBP", 1]; st["UK Financial Reporting Council"] += 1
+def rbi():
+    """Reserve Bank of India: penalties on banks, lenders and payment firms, and licences or registrations cancelled, from its press releases year by year."""
+    base = "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx"; F = {n: html.unescape(v) for n, v in re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"', get(base))}; now = time.gmtime().tm_year
+    for y in range(now if NEW else 2012, now + 1):
+        s = ""
+        for t in range(5):
+            try: s = urllib.request.urlopen(urllib.request.Request(base, data=urllib.parse.urlencode({**F, "hdnYear": str(y), "hdnMonth": "0"}).encode(), headers={**UA, "content-type": "application/x-www-form-urlencoded"}), timeout=120).read().decode("utf8", "ignore"); break
+            except Exception: time.sleep(5 * (t + 1))
+        day = None
+        for d, i, t in re.findall(r"(?s)tableheader[^>]*>(?:\s|<[^>]+>)*([A-Z][a-z]{2} \d{1,2}, \d{4})|href=['\"]?[^'\" >]*prid=(\d+)[^>]*>(.*?)</a>", s):
+            if d: day = time.strftime("%Y-%m-%d", time.strptime(d, "%b %d, %Y")); continue
+            t = T(t); st["rbi_read"] += 1; m = re.search(r"(?:RBI|Reserve Bank(?: of India)?|Reserve Bank) (?:imposes?|levies) (?:a )?(?:monetary )?penalt(?:y|ies) (?:on|upon) (.+)", t, re.I); c = re.search(r"(?:RBI|Reserve Bank(?: of India)?) cancels (?:the )?(?:banking )?(?:licen[cs]e|certificate of registration|certificate of authori[sz]ation) of (.+)", t, re.I)
+            if not day or not (m or c): continue
+            n = re.sub(r"\s+(?:under|for|and its|with effect|\u2013|-)\s.*$", "", (m or c)[1]); n = re.sub(r"\s*\([^)]*\)", "", n); n = re.sub(r",\s*(?!(?:Ltd|Limited|Inc)\b).*$", "", n).strip(" .,"); u = f"{base}?prid={i}"
+            if re.match(r"(?:two|three|four|five|six|seven|eight|nine|ten|\d+|certain|various|entities)\b", n, re.I) or len(n) < 5 or len(n) > 110: st["rbi_several_at_once"] += 1; continue
+            amt = None
+            if m:
+                b = PLAIN(get(u)); g = re.search(r"penalty of (?:\u20b9|Rs\.?|INR|`)?\s?([\d.,]+)\s*(lakh|crore)?", b, re.I); amt = round(float(g[1].replace(",", "").strip(".") or 0) * {"lakh": 1e5, "crore": 1e7}.get((g[2] or "").lower(), 1)) if g and re.search(r"\d", g[1]) else None
+            R[(day, "Reserve Bank of India", re.sub(r"\W", "", n.lower()))] = [day, "Reserve Bank of India", n, "fined" if m else "licence_cancelled", "Banking and payments", amt, u, t[:220], "INR", 1, "IN"]; st["Reserve Bank of India"] += 1
+        print("rbi", y, st["Reserve Bank of India"], flush=True)
+ES = re.compile(r"\b(?:S\.?\s?A\.?(?:\s?U\.?)?|S\.?\s?L\.?(?:\s?U\.?)?|S\.?\s?C\.?\s?A\.?|SGIIC|S\.?V\.?|A\.?V\.?|EAFI?|SICAV|SGEIC|PLC|Ltd|Limited|LLP|GmbH|AG|N\.?V\.?|B\.?V\.?|S\.?C\.?)(?=\W|$)")
+def cnmv():
+    """Spain's National Securities Market Commission: published sanctions on companies; people are left out."""
+    u = "https://www.cnmv.es/portal/consultas/registrosanciones/verregsanciones.aspx?lang=en&page="; last = None
+    for p in range(3 if NEW else 80):
+        s = get(u + str(p)); L = re.findall(r"(?s)<tr.*?</tr>", s)[1:]; key = "".join(L)
+        if not L or key == last: break
+        last = key
+        for r in L:
+            t = T(r); d = re.match(r"\D*(\d\d)/(\d\d)/(20\d\d)\s+(.*)", t); st["cnmv_read"] += 1
+            if not d: continue
+            g = re.search(r"(?:impuestas?|graves?|leves?|continuada)\s+a\s+(.*?)(?:\s*\((?:BOE|boe)|\.?$)", d[4]); a = re.search(r'href="([^"]+)"', r); day = f"{d[3]}-{d[2]}-{d[1]}"; sev = "very serious" if "muy grave" in t else "serious" if "grave" in t else "minor"
+            for n in re.split(r",\s*(?:y\s+)?(?:a\s+)?(?=do\u00f1?n?a?\s|D\.|D\u00aa)|;|\x01", re.sub(r"((?:\bSA|\bSL|\bSAU|\bSLU|SGIIC|SGEIC|\bAV|\bSV|S\.V\.|A\.V\.|liquidaci\u00f3n)\.?)(?:,\s+(?=(?!SGIIC|SGEIC|S\.?V|A\.?V|S\.?A|S\.?L|PFP|EAF|en liq)[A-Z\u00c1\u00c9\u00cd\u00d3\u00da])|,?\s+y\s+(?:a\s+)?(?:las?\s+entidad(?:es)?\s+)?)", "\\1\x01", g[1]) if g else ""):
+                n = re.sub(r"^(?:a\s+|la\s+(?:entidad|sociedad)\s+|las?\s+|don\s|do\u00f1a\s)", lambda m: "\x00" if m[0].startswith("do") else "", n.strip(" .,")).strip()
+                if n.startswith("\x00") or not ES.search(n) or not 5 < len(n) < 90: continue
+                R[(day, "Spain, National Securities Market Commission", re.sub(r"\W", "", n.lower()))] = [day, "Spain, National Securities Market Commission", n, "fined", "Securities", None, urllib.parse.urljoin("https://www.cnmv.es/portal/consultas/registrosanciones/", html.unescape(a[1])) if a else u + "0", f"Sanctioned for {sev} breaches of securities law", "EUR", 1, "ES"]; st["Spain, National Securities Market Commission"] += 1
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
     import csv, io, pycountry
@@ -289,9 +325,9 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "frc": frc}
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "frc": frc, "rbi": rbi, "cnmv": cnmv}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc frc").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc frc cnmv rbi").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
