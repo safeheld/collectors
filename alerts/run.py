@@ -160,7 +160,7 @@ for client, w, watched, via, alerts in W:
     prev = json.loads(store.get(f"src/alerts/{client}/scores.json") or b"{}"); now = {}
     def risk(b):
         for t in range(3):
-            try: return b, json.load(urllib.request.urlopen(urllib.request.Request(f"{store.STORE}/gh/risk?bid={b}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"}), timeout=120))
+            try: return b, json.loads(store.ask(f"/gh/risk?bid={b}"))
             except Exception: time.sleep(3 * (t + 1))
         return b, None
     with concurrent.futures.ThreadPoolExecutor(6) as ex: scored = dict(ex.map(risk, w["roots"]))   # one score per company: its other records are read with it
@@ -182,6 +182,5 @@ for client, w, watched, via, alerts in W:
     store.put(f"src/alerts/{client}/{day}.jl.gz", gzip.compress(("\n".join(json.dumps(a, ensure_ascii=False, default=str) for a in alerts) + "\n").encode()))
     print("client", client, "watched", len(watched), "linked parties", len(via), "alerts", len(alerts), flush=True)
 if day >= (datetime.date.today() - datetime.timedelta(days=1)).isoformat():   # deliver to every customer that set an address; an old day run again is never sent
-    r = urllib.request.Request(f"{store.STORE}/gh/notify?day={day}", headers={"Authorization": "Bearer " + store.token(), "User-Agent": "curl/8.5.0"})
-    try: print("delivery", urllib.request.urlopen(r, timeout=300).read().decode()[:300], flush=True)
+    try: print("delivery", store.ask(f"/gh/notify?day={day}", timeout=300).decode()[:300], flush=True)
     except Exception as e: print("delivery not completed", type(e).__name__, getattr(e, "code", ""), flush=True)

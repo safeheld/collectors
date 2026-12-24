@@ -1,7 +1,8 @@
 """Serving layer: re-partitions every graph build into 65,536 small files (by the first four hex characters of the permanent
 ID) so one company and its links are read in a fraction of a second, and writes the name index with each record's company
 group. The small files are saved together, 256 or more to a pack (graph/pack.py), under src/serve/pack/{version}/; graph/publish.py makes a finished version live.
-Usage: serve.py <job> <jobs>   (VER = the version, the same for every job of one refresh)"""
+Usage: serve.py <job> <jobs>   (VER = the version, the same for every job of one refresh)
+       serve.py all <jobs> <at once>   on one machine: the company groups and ranks are read once, then every job runs from them"""
 import collections, gzip, os, sys, time, json, threading
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
@@ -9,7 +10,7 @@ import groups; from pack import pack, slot
 VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; assert re.match(r"\d+$", VER); ROOT = f"src/serve/pack/{VER}"
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
 have = {k for k, _ in store.ls("src/graph/")}
-JOB, JOBS = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
+ALL = sys.argv[1:2] == ["all"]; JOB, JOBS = (0 if ALL else int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 print("builds", builds, flush=True)
 canon = groups.load()
 # how well known a company is, so that "Monzo" finds the bank and not a shop of that name: its group, a stock market listing, licences,
@@ -41,9 +42,21 @@ with ThreadPoolExecutor(12) as ex:
 for (b, k), v in A.items(): WELL[b] += {"n": min(400, 4 * v), "l": 40 * min(3, v), "s": 80, "q": 200, "g": 12 * math.log10(1 + v), "a": 40 * v}[k]
 for b, v in groups.KIDS.items(): WELL[canon.get(b, b)] += v
 print("companies with a rank", len(WELL), "above 50", sum(v > 50 for v in WELL.values()), flush=True); del A
+if ALL:   # each job in its own process, a few at a time; every one must finish
+    left, on, bad = list(range(JOBS)), {}, []; sys.stdout.flush()
+    while left or on:
+        while left and len(on) < int(sys.argv[3]):
+            JOB = left.pop(0); pid = os.fork()
+            if not pid: break
+            on[pid] = JOB
+        else:
+            pid, st = os.wait(); j = on.pop(pid); print("part", j, "finished" if not st else f"FAILED {st}", flush=True); bad += [j] if st else []; continue
+        break
+    else: raise SystemExit(f"parts that failed: {bad}" if bad else 0)
 def rank(e): return int(WELL.get(canon.get(e["bid"], e["bid"]), 0) + (200 if e.get("tickers") else 0))
 TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "PROF", "PROFESSOR", "REV", "BARONESS"}
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING", "GMBH", "MBH", "KG", "SL", "SLU", "SAU", "SRL", "SARL", "SAS", "SASU", "LTDA", "PTY", "PTE", "SAB", "CV", "KK", "BVBA", "SPRL", "APS", "DOO", "SRO", "AD", "EOOD", "OU", "UAB", "SIA", "KFT", "SCA", "EIRL", "SPZOO", "OOO", "TOV", "LP", "LLP", "PLLC", "PC", "DAC", "PUBL", "INCORPORATED"}
+LEADP = set("OU|OSAUHING|AKTSIASELTS|MTU|MITTETULUNDUSUHING|SIHTASUTUS|TULUNDUSUHISTU|SIA|SABIEDRIBA AR IEROBEZOTU ATBILDIBU|AKCIJU SABIEDRIBA|UAB|VSI|UZDAROJI AKCINE BENDROVE|AKCINE BENDROVE|VIESOJI ISTAIGA|TOV|TOVARYSTVO Z OBMEZHENOIU VIDPOVIDALNISTIU|PRYVATNE PIDPRYIEMSTVO|OBSHCHESTVO S OGRANICHENNOY OTVETSTVENNOSTYU|AKTSIONERNOE OBSHCHESTVO|PUBLICHNOE AKTSIONERNOE OBSHCHESTVO|ZAKRYTOE AKTSIONERNOE OBSHCHESTVO|OTKRYTOE AKTSIONERNOE OBSHCHESTVO|LIMITED LIABILITY COMPANY|JOINT STOCK COMPANY|PRIVATE JOINT STOCK COMPANY|PUBLIC JOINT STOCK COMPANY|OPEN JOINT STOCK COMPANY|CLOSED JOINT STOCK COMPANY|SOCIETE ANONYME|SOCIETE A RESPONSABILITE LIMITEE|SOCIETE PAR ACTIONS SIMPLIFIEE|SOCIETE CIVILE IMMOBILIERE|SCI|EURL|SASU|BESLOTEN VENNOOTSCHAP|NAAMLOZE VENNOOTSCHAP|AKTIESELSKABET|ANPARTSSELSKABET|OSAKEYHTIO|SOCIEDAD ANONIMA|CONG TY TNHH|CONG TY CO PHAN".split("|"))
 LEAD = {"THE", "AKTIEBOLAGET", "AKTIEBOLAG", "AB", "AS", "SOCIETE", "SA", "SAS", "SARL", "PT", "OOO", "OAO", "ZAO", "AO", "PAO", "PJSC", "JSC", "KABUSHIKI", "KAISHA", "KK", "GMBH", "NV", "BV", "OY", "FIRMA", "STE", "ETS"}
 fails, n, saved = [], 0, 0; gate = threading.Semaphore(6)   # bounded queue: a slow upload never piles the graph up in memory
 def zipped(lines): return gzip.compress(("\n".join(lines) + "\n").encode(), 6)
@@ -51,7 +64,7 @@ def save(o, pieces):   # one pack
     try: store.put(o, pack(pieces))
     except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, str(e)[:100], flush=True)
     finally: gate.release()
-NAMEDIR = "/tmp/names"; os.makedirs(NAMEDIR, exist_ok=True); nbuf, nsize = {}, 0
+NAMEDIR = f"/tmp/names-{JOB}"; os.makedirs(NAMEDIR, exist_ok=True); nbuf, nsize = {}, 0
 def flush_names():
     global nsize
     for k, v in nbuf.items():
@@ -94,7 +107,10 @@ def name_out(e):
     short = "".join(x for x in w if x not in SUF)
     if len(short) == 2: keys.add(short)                       # "BP" finds BP PLC
     k = 0
-    while k < len(w) - 1 and w[k] in LEAD: k += 1
+    while k < len(w) - 1:   # the legal form written first, in one word or several: "Aktsiaselts LHV Pank" is filed under LHV Pank too
+        m = 1 if w[k] in LEAD else next((n for n in (6, 5, 4, 3, 2, 1) if " ".join(w[k:k + n]) in LEADP and k + n < len(w)), 0)
+        if not m: break
+        k += m
     if k and len("".join(w[k:])) >= 3: keys.add("".join(w[k:]))   # "Volvo" finds Aktiebolaget Volvo, "Boeing" finds The Boeing Company
     if e.get("kind") == "company" and re.search('["«„“”]', e.get("name") or ""):   # the brand in quotation marks: "Kyivstar" finds Private Joint-Stock Company "Kyivstar"
         for q in re.findall('["«„“]([^"»“”«„]{3,80})["»“”]', e["name"])[:2]:
@@ -198,4 +214,4 @@ for x in "0123456789abcdef":
     if P: gate.acquire(); save(f"{ROOT}/ids.{JOB}/{x}", P); saved += 1
 print("aliases", sum(map(len, alias.values())), "pieces", n, "name pieces", nf, "files saved", saved, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
-store.put(f"{ROOT}/meta.{JOB}.json", json.dumps({"builds": builds, "pieces": n + nf, "files": saved, "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+store.put(f"{ROOT}/meta.{JOB}.json", json.dumps({"builds": builds, "pieces": n + nf, "files": saved, "aliases": sum(map(len, alias.values())), "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
