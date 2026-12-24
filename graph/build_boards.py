@@ -4,7 +4,8 @@ reg5-v1: Argentina, Buenos Aires (Inspeccion General de Justicia: officers, part
 People are kept by name and role only. The Argentine file carries identity numbers: they are used in memory to tell that two entries are one person, and are never written, not even scrambled.
 reg6-v1: South Korea, corporations selling online or by post (Fair Trade Commission, read by registers/kr_sellers.py: representative, address, own website, trading or closed). No restriction on use.
 reg7-v1: Brazil, listed companies (Securities Commission CVM, yearly reference form): every holder step by step up to the top with exact shares and home country, companies held, boards, deals with related parties. ODbL.
-Prints counts only. Usage: build_boards.py tw|ar|cvm|kr [folder with files already downloaded]"""
+reg8-v1: Chile, every legal entity known to the tax office since it began, with start and end of trading, and for those trading last year the sales band, workers and activity.
+Prints counts only. Usage: build_boards.py tw|ar|cvm|kr|cl [folder with files already downloaded]"""
 import collections, csv, gzip, io, json, os, re, subprocess, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *; import foreign
 csv.field_size_limit(10**8); DAY = time.strftime("%Y-%m-%d"); WHAT, HELD = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "/tmp"
@@ -275,7 +276,26 @@ def korea(W):
             if not re.fullmatch(r"[가-힣]{2,5}|[A-Za-z][A-Za-z .\-']{4,50}", p): st["kr_name_left_out"] += bool(p); continue
             x = person_bid(f"KR-PERSON-LOCAL:{i}|{p}"); W.put("entities", x, no({"bid": x, "kind": "person", "name": p.title() if p.isupper() else p, "country": "KR" if re.match("[가-힣]", p) else None, "method": "unresolved_local"}))
             both(W, {"from": x, "to": b, "type": "officer_of", "role": "Representative director", "status": "active" if KSTATE.get(r.get("s")) == "active" else "ended", "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": ev}); st["kr_representatives"] += 1
+# ---------------------------------------------------------------- Chile
+CLF = {211: "Limited liability company (Ltda)", 212: "Single-owner limited company (EIRL)", 213: "Privately held joint-stock company (SA)", 214: "Publicly held joint-stock company (SA)", 215: "General partnership", 216: "Partnership limited by shares", 217: "Mining company", 218: "Bank", 219: "Pension fund manager", 220: "Insurance company", 221: "Investment platform company", 222: "Sports joint-stock company", 223: "Joint-stock company (SpA)", 224: "Limited partnership", 225: "Public investment fund", 226: "Private investment fund", 227: "Mutual guarantee company", 228: "General partnership", 229: "Mutual fund", 230: "Special joint-stock company",
+    411: "Foreign company without residence in Chile", 413: "Regional office of a foreign company", 414: "Foreign company registered as an investor in Chile", 415: "Permanent establishment of a foreign company", 416: "Branch of a foreign company", 417: "Foreign digital platform", 511: "Government body", 512: "Government body", 513: "Government body", 514: "Government body", 515: "Government body", 516: "State university or college", 517: "Government body", 611: "Municipality", 612: "Municipal school", 613: "Municipal body", 711: "International organisation", 712: "Embassy", 811: "Residents' or community association", 812: "Sports club", 813: "Foundation", 814: "Corporation (non-profit)", 815: "Trade association", 816: "Trade union", 817: "Cooperative", 818: "Non-profit organisation", 819: "Education corporation", 820: "Education body"}
+BAND = {2: "under $8,000", 3: "$8,000 to $25,000", 4: "$25,000 to $100,000", 5: "$100,000 to $200,000", 6: "$200,000 to $400,000", 7: "$400,000 to $1 million", 8: "$1 million to $2 million", 9: "$2 million to $4 million", 10: "$4 million to $8 million", 11: "$8 million to $25 million", 12: "$25 million to $40 million", 13: "over $40 million"}   # the tax office's sales bands are set in UF, a unit worth about 42 US dollars
+def chile(W):
+    src, url, B = "cl-sii", "https://www.sii.cl/sobre_el_sii/nominapersonasjuridicas.html", "https://www.sii.cl/estadisticas/nominas/"; ev = {"src": src, "seen": DAY, "url": url}; now = {}; y = int(DAY[:4]) - 1
+    z = zipfile.ZipFile(fetch(f"{B}PUB_EMPRESAS_PJ_{y}.zip", f"PUB_EMPRESAS_PJ_{y}.zip")); n = z.namelist()[0]
+    for r in csv.reader(io.TextIOWrapper(z.open(n), encoding="utf-8", errors="replace", newline=""), delimiter="\t", quoting=csv.QUOTE_NONE):
+        if len(r) < 20 or not r[1].isdigit(): continue
+        now[r[1]] = (int(r[4] or 0), int(r[5] or 0) if (r[5] or "0").isdigit() else 0, r[6], bool(r[13] and r[13] != "0"), r[16].capitalize(), r[19].title())
+    z = zipfile.ZipFile(fetch(B + "PUB_NOMBRES_PJ.zip", "PUB_NOMBRES_PJ.zip")); dmy = lambda d: f"{d[6:]}-{d[3:5]}-{d[:2]}" if re.fullmatch(r"\d\d-\d\d-\d{4}", d or "") else None
+    for r in csv.reader(io.TextIOWrapper(z.open("PUB_NOMBRES_PJ.txt"), encoding="utf-8", errors="replace", newline=""), delimiter="\t", quoting=csv.QUOTE_NONE):
+        if len(r) < 6 or not r[0].isdigit() or not r[2].isdigit() or len(clean(r[3])) < 2: st["cl_left_out"] += 1; continue
+        k = int(r[2])
+        if k not in CLF or re.match(r"PRUEBA PJ", r[3]): st["cl_not_a_legal_entity"] += 1; continue   # estates of the dead, shared buildings and partnerships in fact carry people's names
+        i = f"{r[0]}-{r[1]}"; b = company_bid("CL-RUT", i); t = now.get(r[0]); end = dmy(r[5])
+        size = no({"year": y, "sales": BAND.get(t[0]), "workers": t[1] or None, "equity": "negative" if t[3] else None}) if t else None
+        W.put("entities", b, no({"bid": b, "kind": "company", "name": clean(r[3]), "ids": [f"CL-RUT:{i}"], "country": "CL", "legal_form": CLF[k], "status": "active" if t and not end else "ceased trading" if end else "registered, no activity reported last year", "trading_since": dmy(r[4]) or (t[2] if t else None), "ended": end, "activity": t[4] if t else None, "city": t[5] if t else None, "size": size if size and len(size) > 1 else None, "ev": ev}))
+        W.put("ids", b, {"id": f"CL-RUT:{i}", "bid": b, "method": "official_id"}); st["cl_companies"] += 1; st["cl_trading"] += bool(t); st["cl_with_sales_band"] += bool(size and size.get("sales")); st["cl_with_workers"] += bool(size and size.get("workers")); st["cl_negative_equity"] += bool(size and size.get("equity")); st["cl_foreign"] += 411 <= k <= 417
 def main():
     if WHAT == "cvm": lands()
-    W = Writer({"tw": "reg4-v1", "ar": "reg5-v1", "cvm": "reg7-v1", "kr": "reg6-v1"}[WHAT], ["entities", "ids", "links"]); {"tw": taiwan, "ar": argentina, "cvm": listed_brazil, "kr": korea}[WHAT](W); print(WHAT, dict(st), flush=True); W.close(dict(st))
+    W = Writer({"tw": "reg4-v1", "ar": "reg5-v1", "cvm": "reg7-v1", "kr": "reg6-v1", "cl": "reg8-v1"}[WHAT], ["entities", "ids", "links"]); {"tw": taiwan, "ar": argentina, "cvm": listed_brazil, "kr": korea, "cl": chile}[WHAT](W); print(WHAT, dict(st), flush=True); W.close(dict(st))
 main()

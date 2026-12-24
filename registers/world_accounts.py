@@ -2,9 +2,10 @@
 fr  France: turnover, profits and solvency ratios from accounts filed at the commercial courts (INPI / Ministry of the Economy open data)
 lv  Latvia: annual report figures (Register of Enterprises open data)      ee  Estonia: annual report elements (e-Business Register open data)
 ec  Ecuador: yearly accounts of every company supervised by the Superintendency of Companies (its open ranking files), in US dollars
+co  Colombia: yearly accounts sent to the Superintendency of Companies (open data), about 29,000 larger companies, in pesos
 br  Brazil: yearly accounts of companies registered with the Securities Commission (CVM open data, ODbL), with the auditor's doubt about continuing in business
 us  SEC: annual figures of every 10-K, 20-F and 40-F filer, with listing, sector, state of incorporation and address (public domain)
-Usage: world_accounts.py fr|lv|ee|us|br|ec. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
+Usage: world_accounts.py fr|lv|ee|us|br|ec|co. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
 import collections, csv, datetime, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 from multiprocessing import get_context
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
@@ -151,6 +152,31 @@ def ec():
         if not c.get("employees"): c.pop("employees", None)
         by[i][r["anio"] + "-12-31"] = c
     save("ec", [{"id": "EC-RUC:" + i, "d": d, "ccy": "USD", "cur": c, "prev": p} for i, d, c, p in two(by) if d >= str(y - 3)], st)
+def co():
+    import urllib.parse
+    st = collections.Counter(); y = datetime.date.today().year; by = collections.defaultdict(dict); unit = 1000   # the forms are filled in in thousands of pesos
+    M = {"pfdp-zks5": {"Total de activos": "total_assets", "Patrimonio total": "net_assets", "Activos corrientes totales": "current_assets", "Pasivos corrientes totales": "creditors_within_one_year", "Efectivo y equivalentes al efectivo": "cash"},
+         "prwj-nzxa": {"Ingresos de actividades ordinarias": "turnover", "Ganancia (pérdida)": "profit_after_tax", "Ganancia (pérdida), antes de impuestos": "profit_before_tax"}}
+    for s, names in M.items():
+        for name, k in names.items():
+            for year in (y - 1, y - 2):
+                off = 0
+                while True:
+                    q = urllib.parse.urlencode({"$select": "nit,punto_entrada,periodo,valor", "$where": f"fecha_corte='{year}-12-31T00:00:00.000' AND concepto='{name}'", "$order": "nit,codigo_instancia,periodo", "$limit": 50000, "$offset": off})
+                    for t in range(6):
+                        try: L = json.loads(urllib.request.urlopen(urllib.request.Request(f"https://www.datos.gov.co/resource/{s}.json?{q}", headers=UA), timeout=300).read()); break
+                        except Exception as e: time.sleep(10 * (t + 1)); L = None
+                    assert L is not None, "not read"
+                    for r in L:
+                        i = re.sub(r"\D", "", r.get("nit") or ""); v = num(r.get("valor")); before = "Anterior" in r.get("periodo", ""); cons = "onsolidad" in (r.get("punto_entrada") or "")
+                        if not i or v is None: continue
+                        d = f"{year - before}-12-31"; c = by[i].setdefault(d, {}); mine = (cons, not before)   # the group's figures before the company's own; the year's own filing before the next year's look back
+                        if k not in c or mine > c[k][1]: c[k] = (round(v * unit), mine)
+                    off += len(L)
+                    if len(L) < 50000: break
+        print("co", s, len(by), flush=True)
+    F = {i: {d: {k: v[0] for k, v in c.items()} for d, c in D.items()} for i, D in by.items()}
+    save("co", [{"id": "CO-NIT:" + i, "d": d, "ccy": "COP", "cur": c, "prev": p, **({"group_accounts": True} if any(v[1][0] for v in by[i][d].values()) else {})} for i, d, c, p in two(F)], st)
 def br():
     st = collections.Counter(); by = collections.defaultdict(dict); doubt, whole = {}, {}; y = datetime.date.today().year
     KEY = [("BPA", r"1$", "total_assets", None), ("BPA", r"1\.01$", "current_assets", r"(?i)circulante"), ("BPP", r"2\.01$", "creditors_within_one_year", r"(?i)circulante"), ("BPP", r"2\.\d+$", "net_assets", r"(?i)^patrim.nio l.quido"), ("BPA", r"1\.01\.01$", "cash", r"(?i)caixa"),
@@ -192,4 +218,4 @@ def us():
             if not r: st["no_submission_record"] += 1; continue
             out.append(r); st["with_accounts"] += "d" in r; st["with_lei"] += "lei" in r; st["listed"] += "exchanges" in r
     save("us", out, st)
-if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec}[sys.argv[1]]()
+if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec, "co": co}[sys.argv[1]]()

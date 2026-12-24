@@ -30,7 +30,7 @@ def _registered(t):
 def pass1():
     global reg, reg_lei, todo
     reg, reg_lei, todo = {}, {}, []
-    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "reg4-v1", "reg5-v1", "reg6-v1", "reg7-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1"]
+    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "reg4-v1", "reg5-v1", "reg6-v1", "reg7-v1", "reg8-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1"]
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
