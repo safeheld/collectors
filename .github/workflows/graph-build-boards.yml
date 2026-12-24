@@ -1,0 +1,16 @@
+name: Graph build, boards and shareholders
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "tw, ar, cvm, kr, cl", default: '["tw","ar","cvm","cl"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what || '[\"tw\",\"ar\",\"cvm\",\"cl\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.what == 'kr'
+        run: python3 registers/kr_sellers.py
+      - run: python3 graph/build_boards.py ${{ matrix.what }}

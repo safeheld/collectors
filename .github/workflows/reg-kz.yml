@@ -1,0 +1,14 @@
+name: Register, Kazakhstan
+on:
+  workflow_dispatch:
+    inputs:
+      parts: { description: "first and last block of each part", default: '["0 40","41 80","81 120","121 160","161 202"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { part: "${{ fromJSON(inputs.parts) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: READERS=2 python3 registers/kz.py ${{ matrix.part }}
