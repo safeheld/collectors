@@ -71,7 +71,7 @@ class Trust:
     def ok(self, k, name, lang, cap, orgs):
         n, o = self.n[(name, lang)], self.o[(name, lang)]; long = len(name.split()) > 1 or nospace(name) and len(name) >= 4
         if not cap or not long and self.low[name] > 0.08 * self.all[name]: return False   # an ordinary word in some language: hotel, star, los
-        if self.heard(k, orgs): return True
+        if orgs if isinstance(orgs, int) else self.heard(k, orgs): return True
         if nospace(name) and len(name) < 3: return n >= 5 and o / n >= 0.3 or self.ix.items[k].get("rank", 0) >= 1000 and (name in self.ix.mains.get(k, ())) and name not in COMMON
         return (n >= 5 and o / n >= (0.08 if long else 0.3)) or (long and n < 5)
 # a warning about criminals using the company's name, or a crime that happened at a shop or branch, says nothing against the company

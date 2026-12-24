@@ -29,10 +29,18 @@ print("named companies", len(W), "in our graph", len(bid), flush=True); assert l
 items = {bid[q]: {"n": r["n"], "rank": (1_000 if r["isin"] else 0) + min(900, kids[bid[q]])} for q, r in W.items() if q in bid}
 IX = Index(items); TR = Trust(IX); print("names", len(IX.a), "names in scripts without spaces", sum(map(len, IX.z.values())), flush=True)
 have = [k for p in ("src/news/", "src/news_x/") for k, _ in store.ls(p) if k.endswith(".jl.gz") and k.split("/")[-1][:8] >= first]
-def day(k):
-    x = "/news_x/" in k; out, n = [], 0
+VER = "m1-" + str(len(IX.a)) + "-" + str(sum(map(len, IX.z.values())))   # a file read with the same names is never read again
+held = {k for k, _ in store.ls("src/news_match/")}
+def day(k):   # one day's file: the headlines that accuse, with the company named in them, and how often each name was heard as a company
+    ck = "src/news_match/" + k.split("/", 1)[1]
+    if ck in held:
+        try:
+            c = json.loads(gzip.decompress(store.get(ck)))
+            if c["v"] == VER: return k, c["r"], c["n"], c["t"]
+        except BaseException: pass
+    x = "/news_x/" in k; out, n, T = [], 0, {}
     try: txt = gzip.decompress(store.get(k)).decode()
-    except BaseException: return k, out, 0
+    except BaseException: return k, out, 0, []
     seen = set()
     for line in txt.split("\n"):
         try: a = json.loads(line)
@@ -41,19 +49,22 @@ def day(k):
         if not h or (h, a["source"]) in seen: continue
         seen.add((h, a["source"])); F = IX.find(h, lang)
         if not F or len(F) > 4: continue
-        for b, name, cap in F: out.append((b, name, cap, lang, a["date"], h[:240], a["url"], a["source"], a["orgs"][:12], a["countries_fips"][:4], bool(issues(h, lang))))
-    return k, out, n
+        acc = bool(issues(h, lang))
+        for b, name, cap in F:
+            he = TR.heard(b, a["orgs"]); t = T.setdefault((name, lang), [0, 0, 0]); t[0] += 1; t[1] += he; t[2] += not cap
+            if acc: out.append((b, name, cap, lang, a["date"], h[:240], a["url"], a["source"], int(he), a["countries_fips"][:4]))
+    t = [[*q, *v] for q, v in T.items()]; store.put(ck, gzip.compress(json.dumps({"v": VER, "n": n, "r": out, "t": t}, ensure_ascii=False).encode(), 6))
+    return k, out, n, t
 H = []
 with ProcessPoolExecutor(4, mp_context=multiprocessing.get_context("fork")) as ex:
-    for j, (k, o, n) in enumerate(ex.map(day, have, chunksize=2)):
-        st["articles"] += n; st["days"] += 1
-        for r in o:
-            TR.see(r[0], r[1], r[3], r[8], r[2])
-            if r[10]: H.append(r)
+    for j, (k, o, n, t) in enumerate(ex.map(day, have, chunksize=2)):
+        st["articles"] += n; st["days"] += 1; H += o
+        for name, lang, a, b, c in t: TR.n[(name, lang)] += a; TR.o[(name, lang)] += b; TR.all[name] += a; TR.low[name] += c
         if j % 200 == 199: print(j + 1, "files", st["articles"], "articles", len(H), "accusing headlines that carry a company name", round(time.time() - t0), "s", flush=True)
+H = [r for r in H if TR.ok(r[0], r[1], r[3], r[2], r[8])]; st["trusted"] = len(H); print("trusted", len(H), flush=True)
+store.put("src/names/cases_trusted.jl.gz", gzip.compress("\n".join(json.dumps([*r, IX.main[r[0]]], ensure_ascii=False) for r in H).encode(), 6))
 E = collections.defaultdict(list)
-for b, name, cap, lang, d, h, u, src, orgs, cc, _ in H:
-    if not TR.ok(b, name, lang, cap, orgs): st["name_not_trusted"] += 1; continue
+for b, name, cap, lang, d, h, u, src, _, cc in H:
     I = accused(h, lang, name)
     if I and lang == "eng":
         c, w = judge(" ".join(norm(h)), " ".join(norm(name)))

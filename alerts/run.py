@@ -85,7 +85,7 @@ for k, L in batches():
             if lk.get("type") == "accounts" and s.get("signal") == "link_removed": continue   # last year's accounts giving way to this year's
             if lk.get("event") == "conduct_case":   # a company's running case: told when it opens, moves to a new stage or spreads; quiet cases stay quiet
                 if s.get("signal") == "link_removed": BEFORE[(lk["from"], lk["issue"], lk["from_date"])] = lk; continue
-                if str(lk.get("last_date") or "") < recent: continue
+                if not lk.get("q") or str(lk.get("last_date") or "") < recent: continue   # q: passed the reading rules now in force
             elif lk.get("type") == "event" and (lk.get("event") in ("news_mention", "solvent_liquidation") or s.get("signal") == "link_removed"
                                               or max(str(lk.get("from_date") or ""), str(lk.get("to_date") or "")) < (recent if lk.get("event") == "adverse_media" else gazette)): continue   # only fresh adverse events alert
             hit = next((x for x in ends if x in watched), None)
