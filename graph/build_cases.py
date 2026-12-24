@@ -110,7 +110,8 @@ for b, A in E.items():
                 if i in STAGE: c["st"].setdefault(STAGE[i], x[0])
         stage = max(c["st"], key=STG.index) if c["st"] else "reported"
         ev, us = [], set()
-        for x in [lead] + A_[:3] + A_[-5:]:
+        eng = next((x for x in sorted(K, key=lambda x: -x[8]) if x[2] == "eng"), None)   # one English headline is always kept where there is one
+        for x in [lead] + ([eng] if eng else []) + A_[:3] + A_[-5:]:
             if x[4] not in us and x[5] not in {e["publisher"] for e in ev}: us.add(x[4]); ev.append({"date": iso(x[0]), "language": x[2], "headline": x[3], "publisher": x[5], "url": x[4]})
         # in a script without spaces the company a headline is about stands at its start: "Huawei convicted" and not "insider trading at Changan before its deal with Huawei"
         about = any(not nospace(x[3]) or -1 < CJK_LEAD.sub("", nf(x[3], x[2])).find(x[7]) <= 6 for x in K)
