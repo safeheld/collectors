@@ -12,7 +12,8 @@ def fetch(u, name):
         r = subprocess.run(["curl", "-sSfL", "--retry", "6", "--retry-all-errors", "-A", UA, u, "-o", p]); assert r.returncode == 0 and os.path.getsize(p) > 1000, "not read: " + name
     return p
 def text(p, enc="utf-8-sig"): return io.TextIOWrapper(gzip.open(p) if open(p, "rb").read(2) == b"\x1f\x8b" else open(p, "rb"), encoding=enc, errors="replace", newline="")
-clean = lambda v: re.sub(r"\s+", " ", str(v if v is not None else "").replace("\t", " ")).strip() or None
+C1 = {i: bytes([i]).decode("cp1252", "ignore") or None for i in range(0x80, 0xa0)}   # letters that lost their code page on the way ("l\x92association")
+clean = lambda v: re.sub(r"\s+", " ", str(v if v is not None else "").translate(C1).replace("\t", " ")).strip() or None
 def us_day(v):
     m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(v or "").strip()); return f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m and "1700" < m[3] < "2100" else str(v)[:10] if re.match(r"(1[789]|20)\d\d-\d\d-\d\d", str(v or "")) else None
 def company(W, scheme, num, name, country, src, url, **kw):
@@ -100,7 +101,7 @@ def rna(W):
     assert p, "RNA not found"
     z = zipfile.ZipFile(p); seen = set()
     for f in z.namelist():
-        for r in csv.DictReader(io.TextIOWrapper(z.open(f), encoding="utf-8", errors="replace", newline=""), delimiter=";"):
+        for r in csv.DictReader(io.TextIOWrapper(z.open(f), encoding="utf-8-sig", errors="replace", newline=""), delimiter=";"):
             i, n = clean(r.get("id")), clean(r.get("titre"))
             if not i or not n or i in seen: st["rna_left_out"] += 1; continue
             seen.add(i); s = {"A": "active", "D": "dissolved", "S": "removed"}.get(clean(r.get("position")) or "", None); siret = re.sub(r"\D", "", r.get("siret") or "")
@@ -111,7 +112,7 @@ def italy(W):
     z = zipfile.ZipFile(fetch("https://hvdataset.infocamere.it/assets/documents/hvdataset.zip", "it.zip")); seen = set()
     for f in z.namelist():
         if not f.endswith(".csv"): continue
-        for r in csv.DictReader(io.TextIOWrapper(z.open(f), encoding="utf-8", errors="replace", newline="")):
+        for r in csv.DictReader(io.TextIOWrapper(z.open(f), encoding="utf-8-sig", errors="replace", newline="")):
             i, n = clean(r.get("Codice Fiscale")), clean(r.get("Ragione sociale"))
             if not i or not re.fullmatch(r"\d{11}", i) or not n or i in seen: st["it_left_out"] += 1; continue
             seen.add(i); d = clean(r.get("Data di registrazione")) or ""; a = clean(r.get("Indirizzo della sede legale")) or ""; m = re.search(r"\b([A-Z]{2}) (\d{5})\s*$", a); s = (clean(r.get("Stato attività")) or "").upper()
