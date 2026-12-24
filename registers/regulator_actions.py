@@ -226,6 +226,50 @@ def hmrc():
         for n in {firm(T(q)) for q in re.split(r"<br ?/?>|</p>|</li>|;|\s/\s|:\s", html.unescape(re.sub(r"</?abbr[^>]*>", "", g[1])).replace("&", " & "))} - {None}:
             if generic(n) or re.match(r"(?:Co|Associates|Consultancy|Payroll|Services|Solutions|Management|Group|Holdings) (?:Ltd|Limited)", n, re.I): st["hmrc_name_too_general"] += 1; continue
             day = f"{p[3]}-{MON[p[2]]:02d}-{int(p[1]):02d}"; R[(day, "UK HM Revenue and Customs", re.sub(r"\W", "", n.lower()))] = [day, "UK HM Revenue and Customs", n, "tax_avoidance_named", "Tax avoidance", None, f"https://www.gov.uk/government/publications/{u}#{hid}", "Named in connection with a suspected tax avoidance scheme", "GBP", 1]; st["hmrc_promoters"] += 1
+PLAIN = lambda h: T(re.sub(r"(?s)<!--.*?-->|<script.*?</script>|<style.*?</style>", " ", h))
+CUR = lambda t, sign: (lambda V: max(V) if V else None)([round(float(a.replace(",", "")) * {"m": 1e6, "million": 1e6, "k": 1e3}.get((b or "").lower(), 1)) for a, b in re.findall(sign + r"\s?(\d[\d,]*(?:\.\d+)?)\s?(m\b|million|k\b)?", t) if re.sub(r"\D", "", a)])
+LEGAL = re.compile(r"\b(?:Ltd|Limited|LLP|PLC|DAC|S\.?A\.?|A\.?B\.?|B\.?V\.?|N\.?V\.?|GmbH|Inc|LLC|OU|O\u00dc|S\.?p\.?A)\b\.?", re.I)
+def gc():
+    """Gambling Commission (Great Britain): sanctions and settlements with operators; personal licence holders are left out."""
+    s = get("https://www.gamblingcommission.gov.uk/public-register/regulatory-actions/full")
+    for tag, i, n, t in re.findall(r'(?s)class="gcweb5-tag">(\w+)</strong>.*?regulatory-action/detail/(\d+)">(.*?)</a>(.*?)</li>', s):
+        n = T(n); st["gc_read"] += 1; d = re.search(r"(\d{1,2}) (\w+) (20\d\d)", PLAIN(t)); o = PLAIN(t).split("Outcomes:")[-1].strip()
+        if not LEGAL.search(n) or not d: continue
+        u = f"https://www.gamblingcommission.gov.uk/public-register/regulatory-action/detail/{i}"; b = PLAIN(get(u)); b = b[b.find("Details"): b.find("Related information")]; day = time.strftime("%Y-%m-%d", time.strptime(" ".join(d.groups()), "%d %B %Y"))
+        how = "licence_cancelled" if re.search(r"Revoked(?! - Stayed)", o) else "fined" if "Financial penalty" in o and "in lieu" not in o else "settlement" if "in lieu" in o or tag == "Settlement" else "order"
+        amt = CUR(" ".join(x for x in re.split(r"(?<=[.])\s", b) if re.search(r"penalty|payment|in lieu|settlement|fine", x)), "\u00a3") if how in ("fined", "settlement") else None
+        R[(day, "UK Gambling Commission", re.sub(r"\W", "", n.lower()))] = [day, "UK Gambling Commission", n, how, "Money laundering controls" if re.search(r"money laundering", b, re.I) else "Gambling", amt, u, f"{o}{': failings in money laundering controls and player protection' if re.search('money laundering', b, re.I) and re.search('social responsibility|customer interaction', b, re.I) else ': failings in money laundering controls' if re.search('money laundering', b, re.I) else ''}", "GBP", 1]; st["UK Gambling Commission"] += 1
+def mga():
+    """Malta Gaming Authority: licences suspended and cancelled, with the Maltese company number."""
+    t = html.unescape(re.sub(r"<[^>]+>", "|", re.sub(r"(?s)<script.*?</script>|<style.*?</style>", "", get("https://www.mga.org.mt/enforcement-register/")))); t = re.sub(r"(\|\s*)+", "|", t)
+    for d, x in re.findall(r"\|(\d\d?/\d\d?/20\d\d)[ \u2013-]+([^|]{10,260})\|", t):
+        st["mga_read"] += 1; m = re.match(r"(Cancellation|Licences? Cancelled|Suspension|Licences? Suspended|Revocation)\b.*?\b(?:for|of|against) (?!Authorisation|the Authorisation|Licence)(.+)$", re.sub(r"(?:of|for) (?:the )?(?:Authorisation|Licence)s?", "", x))
+        if not m: continue
+        num = re.search(r"\(\s*C[\s-]?(\d{2,6})\s*\)", m[2]); n = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", m[2])).strip(" .,"); D, M, Y = d.split("/"); day = f"{Y}-{int(M):02d}-{int(D):02d}"
+        if not LEGAL.search(n) and not num or len(n) > 70: st["mga_name_unclear"] += 1; continue
+        how = "suspended" if "uspen" in m[1] else "licence_cancelled"
+        R[(day, "Malta Gaming Authority", re.sub(r"\W", "", n.lower()))] = [day, "Malta Gaming Authority", n, how, "Gambling", None, "https://www.mga.org.mt/enforcement-register/", f"Gaming licence {'suspended' if how == 'suspended' else 'cancelled'}{f' (company number C {num[1]})' if num else ''}", "EUR", 1, "MT"]; st["Malta Gaming Authority"] += 1
+def dpc():
+    """Data Protection Commission, Ireland, where most large US technology firms answer for Europe: every fine, and whether it is under appeal. Public bodies are left out."""
+    WHO = [(r"location data|google", "Google Ireland Limited"), (r"linkedin", "LinkedIn Ireland Unlimited Company"), (r"^meta|facebook|instagram", "Meta Platforms Ireland Limited"), (r"whatsapp", "WhatsApp Ireland Limited"), (r"tiktok", "TikTok Technology Limited"), (r"twitter", "Twitter International Company"), (r"permanent tsb", "Permanent TSB Public Limited Company"), (r"bank of ireland 365", "The Governor and Company of the Bank of Ireland"), (r"bank of ireland group", "Bank of Ireland Group Public Limited Company")]
+    u = "https://www.dataprotection.ie/en/dpc-guidance/decisions/fines"
+    for r in re.findall(r"(?s)<tr.*?</tr>", get(u)):
+        C = [T(x) for x in re.findall(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>", r)]; d = re.search(r"(\d\d)/(\d\d)/(20\d\d)", C[0]) if len(C) >= 5 else None; st["dpc_read"] += 1
+        if not d: continue
+        n = next((b for a, b in WHO if re.search(a, C[1], re.I)), None) or (re.sub(r"\s+", " ", re.sub(r"\(.*?\)| T/A .*", "", C[1])).strip() if LEGAL.search(C[1]) else None)
+        if not n: st["dpc_public_body"] += 1; continue
+        day = f"{d[3]}-{d[2]}-{d[1]}"; R[(day, "Data Protection Commission, Ireland", re.sub(r"\W", "", n.lower()))] = [day, "Data Protection Commission, Ireland", n, "fined", "Personal data", CUR(C[3], "\u20ac"), u, f"Fined under the EU data protection law{'. Under appeal' if 'ppeal' in C[4] else ''}", "EUR", 1, "IE"]; st["Data Protection Commission, Ireland"] += 1
+def frc():
+    """Financial Reporting Council, UK: audit firms sanctioned over their work. Named partners and unnamed accountants are left out."""
+    WHO = {"KPMG": "KPMG LLP", "PwC": "PricewaterhouseCoopers LLP", "Ernst and Young (EY)": "Ernst & Young LLP", "Deloitte": "Deloitte LLP", "Grant Thornton": "Grant Thornton UK LLP", "BDO": "BDO LLP", "Forvis Mazars": "Forvis Mazars LLP", "Crowe UK": "Crowe U.K. LLP", "Baker Tilly": "Baker Tilly UK Audit LLP", "Moore Stephens": "Moore Stephens LLP", "UHY Hacker Young": "UHY Hacker Young LLP", "Saffrey Champness": "Saffery LLP", "Haysmacintyre": "haysmacintyre LLP"}
+    for r in re.findall(r"(?s)<tr.*?</tr>", get("https://www.frc.org.uk/library/enforcement/enforcement-cases/")):
+        C = re.findall(r"(?s)<td[^>]*>(.*?)</td>", r); st["frc_read"] += 1
+        if len(C) < 6: continue
+        n = re.sub(r"\s*\(formerly.*", "", WHO.get(T(C[0]), T(C[0]))); g = re.search(r'(?s)Imposed Sanctions:.*?href="([^"]+)"[^>]*>\s*(\d{1,2}) (\w+) (20\d\d)', C[4])
+        if not g or not re.search(r"\bLLP|Limited|Ltd", n): continue
+        day = time.strftime("%Y-%m-%d", time.strptime(f"{g[2]} {g[3][:3]} {g[4]}", "%d %b %Y")); u = urllib.parse.urljoin("https://www.frc.org.uk", g[1]); b = PLAIN(get(u)); k = re.search(r"(?i)(?:sanctions against|sanction|fine)", b); b = b[k.start():k.start() + 5000] if k else b[:5000]
+        amt = CUR(" ".join(x for x in re.split(r"(?<=[.;])\s", b) if re.search(r"fine|financial sanction", x, re.I) and re.search(re.escape(n.split()[0]), x + b[:200], re.I)), "\u00a3")
+        R[(day, "UK Financial Reporting Council", re.sub(r"\W", "", n.lower()) + T(C[1])[:20])] = [day, "UK Financial Reporting Council", n, "fined" if amt else "sanctioned", "Audit", amt, u, f"Sanctioned over its work on {T(C[1])}", "GBP", 1]; st["UK Financial Reporting Council"] += 1
 def banks():
     """Firms barred from contracts paid for by the development banks (World Bank, Asian, African, European and Inter-American), from the Inter-American Development Bank's open data (CC BY 4.0), which carries the others' bans too."""
     import csv, io, pycountry
@@ -244,9 +288,9 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc}
+E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "frc": frc}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc frc").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         for l in gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"):
