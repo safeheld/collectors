@@ -30,7 +30,7 @@ def _registered(t):
 def pass1():
     global reg, reg_lei, todo
     reg, reg_lei, todo = {}, {}, []
-    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1"]
+    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "reg4-v1", "reg5-v1", "reg6-v1", "reg7-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1"]
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
@@ -121,7 +121,7 @@ def pass3():
                     for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg.setdefault((c, n), []).append((e["bid"], e.get("name")))
                     continue
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1"):
+    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1"):
         for i in range(NS):
             try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
             except BaseException: continue
@@ -195,7 +195,7 @@ def pass4():
     from multiprocessing import get_context
     import groups
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]; canon = groups.load(skip=("resolve-abroad-v1",)); lead = lambda b: canon.get(b, b)
-    HB = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
+    HB = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "reg5-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
     todo, homes, st = [], collections.defaultdict(dict), collections.Counter()
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_abroad, tasks(HB + ["sec-v1", "more-v1", "es-v1", "mx-v1"]), chunksize=4): todo += r

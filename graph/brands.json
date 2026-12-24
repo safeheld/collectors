@@ -1,0 +1,702 @@
+[
+{
+"b": "co_2a02ee86686b9eee",
+"n": [
+"SumUp"
+]
+},
+{
+"b": "co_37667a26d9b0cde8",
+"n": [
+"MoneyGram"
+]
+},
+{
+"b": "co_e5556c4ae43568b0",
+"n": [
+"Nuvei"
+]
+},
+{
+"b": "co_7133f12e8a780cc1",
+"n": [
+"Zopa"
+]
+},
+{
+"b": "co_ed9867db99e46046",
+"n": [
+"TikTok"
+]
+},
+{
+"b": "co_66f0a1c79409876e",
+"n": [
+"Shein"
+]
+},
+{
+"b": "co_4f70a22258b647f6",
+"n": [
+"Temu"
+]
+},
+{
+"b": "co_6f9871789ca5c50f",
+"n": [
+"Hikvision",
+"海康威视"
+]
+},
+{
+"b": "co_8aded9ca7053a4b0",
+"n": [
+"DJI",
+"大疆"
+]
+},
+{
+"b": "co_71be7cf37a56d2fa",
+"n": [
+"Huawei",
+"华为",
+"華為",
+"Хуавей"
+]
+},
+{
+"b": "co_eeb6b45726917224",
+"n": [
+"ByteDance",
+"字节跳动"
+]
+},
+{
+"b": "co_015ee8876bb8c2ad",
+"n": [
+"OpenAI"
+]
+},
+{
+"b": "co_b49767bbd7692038",
+"n": [
+"Stripe"
+],
+"need": "payment|fintech|merchant|valuation|processor|checkout"
+},
+{
+"b": "co_3397d99b812de075",
+"n": [
+"Klarna"
+]
+},
+{
+"b": "co_ea7b28e4ce08b204",
+"n": [
+"Monzo"
+]
+},
+{
+"b": "co_9a986615c357a449",
+"n": [
+"Starling Bank"
+]
+},
+{
+"b": "co_b18b830c59d5bc74",
+"n": [
+"N26"
+]
+},
+{
+"b": "co_4b1db2c02d2b5c19",
+"n": [
+"Bitpanda"
+]
+},
+{
+"b": "co_bbc8b2347688e486",
+"n": [
+"Kraken"
+],
+"need": "crypto|exchange|bitcoin|\\bsec\\b|cftc|payward|staking|token|coin"
+},
+{
+"b": "co_10b9c7fa321095cf",
+"n": [
+"OKX"
+]
+},
+{
+"b": "co_1e1ab176093f3b2d",
+"n": [
+"Crypto.com"
+]
+},
+{
+"b": "co_d063062a134af9b5",
+"n": [
+"Bitfinex"
+]
+},
+{
+"b": "co_eac2bcb2014b230c",
+"n": [
+"KuCoin"
+]
+},
+{
+"b": "co_3dbf1cc585af0257",
+"n": [
+"Gemini Trust",
+"Gemini Trust Company"
+]
+},
+{
+"b": "co_a6e4dd5d30aca7ab",
+"n": [
+"FTX"
+]
+},
+{
+"b": "co_9332c90616d6ad53",
+"n": [
+"Terraform Labs"
+]
+},
+{
+"b": "co_f9822e7047015780",
+"n": [
+"BlockFi"
+]
+},
+{
+"b": "co_3de2e7c1069c87ce",
+"n": [
+"Voyager Digital"
+]
+},
+{
+"b": "co_6da4232d2f8385f2",
+"n": [
+"Theranos"
+]
+},
+{
+"b": "co_dc53f4d41d4f3774",
+"n": [
+"Juul",
+"Juul Labs"
+]
+},
+{
+"b": "co_ac309edf70d7ae63",
+"n": [
+"Purdue Pharma"
+]
+},
+{
+"b": "co_50ba3fc9a3873af6",
+"n": [
+"Koch Industries"
+]
+},
+{
+"b": "co_76c139e44c68d081",
+"n": [
+"Bechtel"
+]
+},
+{
+"b": "co_d2cd37dffcb3f47d",
+"n": [
+"Publix"
+]
+},
+{
+"b": "co_4a78c3e346072daf",
+"n": [
+"IKEA"
+]
+},
+{
+"b": "co_c03dfe1de66e8e49",
+"n": [
+"Aldi"
+]
+},
+{
+"b": "co_2011db31128db6fa",
+"n": [
+"Lego"
+],
+"need": "brick|toy|company|group|danish|patent|copyright|counterfeit"
+},
+{
+"b": "co_54a0be19348594e5",
+"n": [
+"Rolex"
+],
+"need": "rolex sa|antitrust|compet|autorite|fine[ds]? rolex|rolex fined|cartel"
+},
+{
+"b": "co_089a30b55fc0e5b6",
+"n": [
+"Bosch"
+],
+"need": "diesel|robert|supplier|auto|volkswagen|emission|german|plant|cartel|appliance|recall"
+},
+{
+"b": "co_99b9dcc606ca121e",
+"n": [
+"Trafigura"
+]
+},
+{
+"b": "co_c3b09dec92eb854d",
+"n": [
+"Mercuria"
+],
+"need": "energy|trad|oil|copper"
+},
+{
+"b": "co_b8d59ce438e6ce64",
+"n": [
+"Gunvor"
+]
+},
+{
+"b": "co_4f32cf8f929faf24",
+"n": [
+"Louis Dreyfus"
+]
+},
+{
+"b": "co_545eb544e877f3a8",
+"n": [
+"Cargill"
+]
+},
+{
+"b": "co_08754e3cc502275c",
+"n": [
+"Rosneft"
+]
+},
+{
+"b": "co_f25b5d4c40ac7b35",
+"n": [
+"Gazprom"
+]
+},
+{
+"b": "co_2ffc419a0cd4c1da",
+"n": [
+"Evergrande",
+"China Evergrande",
+"恒大",
+"中国恒大"
+]
+},
+{
+"b": "co_54c48bc4c40a8000",
+"n": [
+"Country Garden",
+"碧桂园"
+]
+},
+{
+"b": "co_a7f2293e80d696f8",
+"n": [
+"Foxconn",
+"富士康",
+"鴻海"
+]
+},
+{
+"b": "co_4e2d875a4d1be61a",
+"n": [
+"Xiaomi",
+"小米"
+]
+},
+{
+"b": "co_b007f4f6f5a71621",
+"n": [
+"Uniqlo"
+]
+},
+{
+"b": "co_f670acb22fc5f682",
+"n": [
+"Boohoo"
+]
+},
+{
+"b": "co_c89a3c392edc0668",
+"n": [
+"Greensill"
+]
+},
+{
+"b": "co_ed4015698a351467",
+"n": [
+"Carillion"
+]
+},
+{
+"b": "co_f74a1e4f133a4df3",
+"n": [
+"Thames Water"
+]
+},
+{
+"b": "co_31b1a746aa662d88",
+"n": [
+"P&O Ferries"
+]
+},
+{
+"b": "co_196fb01dc139645c",
+"n": [
+"Evri"
+]
+},
+{
+"b": "co_dbd4f704551f39ca",
+"n": [
+"Bet365"
+]
+},
+{
+"b": "co_875c5b4e1c3617a8",
+"n": [
+"Betway"
+]
+},
+{
+"b": "co_6047a84b3ce8f224",
+"n": [
+"William Hill"
+]
+},
+{
+"b": "co_e009f04dc67261a8",
+"n": [
+"Western Union"
+]
+},
+{
+"b": "co_4f37971a4382c9a3",
+"n": [
+"Remitly"
+]
+},
+{
+"b": "co_cdb0adbf03782d0b",
+"n": [
+"WorldRemit"
+]
+},
+{
+"b": "co_a0709d76d7d7f82f",
+"n": [
+"Payoneer"
+]
+},
+{
+"b": "co_cc41d8443891e861",
+"n": [
+"Skrill"
+]
+},
+{
+"b": "co_83b38f8d46a0b3fc",
+"n": [
+"Paysafe"
+]
+},
+{
+"b": "co_35c9f2fe99e3533d",
+"n": [
+"Mollie"
+],
+"need": "payment|dnb|fintech|bank"
+},
+{
+"b": "co_cb7609a774eb3349",
+"n": [
+"Checkout.com"
+]
+},
+{
+"b": "co_0114960dfe239ee4",
+"n": [
+"Rapyd"
+]
+},
+{
+"b": "co_ca223d395b1cd349",
+"n": [
+"Airwallex"
+]
+},
+{
+"b": "co_c5a6e5a4ec92ae6b",
+"n": [
+"Chime"
+],
+"need": "fintech|bank|account|cfpb|card|ipo"
+},
+{
+"b": "co_4548fab32d2c76f9",
+"n": [
+"Robinhood"
+]
+},
+{
+"b": "co_4b2f6222e77ae038",
+"n": [
+"eToro"
+]
+},
+{
+"b": "co_f2ff00de6b6108d0",
+"n": [
+"Danske Bank"
+]
+},
+{
+"b": "co_801d5f3102f867e1",
+"n": [
+"Credit Suisse"
+]
+},
+{
+"b": "co_02c7840e715e6e7d",
+"n": [
+"Silicon Valley Bank"
+]
+},
+{
+"b": "co_cf307f3374bb1922",
+"n": [
+"Wirecard"
+]
+},
+{
+"b": "co_e531dad02f1fffbe",
+"n": [
+"Pilatus Bank"
+]
+},
+{
+"b": "co_83855f33177c5597",
+"n": [
+"Odebrecht"
+]
+},
+{
+"b": "co_54a5631c710840d2",
+"n": [
+"SNC-Lavalin",
+"SNC Lavalin",
+"AtkinsRéalis"
+]
+},
+{
+"b": "co_cf67655199523bf2",
+"n": [
+"G4S"
+]
+},
+{
+"b": "co_48659705a42df02a",
+"n": [
+"Capita"
+],
+"need": "capita plc|outsourc|pension|breach|contract|fine|nhs|ico"
+},
+{
+"b": "co_ce252e100231eb5f",
+"n": [
+"Kaspersky"
+],
+"need": "ban|commerce|lab|sanction|software"
+},
+{
+"b": "co_5bcd66560ddafb09",
+"n": [
+"Yandex"
+]
+},
+{
+"b": "co_587ea2043c197dcf",
+"n": [
+"VTB"
+]
+},
+{
+"b": "co_1bd1290b5213fcf5",
+"n": [
+"Sberbank"
+]
+},
+{
+"b": "co_efcaa109823708c2",
+"n": [
+"Alrosa"
+]
+},
+{
+"b": "co_00bc5a8c4ce4d39b",
+"n": [
+"NSO Group"
+]
+},
+{
+"b": "co_f5ee683c1e6efa13",
+"n": [
+"Clearview AI"
+]
+},
+{
+"b": "co_4103b436b16f1649",
+"n": [
+"Palantir"
+]
+},
+{
+"b": "co_6a7b311bb360954c",
+"n": [
+"SpaceX"
+]
+},
+{
+"b": "co_71f1c9b36c1c4f5b",
+"n": [
+"Neuralink"
+]
+},
+{
+"b": "co_a1ea0da38aefe751",
+"n": [
+"xAI"
+],
+"need": "musk|grok|colossus|memphis"
+},
+{
+"b": "co_0d6f8bcef5e23595",
+"n": [
+"Didi Global",
+"Didi Chuxing",
+"滴滴"
+]
+},
+{
+"b": "co_048b8b96835b5263",
+"n": [
+"Ola"
+],
+"need": "cab|electric|uber|ride|scooter|driver|ccpa|bhavish"
+},
+{
+"b": "co_c535f46200e2bd24",
+"n": [
+"Zomato"
+]
+},
+{
+"b": "co_8c9d4c9313dd68e8",
+"n": [
+"Adani"
+]
+},
+{
+"b": "co_701a3f8a3354477e",
+"n": [
+"Temasek"
+]
+},
+{
+"b": "co_1fb7dcc972388671",
+"n": [
+"Bolt"
+],
+"need": "ride|taxi|driver|scooter|e-hailing|courier|estonia|uber|food"
+},
+{
+"b": "co_3d43833e8d3ecc2c",
+"n": [
+"Glovo"
+]
+},
+{
+"b": "co_f7f7ee401645d90d",
+"n": [
+"Getir"
+]
+},
+{
+"b": "co_dc0e8cc2d2594d37",
+"n": [
+"Trendyol"
+]
+},
+{
+"b": "co_a6918eafbc68c13b",
+"n": [
+"Vodafone"
+]
+},
+{
+"b": "co_220cc71fa46d83f5",
+"n": [
+"Ryanair"
+]
+},
+{
+"b": "co_6830c64ea8619775",
+"n": [
+"Wizz Air"
+]
+},
+{
+"b": "co_7a951368362f499d",
+"n": [
+"Lufthansa"
+]
+},
+{
+"b": "co_c3e11b38e7584fb0",
+"n": [
+"Aeroflot"
+]
+},
+{
+"b": "co_a3c4bdb126ac0148",
+"n": [
+"Mediterranean Shipping Company",
+"MSC Mediterranean Shipping"
+]
+},
+{
+"b": "co_8529a618f38b2abb",
+"n": [
+"CMA CGM"
+]
+},
+{
+"b": "co_b2b8ede1414b1da1",
+"n": [
+"Evergreen Marine"
+]
+},
+{
+"b": "co_0f45e2016c0b2a5c",
+"n": [
+"COSCO Shipping",
+"中远海运"
+]
+}
+]

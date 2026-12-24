@@ -27,6 +27,9 @@ for i in range(NS):
             if shard(l["from"]) == i and l["from"] != l["to"]: kids[l["from"]] += 1
 print("named companies", len(W), "in our graph", len(bid), flush=True); assert len(bid) > 25_000
 items = {bid[q]: {"n": r["n"], "rank": (1_000 if r["isin"] else 0) + min(900, kids[bid[q]])} for q, r in W.items() if q in bid}
+# famous private firms that carry no global ID on Wikidata, joined by hand to the company record they trade through (TikTok Technology Limited, Roadget Business for Shein)
+for r in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "brands.json"))):
+    x = items.setdefault(r["b"], {"n": [], "rank": 1_500}); x["n"] = x["n"] + [["en", n, 1] for n in r["n"]]; x["rank"] = max(x["rank"], 1_500)
 IX = Index(items); TR = Trust(IX); print("names", len(IX.a), "names in scripts without spaces", sum(map(len, IX.z.values())), flush=True)
 have = [k for p in ("src/news/", "src/news_x/") for k, _ in store.ls(p) if k.endswith(".jl.gz") and k.split("/")[-1][:8] >= first]
 VER = "m3-" + str(len(IX.a)) + "-" + str(sum(map(len, IX.z.values())))   # a file read with the same names is never read again
