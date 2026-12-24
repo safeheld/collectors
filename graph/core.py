@@ -16,7 +16,7 @@ class Writer:
     def __init__(self, root, kinds):
         self.root, self.tmp = root, f"/tmp/graph/{root.replace('/', '_')}"
         os.makedirs(self.tmp, exist_ok=True)
-        self.f = {(k, i): open(f"{self.tmp}/{k}-{i:03d}.jl", "a") for k in kinds for i in range(NS)}
+        self.f = {(k, i): open(f"{self.tmp}/{k}-{i:03d}.jl", "w") for k in kinds for i in range(NS)}   # begun afresh: what an earlier run left behind is never added to
         self.counts = {k: 0 for k in kinds}
     def put(self, kind, bid, rec):
         self.f[(kind, shard(bid))].write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"); self.counts[kind] += 1

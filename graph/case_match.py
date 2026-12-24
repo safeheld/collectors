@@ -59,6 +59,9 @@ class Index:
             i += 1
         return out
 COMMON = set("美國 美国 大陸 大陆 城市 全家 國家 国家 公司 香港 上海 北京 英國 英国 德國 德国 法國 法国 印度 韓國 韩国 越南 泰國 泰国 廣東 广东 深圳 台北 高雄 銀行 银行 醫院 医院 大學 大学 政府 生活 健康 時代 时代 國際 国际 亞洲 亚洲 歐洲 欧洲 美洲 大都會 光大 民生 太陽 太阳 天空 蘋果日報 東北 华北 華南 华南 华东 自由 和平 幸福 未来 未來 新鮮 一番 大阪 名古屋 神戸 京都 九州 北海道 四国 住友 三菱 新聞 新闻 央行 太平洋 中国 中國 日本 韓国 美国 台灣 大和 東京 三井 大众 大眾 长城 長城 中信 新浪 中央 平安 永豐 富邦 国連 联合 統一 统一 世界 东方 東方 朝日 毎日 読売 産経 日経 西部 南方 北方 東海 신한 우리 하나 국민 현대 대한 한국 농협 수협".split())
+# a company's short name that is more often a piece of other names, a person or a place
+VAGUE = set("第一 迪尔|national bank|first bank|commercial bank|central bank|state bank|union bank|city bank|real estate|real estate investment|american capital|american financial|american insurance|investment partners|financial trust|european investment|capital credit|quantum financial|total service|royal academy|art institute|mercy health|partners financial services|paul mitchell|mark cuban|vincent bollore|douglas county|via alta|open gate|star insurance|southern union|royal foods".replace("第一 ", "第一|").split("|"))
+TOWN = re.compile(r"^\w+ (?:texas|ohio|kansas|michigan|oregon|california|florida|iowa|nebraska|ne|illinois|georgia|virginia|colorado|arizona|nevada|montana|utah|maine)$")
 class Trust:
     """How far a name can be trusted to mean the company in a given language: the share of headlines carrying it where the news feed itself also heard an organisation of that name."""
     def __init__(self, ix): self.ix, self.n, self.o, self.low, self.all = ix, collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
@@ -70,6 +73,7 @@ class Trust:
         return False
     def see(self, k, name, lang, orgs, cap=True): self.n[(name, lang)] += 1; self.o[(name, lang)] += self.heard(k, orgs); self.all[name] += 1; self.low[name] += not cap
     def ok(self, k, name, lang, cap, orgs):
+        if name in VAGUE or TOWN.search(name): return False
         n, o = self.n[(name, lang)], self.o[(name, lang)]; long = len(name.split()) > 1 or nospace(name) and len(name) >= 4
         if not cap or not long and self.low[name] > 0.08 * self.all[name]: return False   # an ordinary word in some language: hotel, star, los
         f, z, r = WORDS["zh"].get(name, 0), WORDS["w"].get(name, 0), o / max(n, 1)   # a city, or a word people use every day, means the company only where the feed mostly hears an organisation
@@ -82,7 +86,7 @@ class Trust:
 FAKE = re.compile(r"scams? targeting|scam (?:alert|text|email|call)|dolandiriciligi engel|opinion: fraud|phishing|smishing|suplant|se hacen pasar|en nombre de|in nome di|finto|falso|falsa|fake|falsche|gefalschte|betrugsmasche|vorsicht|warnt|achtung|cuidado|alerta|attenzione|usurp|faux |se font passer|oszusci|podszywa|falszyw|namens|nep|sahte|adina|falsas|ложн|от имени|предупре|лжесотруд|假冒|冒充|假|防诈|防詐|사칭|なりすまし|偽|注意|หลอกลวง|แอบอ้าง|mao danh|gia mao|canh bao|mengatasnamakan|waspada|falso", re.I)
 OKAY = re.compile(r"erlaubt|genehmig|freigab|grunes licht|approv|clears|aprueb|autoriz|autoris|feu vert|dà l'ok|via libera|zgod|zatwierdz|schval|onay|izin|одобр|разреш|批准|許可|承認|승인|goedgekeur|godkend|godkann|hyvaksy|jovahagy|aproba")
 CORE = {"fraud", "bribery", "laundering", "cartel", "tax", "insider", "pollution", "greenwash", "strike", "forced", "workdeath", "harass", "rights", "breach", "recall", "insolvency"}
-PLATFORM = set("facebook instagram whatsapp messenger tiktok youtube google gmail telegram twitter linkedin snapchat amazon shopify ebay paypal etsy alibaba aliexpress wechat 微信 抖音 微博 line zoom netflix spotify uber airbnb booking roblox discord apple iphone visa mastercard microsoft outlook zalo viber vk zelle venmo фейсбук гугл телеграм вконтакте فيسبوك انستغرام واتساب جوجل غوغل フェイスブック 臉書 脸书 谷歌 구글 페이스북 네이버 카카오 naver kakao lazada shopee tokopedia mercado olx".split())
+PLATFORM = set("facebook instagram whatsapp messenger tiktok youtube google gmail telegram twitter linkedin snapchat amazon shopify ebay paypal etsy alibaba aliexpress wechat 微信 抖音 快手 微博 line zoom netflix spotify uber airbnb booking roblox discord apple iphone visa mastercard microsoft outlook zalo viber vk zelle venmo фейсбук гугл телеграм вконтакте فيسبوك انستغرام واتساب جوجل غوغل フェイスブック 臉書 脸书 谷歌 구글 페이스북 네이버 카카오 naver kakao lazada shopee tokopedia mercado olx".split())
 CARS = set("honda toyota bmw audi mercedes benz ford tesla hyundai kia nissan mazda porsche volvo renault peugeot citroen fiat skoda seat opel dacia chevrolet jeep subaru suzuki yamaha harley ferrari lamborghini maserati lexus jaguar volkswagen mitsubishi isuzu byd geely 奔驰 奔馳 宝马 寶馬 奥迪 奧迪 本田 丰田 豐田 特斯拉 福特 保时捷 保時捷".split())
 LUXE = CARS | set("rolex gucci prada dior chanel hermes louis cartier versace burberry omega patek audemars michelin balenciaga fendi".split())
 SEIZED = re.compile(r"seiz|forfeit|confiscat|sequestr|incauta|saisi|beschlagnahm|zajet|zabavil|ele geciril|изъя|арестован\\w+ имуществ|δεσμε|κατασχ|handbag|\\bbags?\\b|watches|luxury (?:cars?|goods|vehicles?|items)|limuz|star establishment|starred".replace("\\\\", "\\"))
@@ -108,6 +112,8 @@ def accused(title, lang, name):
     if "recall" in I and TELLS.search(t): I.remove("recall")   # somebody remembers something
     if lang == "eng" and AID.search(t) and not hard: return []   # the company is helping
     if not after.strip() and not hard and re.search(r"[:\u2013\u2014]\s*" + r"\W+".join(map(re.escape, name.split())) + r"\W*$", t): return []   # "AI makes attacks costlier: Munich Re": it is the one commenting
+    if "insolvency" in I and re.search(r"도덕적 ?파산|moral(?:ly)? bankrupt|bankrupt(?:cy)? of ideas|道德破产|道德破產", t): I.remove("insolvency")   # a figure of speech
+    if re.search(r"нов\w+ схем\w+|переведенн\w+ (?:на счета )?(?:телефонн\w+ )?мошенник|возврат\w* .{0,30}мошенник|반환|反诈|反詐|协助.{0,12}警方|協助.{0,12}警方", t): I = [k for k in I if k not in ("fraud", "crime", "probe")]   # the company warns, pays back or helps the police
     if FAKE.search(t): I = [k for k in I if k not in ("fraud", "breach", "crime", "probe", "lawsuit")]
     if first in ("boeing", "airbus") and re.match(r"\W*(?:[abm]?\d{3}|dreamliner|max\b|jets?\b|planes?\b|aircraft|helicopter|flight|avi[oó]n)", after) and not hard - {"probe"}: return []   # what happened to an aircraft of that make
     if first in ("boeing", "airbus") and re.search(r"\b(?:\d+|two|three|four|five|six|deux|trois|quatre|cinq|six|dos|tres|cuatro|cinco|zwei|drei|vier|funf|due|tre|quattro|cinque)\s*$", before) and re.match(r"\W*[ab]?\d{3}", after): return []   # "the sale of five Boeing 777": the goods in somebody else's case
