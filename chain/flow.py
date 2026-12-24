@@ -1,6 +1,6 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|arb|base|bnb|hl|tron|xrp|xrpd|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|ethn|arb|base|bnb|hl|tron|xrp|xrpd|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
@@ -28,8 +28,8 @@ def text(b):
     p = bytes([VER]) + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
     while n: n, r = divmod(n, 58); s = AL[r] + s
     return AL[0] * (len(p) - len(p.lstrip(b"\0"))) + s
-lab = {}
-def named(k, chain=chain):
+lab = {}; ether = chain == "ethn"   # ether on Ethereum: the same accounts, and so the same names, as the dollar coins there
+def named(k, chain="eth" if ether else chain):
     d = store.get(f"src/chain/named/{chain}/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
 def pub(k):
     d = store.get(f"src/chain/published/{k:02x}.jl.gz"); return [json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l] if d else []
@@ -47,7 +47,7 @@ with ThreadPoolExecutor(12) as ex:
                 except (AssertionError, KeyError, OverflowError, ValueError): pass
 if evm:
     for r in csv.DictReader(io.StringIO(store.get("src/chain/collecting_eth.csv").decode())): lab[raw(r["address"])] = "=" + r["exchange"]
-    for k in {"eth", chain}:
+    for k in {"eth", chain} - {"ethn"}:
         d = store.get(f"src/chain/collecting_{k}_learned.json")
         for a, x, _ in json.loads(d) if d else []: lab[bytes.fromhex(a)] = "=" + x
 if stellar:   # the network's public directory (chain/stellar_names.py): exchanges by name, and accounts reported there as fraud
