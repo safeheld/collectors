@@ -1,10 +1,10 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|arb|base|bnb|hl|tron|xrp|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|arb|base|bnb|hl|tron|xrp|xrpd|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
-chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain not in ("tron", "xrp", "ton", "stellar"); stellar = chain == "stellar"; xrp = chain == "xrp"; ton = chain == "ton"
+chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain not in ("tron", "xrp", "xrpd", "ton", "stellar"); stellar = chain == "stellar"; xrp = chain in ("xrp", "xrpd"); ton = chain == "ton"
 AL = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz" if xrp else "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; VER = 0 if xrp else 0x41; IX = {c: i for i, c in enumerate(AL)}
 def crc(b):
     c = 0

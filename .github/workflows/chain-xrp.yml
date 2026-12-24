@@ -1,6 +1,6 @@
 name: XRP payments
 on:
-  workflow_dispatch: { inputs: { months: { required: true, description: "list of months" } } }
+  workflow_dispatch: { inputs: { months: { required: true, description: "list of months" }, coin: { default: "xrp", description: "xrp, or usd for the dollar coins on the same ledger" } } }
 permissions: { contents: read }
 jobs:
   month:
@@ -9,7 +9,7 @@ jobs:
     strategy: { fail-fast: false, max-parallel: 8, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
     steps:
       - uses: actions/checkout@v4
-      - env: { M: "${{ matrix.m }}" }
+      - env: { M: "${{ matrix.m }}", COIN: "${{ inputs.coin }}" }
         run: pip install -q duckdb pyarrow && python3 chain/xrp_month.py "$M" "/tmp/xrp-$M.parquet"
       - uses: actions/upload-artifact@v4
-        with: { name: "xrp-${{ matrix.m }}", path: "/tmp/xrp-${{ matrix.m }}.parquet", retention-days: 10, compression-level: 0 }
+        with: { name: "xrp${{ inputs.coin == 'usd' && 'd' || '' }}-${{ matrix.m }}", path: "/tmp/xrp-${{ matrix.m }}.parquet", retention-days: 10, compression-level: 0 }
