@@ -1,21 +1,30 @@
 """Who paid whom, one account at a time: for every account, the totals in and out and its largest counterparties each way, with the exchange or the sanctions
 list entry behind each counterparty where that is known. Written as 65,536 small files so one account is read in a moment.
-Usage: flow.py eth|arb|base|bnb|hl|tron|xrp|ton DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
+Usage: flow.py eth|arb|base|bnb|hl|tron|xrp|ton|stellar DIR-WITH-PARQUET PART PARTS   (PARTS divides 256)"""
 import csv, gzip, hashlib, io, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store, duckdb, pyarrow as pa
 from concurrent.futures import ThreadPoolExecutor
-chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain not in ("tron", "xrp", "ton"); xrp = chain == "xrp"; ton = chain == "ton"
+chain, src, part, parts = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); assert 256 % parts == 0; TOP = 60; evm = chain not in ("tron", "xrp", "ton", "stellar"); stellar = chain == "stellar"; xrp = chain == "xrp"; ton = chain == "ton"
 AL = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz" if xrp else "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; VER = 0 if xrp else 0x41; IX = {c: i for i, c in enumerate(AL)}
+def crc(b):
+    c = 0
+    for x in b:
+        c ^= x << 8
+        for _ in range(8): c = (c << 1 ^ 0x1021) & 0xffff if c & 0x8000 else c << 1 & 0xffff
+    return c
 def raw(a):
     if evm: assert len(a) == 42; return bytes.fromhex(a[2:])
     if ton:   # 0:HEX, or the 48-character form wallets show (two marker bytes, the 32-byte account, two check bytes)
         if a[:2] == "0:": b = bytes.fromhex(a[2:]); assert len(b) == 32; return b
         import base64; b = base64.urlsafe_b64decode(a.replace("+", "-").replace("/", "_")); assert len(a) == 48 and len(b) == 36 and b[1] == 0; return b[2:34]
+    if stellar:   # G... account or C... contract: kept as the 32-byte key and then the version byte
+        import base64; b = base64.b32decode(a); assert len(a) == 56 and len(b) == 35 and crc(b[:33]) == b[33] | b[34] << 8; return b[1:33] + b[:1]
     n = 0
     for ch in a: n = n * 58 + IX[ch]
     b = n.to_bytes(25, "big"); assert b[0] == VER and hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] == b[21:]; return b[1:21]
 def text(b):
     if evm or ton: return b.hex()
+    if stellar: import base64; p = b[32:] + b[:32]; k = crc(p); return base64.b32encode(p + bytes([k & 255, k >> 8])).decode()
     p = bytes([VER]) + b; n = int.from_bytes(p + hashlib.sha256(hashlib.sha256(p).digest()).digest()[:4], "big"); s = ""
     while n: n, r = divmod(n, 58); s = AL[r] + s
     return AL[0] * (len(p) - len(p.lstrip(b"\0"))) + s
@@ -33,7 +42,7 @@ with ThreadPoolExecutor(12) as ex:
         for r in R: lab[bytes.fromhex(r[0]) if evm else raw(r[0])] = r[1]          # customer account at an exchange
     for R in ex.map(pub, range(256)):
         for r in R:
-            if (evm and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34) or (ton and "TON" in str(r[2])) or (xrp and r[0][0] == "r" and 25 <= len(r[0]) <= 35 and "XRP" in str(r[2])):
+            if (evm and r[0].startswith("0x") and len(r[0]) == 42) or (chain == "tron" and r[0][0] == "T" and len(r[0]) == 34) or (ton and "TON" in str(r[2])) or (stellar and r[0][0] in "GC" and len(r[0]) == 56) or (xrp and r[0][0] == "r" and 25 <= len(r[0]) <= 35 and "XRP" in str(r[2])):
                 try: lab.setdefault(raw(r[0]), "=" + r[1])                                    # "=": the exchange's own address
                 except (AssertionError, KeyError, OverflowError, ValueError): pass
 if evm:
