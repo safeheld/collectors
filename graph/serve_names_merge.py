@@ -34,6 +34,19 @@ for f in sorted(mine):
     if len(b) > LIMIT: raise SystemExit(f"a merged file would be {len(b)} bytes, more than one save may carry: nothing is marked as merged and the service goes on reading the eight parts")
     try: store.put(f"{ROOT}/names/{f:03x}", b); saved += 1
     except BaseException as e: fails.append(f); print("upload failed", f, type(e).__name__, str(e)[:100], flush=True)
-print("packs saved", saved, "pieces", pieces, "lines merged", lines, "largest MB", round(big / 1e6, 1), "failed", len(fails), flush=True)
+# the index of second numbers (an LEI filed under a company's own number) is kept in eight parts too: the same merge, into 256 files (ids/{00..ff})
+mine = {}; isaved = ipieces = 0
+for k in sorted(have):
+    if not re.search(r"/ids\.\d/[0-9a-f]$", k): continue
+    for m, z in entries(store.get(k)):
+        f = (m >> 32) % 256
+        if f % JOBS == JOB: mine.setdefault(f, {}).setdefault(m, []).append(z)
+for f in sorted(mine):
+    out = {m: Z[0] if len(Z) == 1 else gzip.compress(("\n".join(l for z in Z for l in gzip.decompress(z).decode().split("\n") if l) + "\n").encode(), 6) for m, Z in mine[f].items()}
+    b = pack_marked(out); ipieces += len(out); big = max(big, len(b)); mine[f] = None
+    if len(b) > LIMIT: raise SystemExit(f"a merged file would be {len(b)} bytes, more than one save may carry: nothing is marked as merged")
+    try: store.put(f"{ROOT}/ids/{f:02x}", b); isaved += 1
+    except BaseException as e: fails.append(f); print("upload failed ids", f, type(e).__name__, str(e)[:100], flush=True)
+print("packs saved", saved, "pieces", pieces, "lines merged", lines, "number files saved", isaved, "pieces", ipieces, "largest MB", round(big / 1e6, 1), "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} packs failed to upload")
-store.put(f"{ROOT}/names-merged.{JOB}.json", json.dumps({"jobs": JOBS, "packs": saved, "pieces": pieces, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+store.put(f"{ROOT}/names-merged.{JOB}.json", json.dumps({"jobs": JOBS, "packs": saved, "pieces": pieces, "ids": True, "id_packs": isaved, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())

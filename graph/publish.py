@@ -9,7 +9,7 @@ if gap or sum(k.startswith("names.") for k in have) < 1900: raise SystemExit("no
 if "hold" in sys.argv: print("built, not made live"); sys.exit()
 old = json.loads(store.get("src/serve/pack.json") or b"{}"); prev = old.get("ver") if old.get("ver") != VER else old.get("prev")
 N0 = json.loads(store.get(f"src/serve/pack/{VER}/names-merged.0.json") or b"null") if f"names-merged.0.json" in have else None; one = bool(N0) and 1 <= N0["jobs"] <= 64 and all(f"names-merged.{n}.json" in have for n in range(N0["jobs"])) and sum(k.startswith("names/") for k in have) >= 2000   # the name index in one set of files: every part of serve_names_merge.py finished
-store.put("src/serve/pack.json", json.dumps({"ver": VER, "prev": prev, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **({"names_merged": True} if one else {})}).encode())
+store.put("src/serve/pack.json", json.dumps({"ver": VER, "prev": prev, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **({"names_merged": True} if one else {}), **({"ids_merged": True} if one and N0.get("ids") is True and all((json.loads(store.get(f"src/serve/pack/{VER}/names-merged.{n}.json") or b"{}")).get("ids") is True for n in range(N0["jobs"])) else {})}).encode())
 for n, m in enumerate(M): store.put(f"src/serve/meta4.{n}.json", json.dumps(m).encode())
 print("live", VER, "before", prev, flush=True)
 for v in sorted({k.split("src/serve/pack/")[1].split("/")[0] for k, _ in store.ls("src/serve/pack/")} - {VER, prev}): print("removed old version", v, "files", store.drop(v), flush=True)
