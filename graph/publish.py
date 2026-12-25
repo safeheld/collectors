@@ -1,4 +1,4 @@
-"""Makes one finished version of the serving files live, then removes versions older than the one before it. Usage: publish.py [hold]   (VER = the version, by default this run)"""
+"""Makes one finished version of the serving files live. Older versions are kept (see the end of this file). Usage: publish.py [hold]   (VER = the version, by default this run)"""
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; M = [json.loads(store.get(f"src/serve/pack/{VER}/meta.{n}.json") or b"null") for n in range(8)]
@@ -12,4 +12,12 @@ N0 = json.loads(store.get(f"src/serve/pack/{VER}/names-merged.0.json") or b"null
 store.put("src/serve/pack.json", json.dumps({"ver": VER, "prev": prev, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **({"names_merged": True} if one else {}), **({"ids_merged": True} if one and N0.get("ids") is True and all((json.loads(store.get(f"src/serve/pack/{VER}/names-merged.{n}.json") or b"{}")).get("ids") is True for n in range(N0["jobs"])) else {})}).encode())
 for n, m in enumerate(M): store.put(f"src/serve/meta4.{n}.json", json.dumps(m).encode())
 print("live", VER, "before", prev, flush=True)
-for v in sorted({k.split("src/serve/pack/")[1].split("/")[0] for k, _ in store.ls("src/serve/pack/")} - {VER, prev}): print("removed old version", v, "files", store.drop(v), flush=True)
+# Older versions. NOTHING is removed unless KEEP_RULE=monthly is set, and that is set only once Harry has agreed the rule (no stored file is deleted without his word).
+# Under that rule a version stays if it is the live one, the one before it, the first built in its calendar month, or carries no date; the others are removed.
+vers = sorted({k.split("src/serve/pack/")[1].split("/")[0] for k, _ in store.ls("src/serve/pack/")}); built = {v: (json.loads(store.get(f"src/serve/pack/{v}/meta.0.json") or b"{}").get("built") or "") for v in vers}; first = {}
+for v in sorted(vers, key=lambda v: (built[v] or "9", v)):
+    if built[v]: first.setdefault(built[v][:7], v)
+for v in vers:
+    if v in (VER, prev): continue
+    if os.environ.get("KEEP_RULE") == "monthly" and built[v] and v not in first.values(): print("removed old version", v, "built", built[v][:10], "files", store.drop(v), flush=True)
+    else: print("older version kept", v, "built", built[v][:10] or "date not known", "(the first of its month)" if v in first.values() else "", flush=True)
