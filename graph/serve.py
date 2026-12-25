@@ -64,7 +64,7 @@ def save(o, pieces):   # one pack
     try: store.put(o, pack(pieces))
     except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, str(e)[:100], flush=True)
     finally: gate.release()
-NAMEDIR = f"/tmp/names-{JOB}"; os.makedirs(NAMEDIR, exist_ok=True); nbuf, nsize = {}, 0
+import shutil; NAMEDIR = f"/tmp/names-{VER}-{JOB}"; shutil.rmtree(NAMEDIR, ignore_errors=True); os.makedirs(NAMEDIR); nbuf, nsize = {}, 0   # begun afresh: on one machine a run never picks up the names an earlier run left behind
 def flush_names():
     global nsize
     for k, v in nbuf.items():
@@ -215,3 +215,4 @@ for x in "0123456789abcdef":
 print("aliases", sum(map(len, alias.values())), "pieces", n, "name pieces", nf, "files saved", saved, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
 store.put(f"{ROOT}/meta.{JOB}.json", json.dumps({"builds": builds, "pieces": n + nf, "files": saved, "aliases": sum(map(len, alias.values())), "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
+shutil.rmtree(NAMEDIR, ignore_errors=True)
