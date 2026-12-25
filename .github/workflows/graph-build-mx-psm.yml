@@ -1,0 +1,26 @@
+name: Graph build MX notices
+# Mexico: who each company names as its controlling owner, from the Ministry of Economy's public notice system. Hand start only.
+# The site allows 5 downloads per address every 10 minutes: one slip every 125 seconds, one run at a time, never in parallel.
+# A run reads for a little over five hours, saves what it learned, and starts the next run itself until none are left or "left" reaches 0.
+on:
+  workflow_dispatch: { inputs: { left: { default: "16", description: "how many more runs may follow this one" }, build: { default: false, type: boolean, description: "write the build even if notices are left" } } }
+permissions: { contents: read, id-token: write, actions: write }
+concurrency: { group: mx-psm, cancel-in-progress: false }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env: { MAX_SAVES: "2500" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils tesseract-ocr tesseract-ocr-spa >/dev/null
+      - run: python3 -u graph/mx_psm.py read 320 | tee /tmp/out.txt
+      - if: ${{ inputs.build }}
+        run: python3 -u graph/mx_psm.py build
+      - run: |
+          if grep -q "^DONE" /tmp/out.txt; then
+            if [ "${{ inputs.build }}" != "true" ]; then python3 -u graph/mx_psm.py build; fi
+          elif grep -q "^MORE" /tmp/out.txt && [ "${{ inputs.left }}" -gt 0 ]; then
+            gh workflow run graph-build-mx-psm.yml --repo ${{ github.repository }} --ref main -f left=$(( ${{ inputs.left }} - 1 ))
+          fi
+        env: { GH_TOKEN: "${{ github.token }}" }
