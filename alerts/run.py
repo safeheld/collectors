@@ -184,3 +184,6 @@ for client, w, watched, via, alerts in W:
 if day >= (datetime.date.today() - datetime.timedelta(days=1)).isoformat():   # deliver to every customer that set an address; an old day run again is never sent
     try: print("delivery", store.ask(f"/gh/notify?day={day}", timeout=300).decode()[:300], flush=True)
     except Exception as e: print("delivery not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
+    # signed client files are looked at again against today's lists and registers: a file whose client has changed for the worse comes due for review at once
+    try: import recheck; print("signed client files looked at again", json.dumps(recheck.run(store.ask)), flush=True)
+    except Exception as e: print("look at signed client files not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
