@@ -35,3 +35,11 @@ def link(b, r, src, url, day):
     else: st = "sound"
     return {"from": b, "to": b, "type": "accounts", "to_date": r["d"], "status": "filed", "currency": r.get("ccy") or "GBP", "figures": c, "previous": p or None, "standing": st, "flags": flags,
             **({"group_accounts": True} if r.get("group_accounts") else {}), "basis": "source_states", "ev": {"src": src, "url": url, "seen": day}}
+def history(l, years):   # the earlier years of the same company onto its accounts link: newest first, one a year, fifteen at most; never the link's own year or a later one
+    top = str((l or {}).get("to_date") or "")[:4]; seen, out = {top}, []
+    if not l or not top.isdigit(): return l
+    for y in sorted(years or [], key=lambda y: str(y.get("to_date") or ""), reverse=True):
+        k = str(y.get("to_date") or "")[:4]
+        if not k.isdigit() or k in seen or k > top or not y.get("figures"): continue
+        seen.add(k); out.append({a: y[a] for a in ("to_date", "currency", "figures", "source", "group_accounts") if y.get(a)})
+    return {**l, "history": out[:15]} if out else l

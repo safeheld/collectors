@@ -1,6 +1,7 @@
 """Danish company accounts, read from the Danish Business Authority's public record of published reports.
   dk_accounts.py CVR [CVR ...]      prints, for each company, one line a financial year with the main figures, and says what could not be read
   dk_accounts.py --json CVR ...     one JSON line a year instead
+  dk_accounts.py --company CVR ...  one JSON line a company, {"cvr", "years": [...]}, the form graph/build_dk.py takes as the company's earlier years
 Reads only, one request a second at most. Saves nothing. Only annual reports (whole financial years), the newest version of each year.
 The figures are the report's own tagged facts (XBRL): the fact for the report's own period, without any breakdown. A report filed for a group
 gives group figures under a "consolidated" tag in the Danish small-company format; then the company's own figure is taken first and the group figure is kept beside it."""
@@ -65,15 +66,24 @@ def company(cvr):
             try:
                 own, grp, cur = figures(fetch(r["xml"]), r["start"], r["end"])
                 if r.get("esef") and not (own.get("total_assets") or grp.get("total_assets")):
-                    o2, g2, c2 = figures(fetch(r["esef"]), r["start"], r["end"]); own = {**own, **o2}; grp = {**grp, **g2}; cur = sorted(set(cur) | set(c2)); row["source"] = r["esef"]
+                    o2, g2, c2 = figures(fetch(r["esef"]), r["start"], r["end"]); own = {**own, **o2}; grp = {**grp, **g2}; cur = sorted(set(cur) | set(c2)); row["source"] = r["esef"]; row["esef"] = True
                 row.update(figures=own, **({"group_figures": grp} if grp else {}), currency=cur[0] if len(cur) == 1 else (cur or None))
             except Exception as e: row["not_read"] = str(e)[:120]
         rows.append(row)
     return rows
+def years(rows):   # the years with figures, newest first: the company's own, or its group's where the report gives only those
+    out = []
+    for r in rows:
+        f, g = r.get("figures") or {}, r.get("group_figures") or {}; own = bool(set(f) - {"employees"}); use = f if own else g
+        if not set(use) - {"employees"}: continue
+        if own and "employees" not in f and "employees" in g and r.get("esef"): use = {**f, "employees": g["employees"]}   # a listed company's figures are its group's already
+        out.append({"to_date": r["period_end"], "currency": r.get("currency") if isinstance(r.get("currency"), str) else None, "figures": use, "source": r["source"], **({"group_accounts": True} if not own or r.get("esef") else {})})
+    return sorted(out, key=lambda x: x["to_date"], reverse=True)
 if __name__ == "__main__":
     A = [a for a in sys.argv[1:] if not a.startswith("--")]; js = "--json" in sys.argv
     for cvr in A:
         R = company(cvr)
+        if "--company" in sys.argv: print(json.dumps({"cvr": str(cvr), "years": years(R)}, ensure_ascii=False, separators=(",", ":"))); continue
         if js:
             for r in R: print(json.dumps(r, ensure_ascii=False))
             continue

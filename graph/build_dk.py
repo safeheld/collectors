@@ -5,7 +5,7 @@ standing and the companies it holds shares in. Prints counts only."""
 import collections, gzip, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import foreign, pycountry
-from fin import link as standing
+from fin import link as standing, history
 from resolve_keys import key
 DAY = time.strftime("%Y-%m-%d"); SRC = "dk-virk-accounts"; st = collections.Counter()
 R = {}
@@ -15,6 +15,12 @@ for p in range(4):
     for x in gzip.decompress(b).decode().split("\n"):
         if x: j = json.loads(x); R[j["cvr"]] = j
 print("reports", len(R), flush=True)
+HIST = {}   # earlier years of accounts, one line a company as registers/dk_accounts.py --company writes it; kept as text and opened only when its company is written. None saved yet: nothing changes
+for o, _ in store.ls("src/reg/dk-history/"):
+    for x in gzip.decompress(store.get(o)).decode().split("\n"):
+        m = re.match(r'\{"cvr":"(\d+)"', x)
+        if m: HIST[m[1]] = x
+print("companies with earlier years", len(HIST), flush=True)
 byname = collections.defaultdict(set)
 for c, j in R.items():
     k = key("DK", j.get("name"))
@@ -122,6 +128,7 @@ for c, j in R.items():
         for d in (q["cur"], q["prev"]):
             if k in d: d[k] = abs(d[k])
     l = standing(b, q, SRC, ev["url"], j.get("filed") or DAY)
+    if l and c in HIST: l = history(l, json.loads(HIST[c])["years"]); st["accounts_with_earlier_years"] += "history" in l
     if l: W.put("links", b, l); st["accounts"] += 1; st["standing_" + l["standing"]] += 1
     for who, role in () if full else (("x", "Executive board"), ("s", "Supervisory board")):
         for n in (j.get(who) or [])[:20]:
