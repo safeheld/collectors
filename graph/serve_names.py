@@ -9,8 +9,9 @@ sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from pack import pack, unpack
 VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; assert re.match(r"\d+$", VER); ROOT = f"src/serve/pack/{VER}"; JOB, JOBS = int(sys.argv[1]), int(sys.argv[2])
 KEYS = [f"{k:02x}" for k in range(256)]; MINE = list(range(JOB, NS, JOBS)); END = re.compile(r'"(from|to)":"((?:co|pe)_[0-9a-f]{16})"')
+have = {k for k, _ in store.ls(f"{ROOT}/")}   # only what is there is asked for
 def pieces(o):   # every piece of one pack, as text
-    b = store.get(o)
+    b = store.get(o) if o in have else None
     if not b: return
     for k in KEYS:
         z = unpack(b, k)

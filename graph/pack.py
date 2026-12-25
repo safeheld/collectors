@@ -20,3 +20,11 @@ def unpack(b, key):
         if v < m: lo = c + 1
         else: hi = c
     return None
+def entries(b):   # every piece of a pack with its key's fingerprint, in the pack's own order (the keys themselves are not kept in a pack)
+    n = struct.unpack_from("<I", b, 4)[0]; base = 8 + 16 * n
+    for c in range(n):
+        a, z, at, ln = struct.unpack_from("<IIII", b, 8 + 16 * c); yield a << 32 | z, b[base + at: base + at + ln]
+def pack_marked(pieces):   # {fingerprint: bytes} -> bytes: the same file pack() writes, for pieces known by their fingerprint only
+    K = sorted(pieces); head = bytearray(b"BPK1" + struct.pack("<I", len(K))); at = 0
+    for m in K: n = len(pieces[m]); head += struct.pack("<IIII", m >> 32, m & 0xffffffff, at, n); at += n
+    assert at < 1 << 32; return bytes(head) + b"".join(pieces[m] for m in K)

@@ -20,8 +20,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/serve_names.py ${{ matrix.job }} 8
+  merge:   # last pass: the name index of the eight parts becomes one set of files, so a search opens one file where it opened eight. If a part fails the version is not marked and the service reads the eight parts as before
+    needs: serve
+    if: ${{ inputs.jobs == '' || inputs.jobs == '[0,1,2,3,4,5,6,7]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: true
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/serve_names_merge.py ${{ matrix.job }} 16
   publish:
-    needs: [serve, names]
+    needs: [serve, names, merge]
     if: ${{ !cancelled() && needs.serve.result == 'success' && (inputs.jobs == '' || inputs.jobs == '[0,1,2,3,4,5,6,7]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
