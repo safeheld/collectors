@@ -48,8 +48,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/serve.py ${{ matrix.job }} 8
-  publish:   # a new version goes live only when all eight parts of it were saved
+  names:   # second pass: each neighbour's card goes onto the link, so a company and its neighbours' names come in one read. A part that fails leaves its packs as they were, still valid
     needs: serve
+    if: ${{ !cancelled() && needs.serve.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: true
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/serve_names.py ${{ matrix.job }} 8
+  publish:   # a new version goes live only when all eight parts of it were saved
+    needs: [serve, names]
     if: ${{ !cancelled() && needs.serve.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

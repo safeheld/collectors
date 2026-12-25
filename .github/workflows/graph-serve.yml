@@ -10,9 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/serve.py ${{ matrix.job }} 8
-  publish:
+  names:   # second pass: each neighbour's card goes onto the link. A part that fails leaves its packs as they were, still valid
     needs: serve
     if: ${{ inputs.jobs == '' || inputs.jobs == '[0,1,2,3,4,5,6,7]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: true
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/serve_names.py ${{ matrix.job }} 8
+  publish:
+    needs: [serve, names]
+    if: ${{ !cancelled() && needs.serve.result == 'success' && (inputs.jobs == '' || inputs.jobs == '[0,1,2,3,4,5,6,7]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
