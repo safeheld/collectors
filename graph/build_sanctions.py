@@ -25,7 +25,10 @@ def dday(x):   # the day a party was listed, however the publisher writes it
     if m: return m.group(0)
     m = re.match(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", x)
     return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else None
-rows = []; WALLETS, RELATED = {}, []
+rows = []; WALLETS, RELATED = {}, []; SAID, PARENT = collections.defaultdict(list), {}   # the authority's own published reasons, and the parent company it names
+def said(l, u, t):
+    t = str(t or "").strip()
+    if t and t not in SAID[(l, u)]: SAID[(l, u)].append(t)
 # OFAC SDN (CSV with remarks carrying identifiers)
 try:
     sdn = get("https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV").decode("latin-1")
@@ -100,11 +103,14 @@ try:
         if len(r) <= uidc or not r[uidc].strip(): continue
         uid = r[uidc].strip(); typ = (r[typec[0]] if typec else "").lower()
         rec = seen.setdefault(uid, {"list": "UK-FCDO", "uid": uid, "name": " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip()),
-                                    "type": "individual" if "individual" in typ else "entity", "programs": r[progc[0]] if progc and progc[0] is not None else "", "regs": []})
+                                    "type": "individual" if "individual" in typ else "entity", "programs": r[progc[0]] if progc and progc[0] is not None else "", "regs": []})   # a ship stays "entity" here, as before
         rec.setdefault("aliases", []); rec.setdefault("dob", []); rec.setdefault("countries", [])
         if dayc and dayc[0] < len(r) and dday(r[dayc[0]]): rec["listed"] = min(dday(r[dayc[0]]), rec.get("listed") or "9999")
         nm = " ".join(r[i].strip() for i in namec if i < len(r) and r[i].strip())
         if nm and nm != rec["name"]: rec["aliases"].append(nm)
+        for i in col("statement of reasons") + col("other information"): said("UK-FCDO", uid, r[i] if i < len(r) else "")
+        for i in col("parent company"):
+            if i < len(r) and r[i].strip(): PARENT.setdefault(("UK-FCDO", uid), set()).add(r[i].strip())
         for i in col("d.o.b") + col("dob"):
             if i < len(r): rec["dob"] += [int(y) for y in re.findall(r"(19\d{2}|20\d{2})", r[i] or "")]
         for i in col("nationality") + col("address country") + col("country of birth"):
@@ -139,7 +145,7 @@ try:
     for tag, typ in (("INDIVIDUAL", "individual"), ("ENTITY", "entity")):
         for e in x.iter(tag):
             f = lambda k: (e.findtext(k) or "").strip()
-            rows.append({"list": "UN", "uid": f("REFERENCE_NUMBER") or f("DATAID"), "name": " ".join(v for v in (f("FIRST_NAME"), f("SECOND_NAME"), f("THIRD_NAME")) if v),
+            said("UN", f("REFERENCE_NUMBER") or f("DATAID"), f("COMMENTS1")); rows.append({"list": "UN", "uid": f("REFERENCE_NUMBER") or f("DATAID"), "name": " ".join(v for v in (f("FIRST_NAME"), f("SECOND_NAME"), f("THIRD_NAME")) if v),
                          "type": typ, "programs": f("UN_LIST_TYPE"), "regs": [], "listed": dday(f("LISTED_ON")),
                          "dob": [int(y) for d in e.iter("INDIVIDUAL_DATE_OF_BIRTH") for y in re.findall(r"(19\d{2}|20\d{2})", " ".join(x.text or "" for x in d))],
                          "countries": [c for c in (iso(v.text) for v in list(e.iter("NATIONALITY")) + list(e.iter("COUNTRY")) for v in ([v] if v.tag == "COUNTRY" else v.iter("VALUE"))) if c],
@@ -154,7 +160,7 @@ try:
         if not uid: continue
         nm = " ".join((r.get("NameAlias_WholeName") or "").split())
         rec = seen.setdefault(uid, {"list": "EU", "uid": uid, "name": nm, "type": "individual" if (r.get("Entity_SubjectType") or r.get("Entity_SubjectType_ClassificationCode") or "").lower().startswith("p") else "entity", "programs": r.get("Entity_Regulation_Programme") or "", "regs": [], "aliases": [], "dob": [], "countries": []})
-        q = dday(r.get("Entity_DesignationDate"))
+        said("EU", uid, r.get("Entity_Remark")); q = dday(r.get("Entity_DesignationDate"))
         if q: rec["listed"] = min(q, rec.get("listed") or "9999")
         if nm and not rec["name"]: rec["name"] = nm
         elif nm and nm != rec["name"] and nm not in rec["aliases"]: rec["aliases"].append(nm)
@@ -190,6 +196,8 @@ try:
                     ps = sorted(w.findall("name-part"), key=lambda q: int(q.get("order") or 0)); nm.append(((w.get("name-type") != "primary-name"), " ".join((q.findtext("value") or "").strip() for q in ps).strip()))
                 nm = [v for _, v in sorted(nm, key=lambda q: q[0]) if v]
                 if not nm: continue
+                for q in e.iter():
+                    if q.tag in ("justification", "other-information"): said("CH-SECO", t.get("ssid"), q.text)
                 rows.append({"list": "CH-SECO", "uid": t.get("ssid"), "name": nm[0], "type": typ, "programs": prog.get(t.findtext("sanctions-set-id")) or "Swiss sanctions", "regs": [], "listed": since if since != "9999" else None, "aliases": nm[1:31],
                              "dob": [int(q.get("year")) for q in e.iter("day-month-year") if (q.get("year") or "").isdigit()], "countries": [c for c in [iso(place.get(q.get("place-id"))) for q in e.iter("address")] + [iso(q.findtext("country")) for q in e.iter("nationality")] if c]}); n += 1
     print("CH-SECO", n, dict(last), flush=True)
@@ -304,6 +312,16 @@ for lst, a, b, how in dict.fromkeys(RELATED):
     A, B = (company_bid("SANCTION", f"{x[0]}:{x[1]}") for x in (A, B)); nr += 1
     rec = {"from": A, "to": B, "type": "listed_link", "role": how[:1].upper() + how[1:].lower(), "basis": "source_states", "conf": 1.0, "method": "list_states", "ev": {"src": "sanctions-" + lst.lower(), "uid": a, "seen": time.strftime("%Y-%m-%d")}}
     W.put("links", A, rec); W.put("links", B, rec)
+# who owns or controls a listed company, as the EU, the UK, Switzerland or the UN says in its own published reasons, with the sentence it stands in
+try:
+    import stated
+    told = stated.read(rows, {k: "\n".join(v) for k, v in SAID.items() if v}, PARENT); have = {(a, b) for l, a, b, h in RELATED}; ns = collections.Counter()
+    for a, b, how, text in told:
+        A, B = company_bid("SANCTION", f"{a[0]}:{a[1]}"), company_bid("SANCTION", f"{b[0]}:{b[1]}"); ns[(a[0], how)] += 1
+        rec = {"from": A, "to": B, "type": "listed_link", "role": how, "basis": "source_states", "conf": 0.95, "method": "reasons_state", "said": text, "ev": {"src": "sanctions-" + a[0].lower(), "uid": a[1], "seen": time.strftime("%Y-%m-%d")}}
+        W.put("links", A, rec); W.put("links", B, rec)
+    print("owners stated in the published reasons", dict(ns), flush=True)
+except Exception as e: print("stated owners error", type(e).__name__, str(e)[:160], flush=True)
 # connections the Treasury states only in its published notice, not in the list file
 NOTICE = [("58287", "58284", "Owned, controlled or directed by", "sb0598"), ("58285", "58287", "Owned, controlled or directed by", "sb0598"), ("58288", "58284", "Owned by", "sb0598"),
           ("58258", "58284", "Managed by (sole manager)", "sb0598"), ("58259", "58284", "Managed by (sole manager)", "sb0598")]
