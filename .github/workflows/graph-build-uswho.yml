@@ -1,0 +1,23 @@
+name: Graph build USWHO
+# The officers of firms the United States government pays: one machine reads one year's file and saves what it found, the last puts them together. years: which years to read again
+on:
+  workflow_dispatch: { inputs: { years: { default: "[2019,2020,2021,2022,2023,2024,2025,2026,2027]" } } }
+  schedule: [{ cron: "43 2 * * 0" }]
+permissions: { contents: read, id-token: write }
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { year: "${{ fromJSON(inputs.years || '[2026,2027]') }}", kind: [contracts, assistance] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - run: python3 graph/build_uswho.py part ${{ matrix.year }} ${{ matrix.kind }}
+  merge:
+    needs: part
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_uswho.py merge

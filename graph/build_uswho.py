@@ -1,7 +1,8 @@
 """uswho-v1: who runs the companies the United States government pays, and where each one stands (USAspending award archive, Department of the Treasury, a work of the US government). Each award names the firm, its town and,
 where the firm must report them, up to five of its highest paid officers. Kept: the firm with its federal number, trading name, town, state and ZIP code, and the officers' names. Not kept: what they are paid, street, telephone.
-Private persons who receive an award are left out. Prints counts only.   Usage: build_uswho.py [first year] | build_uswho.py test <a zip file>"""
-import collections, csv, io, json, os, re, sys, time, urllib.request, zipfile
+Private persons who receive an award are left out. Prints counts only.   Usage: build_uswho.py part <year> <contracts|assistance> (reads one file and saves what it found),
+then build_uswho.py merge (puts the parts together and writes the build) | build_uswho.py test <a zip file>"""
+import collections, csv, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 ASK = "https://api.usaspending.gov/api/v2/bulk_download/list_monthly_files/"; st = collections.Counter(); F, P = {}, {}
 NEED = ["recipient_uei", "recipient_name", "action_date", "recipient_country_code", "recipient_city_name", "recipient_state_code"]; OFF = [f"highly_compensated_officer_{i}_name" for i in range(1, 6)]
@@ -26,17 +27,31 @@ def read(path):
                     elif r[d] > y[1]: y[1] = r[d]
                     elif r[d] < y[0]: y[0] = r[d]
     print(os.path.basename(path), "firms", len(F), "officer names", len(P), flush=True)
-def files():
-    now = time.gmtime(); last = now.tm_year + (now.tm_mon >= 10)
-    for y in range(int(ARGS[0]) if ARGS else 2018, last + 1):
-        for t in ("contracts", "assistance"):
-            a = json.load(urllib.request.urlopen(urllib.request.Request(ASK, data=json.dumps({"agency": "all", "fiscal_year": y, "type": t}).encode(), headers={"content-type": "application/json", "User-Agent": UA}), timeout=120))
-            for f in a.get("monthly_files") or []:
-                if f.get("fiscal_year") == y: curl(f["url"], 5000, "/tmp/award.zip"); yield "/tmp/award.zip", y, t
+def part(y, t):
+    a = json.load(urllib.request.urlopen(urllib.request.Request(ASK, data=json.dumps({"agency": "all", "fiscal_year": y, "type": t}).encode(), headers={"content-type": "application/json", "User-Agent": UA}), timeout=120)); n = 0
+    for f in a.get("monthly_files") or []:
+        if f.get("fiscal_year") == y: curl(f["url"], 5000, "/tmp/award.zip"); read("/tmp/award.zip"); os.remove("/tmp/award.zip"); n += 1
+    if not n: print("no file yet for", y, t); return
+    b = gzip.compress("\n".join([json.dumps(["F", k, *v]) for k, v in F.items()] + [json.dumps(["P", *k, *v]) for k, v in P.items()]).encode(), 5); store.put(f"src/uswho/{y}-{t}.jl.gz", b); print("saved", y, t, "firms", len(F), "officer names", len(P), "bytes", len(b), dict(st))
+def merge():
+    have = sorted(k for k, _ in store.ls("src/uswho/")); print("parts", len(have), flush=True)
+    for q in have:
+        for l in gzip.decompress(store.get(q)).decode().split("\n"):
+            r = json.loads(l) if l else None
+            if not r: continue
+            if r[0] == "F":
+                if r[1] not in F or r[2] > F[r[1]][0]: F[r[1]] = tuple(r[2:])
+            else:
+                w = (r[1], r[2]); y = P.get(w)
+                if y is None: P[w] = r[3:]
+                else:
+                    if r[4] > y[1]: y[1] = r[4]
+                    if r[3] < y[0]: y[0] = r[3]
+        print(q, "firms", len(F), "officer names", len(P), flush=True)
+    if len(have) < 6 or len(F) < 300_000: raise SystemExit("too few parts or firms: nothing written")
 if TEST: read(ARGS[0])
-else:
-    for p, y, t in files(): print(y, t, flush=True); read(p); os.remove(p)
-    if len(F) < 300_000: raise SystemExit("too few firms read: nothing written")
+elif ARGS and ARGS[0] == "part": part(int(ARGS[1]), ARGS[2]); raise SystemExit(0)
+else: merge()
 W = writer("uswho-v1"); US = {"USA", "US", ""}; run = collections.defaultdict(list); recent = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 3 * 365 * 86400))
 for (k, w), v in P.items(): run[k].append((w, *v))
 for k, (d, nm, c, town, state, zp, dba) in F.items():
