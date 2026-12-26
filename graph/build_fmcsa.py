@@ -11,7 +11,13 @@ def rows():
     if TEST: yield from csv.DictReader(open(ARGS[0], encoding="utf-8")); return
     last = "0"
     while True:   # page by page in the order of the site's own row number, so no row is missed or read twice
-        q = f"csv?$select=:id,{COLS}&$order=:id&$limit=200000" + (f"&$where=:id>'{last}'" if last != "0" else ""); d = curl(API + quote(q, safe="?=&,$:"), 900).decode("utf-8", "replace"); n = 0
+        q = f"csv?$select=:id,{COLS}&$order=:id&$limit=100000" + (f"&$where=:id>'{last}'" if last != "0" else ""); n = 0
+        for w in range(14):   # the site turns away too many questions at once: wait longer each time, never faster
+            p = subprocess.run(["curl", "-sS", "--fail", "--max-time", "900", "-A", UA, API + quote(q, safe="?=&,$:")], capture_output=True); d = p.stdout.decode("utf-8", "replace")
+            if p.returncode == 0 and '"dot_number"' in d[:400]: break
+            time.sleep(20 * (w + 1))
+        else: raise SystemExit("the site stopped answering: nothing written")
+        time.sleep(3)
         for r in csv.DictReader(io.StringIO(d, newline="")): n += 1; last = r[":id"]; yield r
         print("rows so far", st["rows"], flush=True)
         if not n: return
