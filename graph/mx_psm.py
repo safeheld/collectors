@@ -12,7 +12,7 @@ Usage: mx_psm.py read <minutes>   reads new notices for that long, saves what it
        mx_psm.py build            writes mx-psm-v1 from everything learned so far"""
 import collections, glob, gzip, html, http.cookiejar, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-STATE = "src/mx/psm/state.jl.gz"; KIND = "33"; KNAME = "Beneficiario Controlador"; PACE = 125
+STATE = "src/mx/psm/state.jl.gz"; KIND = "33"; KNAME = "Beneficiario Controlador"; PACE = 125; READER = 2   # moved on when the rules learn a new wording: what an older reader left unread is opened once more, after everything new
 MONTH = "January February March April May June July August September October November December".split()
 # ---- the site
 class S:
@@ -87,11 +87,11 @@ def owners(t):
         k=n.upper(); o=out.setdefault(k,{"name":n,"pct":None,"by":why})
         if p and not o["pct"]: o["pct"]=p
     for i,l in enumerate(L):
-        m=re.match(rf"^[-•\s\d.]*Nombre completo:?\s+({NAME})\s*$",l,re.I)
+        m=re.match(rf"^[-•\s\d.]*Nombre completo:?\s+({NAME})\s*$",l,re.I) or (re.match(rf"^[-•\s\d.]*NOMBRE(?: Y APELLIDOS)?\s*:\s*({NAME})\s*\.?$",l) if any(re.search(r"(?i)beneficiarios? controlador",x) for x in L[max(0,i-6):i]) else None)
         if m:   # a form: the percentage follows within a few lines
             p=None
-            for x in L[i+1:i+12]:
-                if re.search(r"(?i)nombre completo",x): break
+            for x in L[i+1:i+26]:
+                if re.search(r"(?i)nombre completo|^nombre\s*:",x): break
                 if re.search(r"(?i)capital|participaci[oó]n directa|titularidad|voto|acciones",x) and pct(x): p=pct(x); break
             add(m.group(1),p,"form")
     flat=re.sub(r"\s+"," ",t.replace("ﬁ","fi"))
@@ -114,6 +114,25 @@ def owners(t):
                 if re.match(r"^\d\.\s",x): break
                 if re.search(r"(?i)capital",x) and pct(x): p=pct(x); break
             add(m.group(1),p,"numbered")
+    for i,l in enumerate(L):   # "• Name, con RFC ..., quien ostenta dicho carácter en virtud de poseer participación accionaria del 33.33%"
+        m=re.match(rf"^[•▪*-]\s*({NAME}), con RFC",l)
+        if m:
+            p=None
+            for x in L[i:i+4]:
+                if x is not l and re.match(r"^[•▪*-]\s",x): break
+                if re.search(r"(?i)participaci|capital|acciones|voto",x) and pct(x): p=pct(x); break
+            add(m.group(1),p,"numbered")
+    if not out:   # "los C.C. A con Registro Federal ..., y B con Registro Federal ..., se identifican como Beneficiarios Controladores"
+        for m in re.finditer(r"(?i)\bse identifican? como beneficiarios? controlador",flat):
+            seg=flat[max(0,m.start()-1100):m.start()]; k=max(seg.rfind(" los accionistas "),seg.rfind(" los socios "),seg.rfind(" el accionista "),seg.rfind(" el socio "))
+            if k>=0:
+                for n in re.finditer(rf"({NAME}),? con (?:Registro Federal|R\.?F\.?C)",seg[k:]): add(re.sub(r"^(?:Los |C\.?\s*C\.?\s*)+","",n.group(1)),None,"sentence")
+    if not out:   # no name in the words: a shareholder table inside the notice, one row a holder ("SOCIO ... %"). Only holders of 25% or more, the law's own line for control through votes
+        for i, l in enumerate(L):
+            m = re.match(rf"^[|\[\s\d.]*({NAME})\s+[|\[]?\s*(?:[\d.,$ |]+\s+)?(\d{{1,3}}(?:[.,]\d+)?)\s*%", l)
+            if not m or not any(re.search(r"(?i)\b(socios?|accionistas?)\b", x) for x in L[max(0, i - 10):i]): continue
+            p = float(m.group(2).replace(",", "."))
+            if 25 <= p <= 100: add(m.group(1), p, "table")
     return list(out.values())
 
 def learn(pdf):   # everything kept from one slip
@@ -146,9 +165,11 @@ def read(minutes):
                     if w > 0: time.sleep(w)
                     last = time.time(); y = s.go(B + "/PSM/ServletMain?id_pub=" + m.group(1))
                     if y[:4] != b"%PDF": raise RuntimeError("not a slip")
-                    k = learn(y); R.append({"id": m.group(1), "no": c[3], "on": c[4], "co": c[0], **k}); have.add(c[3]); new += 1; st["read" if k.get("owners") else "left unread" if "rfc" in k else k["kind"]] += 1
+                    k = learn(y); R.append({"id": m.group(1), "no": c[3], "on": c[4], "co": c[0], "v": READER, **k}); have.add(c[3]); new += 1; st["read" if k.get("owners") else "left unread" if "rfc" in k else k["kind"]] += 1
                     if new % 25 == 0: save(R); print("learned", new, dict(st), flush=True)
                 first += 20
+            again = {r["no"] for r in R if "rfc" in r and not r.get("owners") and r.get("v", 1) < READER}
+            if again: print("left unread by an older reader, opened once more", len(again), flush=True); R = [r for r in R if r["no"] not in again]; have -= again; continue
             save(R); print("DONE", len(R), dict(st), flush=True); return
         except TimeoutError: break
         except urllib.error.HTTPError as e: fails += 1; print("again", e.code, flush=True); time.sleep(1200 if e.code == 429 else 60); last = time.time()
@@ -156,6 +177,11 @@ def read(minutes):
     save(R); print("MORE", len(R), "new this run", new, dict(st), flush=True)
 def build():
     W = Writer("mx-psm-v1", ["entities", "ids", "links"]); st = collections.Counter(); day = time.strftime("%Y-%m-%d"); seen = set()
+    whole = collections.defaultdict(set)   # the national business directory's companies by whole legal name, legal form included: one company there of exactly that name is the same company
+    for i in range(NS):
+        d = store.get(f"src/graph/mx-v1/entities/{i:03d}.jl.gz")
+        for l in gzip.decompress(d).decode().split("\n") if d else []:
+            if '"MX-RS:' in l: e = json.loads(l); whole["".join(norm(e.get("name")))].add(e["bid"])
     for r in load():
         if r["no"] in seen: continue
         seen.add(r["no"]); st["notices"] += 1
@@ -163,6 +189,8 @@ def build():
         d, m, y = r["on"].split("/"); cb = company_bid("MX-RFC", r["rfc"]); url = f"https://psm.economia.gob.mx/PSM/ServletMain?id_pub={r['id']}"
         W.put("entities", cb, {"bid": cb, "kind": "company", "name": r["co"].strip(' "'), "ids": [f"MX-RFC:{r['rfc']}"], "country": "MX", "ev": {"src": "mx-psm", "seen": day, "url": url}})
         W.put("ids", cb, {"id": f"MX-RFC:{r['rfc']}", "bid": cb, "method": "official_id"}); st["companies"] += 1
+        T = whole.get("".join(norm(r["co"]))) if len(r["co"]) < 62 else None   # the notice system cuts a long name off
+        if T and len(T) == 1: k = {"from": cb, "to": next(iter(T)), "type": "same_as", "method": "country+unique_legal_name", "basis": "buckingham_infers", "conf": 0.9, "ev": {"src": "buckingham-resolver", "seen": day}}; W.put("links", cb, k); W.put("links", k["to"], k); st["joined to the business directory"] += 1
         for o in r["owners"]:
             nm = " ".join(w.capitalize() if w.isupper() else w for w in o["name"].split()); pb = person_bid(f"MX-PSM-LOCAL:{r['rfc']}|{' '.join(norm(nm))}")
             W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": "MX", "method": "unresolved_local"})

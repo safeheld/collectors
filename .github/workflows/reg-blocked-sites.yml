@@ -1,0 +1,11 @@
+name: Gambling websites blocked by governments
+on:
+  workflow_dispatch: {}
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install openpyxl && sudo apt-get install -y -qq poppler-utils && python3 registers/blocked_sites.py

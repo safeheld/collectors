@@ -5,7 +5,7 @@ from core import store, NS, shard
 KIDS = collections.Counter()
 STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref", "us_legal_name+formation_state", "us_legal_name+zip", "country+legal_name+postcode", "country+exact_legal_name+postcode", "country+unique_legal_name", "icij_same_company"}
 STUB = {"country+exact_legal_name_unique", "country+web_domain_name_unique"}
-BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1", "resolve-abroad-v1", "es-v1", "sec-v1", "contracts-v1", "de-v1", "icij-v1", "usx-v1", "charity-v1", "reg3-v1")   # the only builds that write same_as
+BUILDS = ("uk-v1", "uk-hmrc-v1", "resolve-v1", "resolve-people-v1", "resolve-foreign-v1", "resolve-us-v1", "resolve-lei-v1", "resolve-abroad-v1", "es-v1", "sec-v1", "contracts-v1", "de-v1", "icij-v1", "usx-v1", "charity-v1", "reg3-v1", "mx-psm-v1")   # the only builds that write same_as
 def ahead(keys, n=12):   # the files in order, a dozen fetched at a time: nearly all the time went on waiting for one after another
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(n) as ex:

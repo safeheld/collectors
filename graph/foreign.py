@@ -14,6 +14,7 @@ def keys(c, n):   # how one number may be written on either side
     out = {n}
     if c == "BR" and len(n) >= 12: out.add(n.zfill(14)[:8].lstrip("0"))      # branch number -> company root
     if c == "JP" and len(n) == 13: out.add(n[1:].lstrip("0"))                # 13-digit corporate number = check digit + registry number
+    if c == "IN" and re.fullmatch(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}", n): out.add("IN" + n[6:12] + n[15:])   # an Indian number changes its first letters when a company lists, changes trade or class: state, year and running number stay
     return out
 def index(builds=("uk-v1", "ee-v1", "cz-v1", "ru-v1", "live-v1")):
     ix = collections.defaultdict(dict)
@@ -43,6 +44,7 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "LV" and re.match(r"\d{11}$", n): return "LV-REG:" + n
     if c == "CH" and re.match(r"(CHE)?\d{9}$", n): return "CH-UID:CHE" + n[-9:]
     if c == "IE" and re.match(r"\d{5,6}$", n): return "IE-CRO:" + n
+    if c == "IN" and re.fullmatch(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}", n): return "IN-CIN:" + n
     if c == "AU" and re.match(r"\d{11}$", n): return "AU-ABN:" + n
     if c == "RO" and re.match(r"\d{4,10}$", n): return "RO-CUI:" + n.lstrip("0")
     if c == "PL" and re.match(r"0000\d{6}$", n): return "PL-KRS:" + n

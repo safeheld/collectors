@@ -6,7 +6,7 @@ permissions: { contents: read, id-token: write }
 jobs:
   exposure:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/exposure.py
+      - run: pip install -q --break-system-packages numpy && python3 -u graph/exposure.py

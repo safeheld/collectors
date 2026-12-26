@@ -12,6 +12,10 @@ def pack(pieces):   # {key: bytes} -> bytes
     head = bytearray(b"BPK1" + struct.pack("<I", len(K))); at = 0
     for m, k in K: n = len(pieces[k]); head += struct.pack("<IIII", m >> 32, m & 0xffffffff, at, n); at += n
     assert at < 1 << 32; return bytes(head) + b"".join(pieces[k] for _, k in K)
+def places(pieces):   # {key: (first byte in the stored file, length)}: where pack() puts each piece
+    K = sorted((mark(k), k) for k in pieces); at = 8 + 16 * len(K); out = {}
+    for _, k in K: out[k] = (at, len(pieces[k])); at += len(pieces[k])
+    return out
 def unpack(b, key):
     n = struct.unpack_from("<I", b, 4)[0]; m = mark(key); lo, hi = 0, n
     while lo < hi:

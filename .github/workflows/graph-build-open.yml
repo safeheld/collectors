@@ -1,0 +1,14 @@
+name: Graph build, India and Iowa
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "in, us2", default: '["in","us2"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what || '[\"in\",\"us2\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_${{ matrix.what }}.py

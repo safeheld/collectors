@@ -7,7 +7,7 @@ import unicodedata
 from resolve_keys import key, other_script
 import groups
 canon = groups.load(skip=("resolve-lei-v1", "resolve-v1"))   # never treat our own last output as already joined
-BUILDS = {"GB": "uk-v1", "FR": "fr-v1", "EE": "ee-v1", "NO": "no-v1", "FI": "fi-v1", "LV": "lv-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "MX": "mx-v1", "JP": "jp-v1", "PL": "pl-v1", "RO": "ro-v1", "DK": "dk-v1", "UA": "ua-v1", "CO": "co-v1", "HK": "hk-v1"}
+BUILDS = {"GB": "uk-v1", "FR": "fr-v1", "EE": "ee-v1", "NO": "no-v1", "FI": "fi-v1", "LV": "lv-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "IN": "in-v1", "MX": "mx-v1", "JP": "jp-v1", "PL": "pl-v1", "RO": "ro-v1", "DK": "dk-v1", "UA": "ua-v1", "CO": "co-v1", "HK": "hk-v1"}
 FORM = {"LIMITED": "LTD", "INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO"}
 def full(c, n):   # the whole name, legal form included; names in another script are compared as written
     if other_script(n): x = re.sub(r"[\s・.,()]", "", unicodedata.normalize("NFKC", str(n))).upper().replace("證", "証").replace("髙", "高"); return f"{c}={x}" if len(x) >= 6 else None

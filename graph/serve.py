@@ -6,7 +6,7 @@ Usage: serve.py <job> <jobs>   (VER = the version, the same for every job of one
 import collections, gzip, os, sys, time, json, threading
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-import groups; from pack import pack, slot
+import groups; from pack import pack, places, slot
 VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; assert re.match(r"\d+$", VER); ROOT = f"src/serve/pack/{VER}"
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
 have = {k for k, _ in store.ls("src/graph/")}
@@ -60,8 +60,11 @@ LEADP = set("OU|OSAUHING|AKTSIASELTS|MTU|MITTETULUNDUSUHING|SIHTASUTUS|TULUNDUSU
 LEAD = {"THE", "AKTIEBOLAGET", "AKTIEBOLAG", "AB", "AS", "SOCIETE", "SA", "SAS", "SARL", "PT", "OOO", "OAO", "ZAO", "AO", "PAO", "PJSC", "JSC", "KABUSHIKI", "KAISHA", "KK", "GMBH", "NV", "BV", "OY", "FIRMA", "STE", "ETS"}
 fails, n, saved = [], 0, 0; gate = threading.Semaphore(6)   # bounded queue: a slow upload never piles the graph up in memory
 def zipped(lines): return gzip.compress(("\n".join(lines) + "\n").encode(), 6)
+WHERE = []   # where each bucket's company records start inside their pack: put together by publish.py, so that the service finds a piece without reading the pack's own list first
 def save(o, pieces):   # one pack
-    try: store.put(o, pack(pieces))
+    try:
+        store.put(o, pack(pieces))
+        if "/entities4/" in o: WHERE.extend((int(o[-2:] + k, 16), *x) for k, x in places(pieces).items())
     except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, str(e)[:100], flush=True)
     finally: gate.release()
 import shutil; NAMEDIR = f"/tmp/names-{VER}-{JOB}"; shutil.rmtree(NAMEDIR, ignore_errors=True); os.makedirs(NAMEDIR); nbuf, nsize = {}, 0   # begun afresh: on one machine a run never picks up the names an earlier run left behind
@@ -90,7 +93,7 @@ def name_out(e):
     if e.get("kind") == "company" and not e.get("alias") and not e.get("_en"):
         for x in {e.get("name"), e.get("name_local")} - {None, ""}:
             if other(x): native_out(e, x)
-    if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None, "_en": 1})   # also the English name (e.g. Japanese companies)
+    if e.get("name_en") and e.get("name_en") != e.get("name"): name_out({**e, "name": e["name_en"], "name_en": None, "_en": 1, **({"alias": "other", "legal": e.get("name")} if latin(e.get("name")) and e.get("kind") == "company" and not e.get("alias") else {})})   # also the English name (e.g. Japanese companies). Beside a name in our letters it is only another name the company filed: a small Russian company filed "ROSNEFT OIL COMPANY"
     if e.get("former_names") and e.get("kind") == "company" and not e.get("alias"):   # "Facebook Inc" finds Meta Platforms
         for f in e["former_names"][:3]:
             f = f.get("name") if isinstance(f, dict) else f
@@ -214,5 +217,7 @@ for x in "0123456789abcdef":
     if P: gate.acquire(); save(f"{ROOT}/ids.{JOB}/{x}", P); saved += 1
 print("aliases", sum(map(len, alias.values())), "pieces", n, "name pieces", nf, "files saved", saved, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
+import struct
+store.put(f"{ROOT}/where.e.{JOB}", b"".join(struct.pack("<HII", *x) for x in sorted(WHERE)))
 store.put(f"{ROOT}/meta.{JOB}.json", json.dumps({"builds": builds, "pieces": n + nf, "files": saved, "aliases": sum(map(len, alias.values())), "jobs": JOBS, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}).encode())
 shutil.rmtree(NAMEDIR, ignore_errors=True)
