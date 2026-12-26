@@ -7,17 +7,12 @@ def get(u, t=120):
         try: return urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=t).read()
         except Exception as e: err = e; time.sleep(4 * (k + 1))
     print("failed", type(err).__name__, str(err)[:80], flush=True); return b""
-print("robots", get(A + "/robots.txt")[:300])
-d = json.loads(get(A + "/api/filings?page%5Bsize%5D=200&page%5Bnumber%5D=1&sort=-date_added") or "{}"); print("filings in all", d.get("meta")); print("fields", sorted((d.get("data") or [{}])[0].get("attributes", {})))
-n = collections.Counter(); L = []; p = 1
-while p < 200:
-    d = json.loads(get(A + f"/api/filings?page%5Bsize%5D=200&page%5Bnumber%5D={p}&include=entity") or "{}")
-    if not d.get("data"): break
-    for f in d["data"]: a = f["attributes"]; n[a.get("country")] += 1; n["year " + str(a.get("period_end"))[:4]] += 1; L.append((a.get("country"), a.get("period_end"), a.get("report_url"), a.get("json_url"), a.get("package_url"), ((f.get("relationships") or {}).get("entity") or {}).get("data", {}).get("id")))
-    p += 1
-print("read", len(L), "pages", p, "entities", len({x[5] for x in L})); print(n.most_common(70))
-store.put("src/esef/probe/list.json", json.dumps(L).encode()); k = 0
-for c in ("DE", "FR", "NL", "IT", "SE", "AT", "ES", "PL"):
-    for x in sorted([x for x in L if x[0] == c and x[2] and str(x[1]) >= "2025"], key=lambda x: str(x[5]))[5:200:60][:4 if c == "DE" else 1]:
-        b = get(A + x[2], 300)
-        if b: store.put(f"src/esef/probe/{c}{k}.xhtml", b); print(c, "report bytes", len(b), flush=True); k += 1
+print("robots", get(A + "/robots.txt")[:300]); k = 0
+for c in ("DE", "IE", "GB", "FR", "NL", "IT", "SE", "AT", "ES", "PL", "FI", "BE", "DK", "NO", "LU", "GR", "PT"):
+    d = json.loads(get(A + f"/api/filings?filter%5Bcountry%5D={c}&sort=-period_end&page%5Bsize%5D=100&page%5Bnumber%5D=1") or "{}"); L = d.get("data") or []; print(c, d.get("meta"), "latest", (L or [{}])[0].get("attributes", {}).get("period_end"), flush=True)
+    for f in [f["attributes"] for f in L if str(f["attributes"].get("period_end")) >= "2024" and f["attributes"].get("json_url")][10:90:40]:
+        b = get(A + f["json_url"], 300); time.sleep(1)
+        if b:
+            j = json.loads(b); T = collections.Counter(x["dimensions"]["concept"].split(":")[1] for x in j["facts"].values() if isinstance(x.get("value"), str) and len(x["value"]) > 3000)
+            S = {x["dimensions"]["concept"].split(":")[1]: len(x["value"]) for x in j["facts"].values() if "ubsidiar" in x["dimensions"]["concept"] or "InterestsInOther" in x["dimensions"]["concept"] or "CompositionOfGroup" in x["dimensions"]["concept"]}
+            store.put(f"src/esef/probe/{k}.json", b); print(k, c, f["period_end"], "bytes", len(b), "facts", len(j["facts"]), "long texts", sum(T.values()), "on subsidiaries", S, flush=True); k += 1
