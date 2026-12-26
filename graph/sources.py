@@ -12,6 +12,7 @@ SOURCES = {
     "us-excluded-v1": ("General Services Administration, United States: exclusions from federal contracts", "US", S), "us-health-excluded-v1": ("Department of Health and Human Services, Office of Inspector General, United States: exclusions", "US", S), "mx-fake-invoices-v1": ("Tax Administration Service, Mexico: article 69-B list", "MX", S),
     "us-recalls-v1": ("Food and Drug Administration, United States: food, medicine and device recalls", "US", S), "uk-disqualified-directors-v1": ("Companies House, register of disqualified directors", "GB", S),
     "uk-employment-tribunal-v1": ("HM Courts and Tribunals Service, Employment Tribunal decisions", "GB", S), "ocds-honduras-oncae-v1": ("National Office of State Contracting, Honduras", "HN", T), "ocds-uganda-releases-v1": ("Public Procurement and Disposal of Public Assets Authority, Uganda", "UG", T), "ocds-brazil-medicamentos-transparentes-v1": ("Medicamentos Transparentes, Brazil: public purchases of medicines", "BR", T),
+    "usppp-v1": ("Small Business Administration, United States: loan programme of 2020 and 2021 (dated history)", "US", R),
     "uswho-v1": ("Department of the Treasury, United States: USAspending, officers of firms paid by the government", "US", P),
     "fmcsa-v1": ("Federal Motor Carrier Safety Administration, United States: motor carriers and their officers", "US", P), "nppes-v1": ("Centers for Medicare & Medicaid Services, United States: health care organisations, owners and authorised officials", "US", P),
     "frpart-v1": ("National register of companies and BODACC, France: named partners", "FR", P), "cachar-v1": ("Canada Revenue Agency, charity directors", "CA", P), "seins-v1": ("Finansinspektionen, Sweden: insider register", "SE", P), "nlhold-v1": ("Authority for the Financial Markets, Netherlands: substantial holdings", "NL", P),
@@ -39,4 +40,4 @@ SOURCES = {
 EVERY = {**{b: 1 for b in "notices-v1 es-v1 news-v1 cases-v1 sanctions-v1 accounts-v1 failed-v1 leifacts-v1 licences-v1".split()},
          **{b: 7 for b in ("uk-v1 fr-v1 ee-v1 no-v1 fi-v1 lv-v1 cz-v1 se-v1 ch-v1 sk-v1 au-v1 ca-v1 us-v1 ww-v1 cysi-v1 uk-hmrc-v1 br-v1-0 br-v1-1 br-v1-2 br-v1-3 sec-v1 sec-owners-v1 listings-v1 usx-v1 usfin-v1 uscare-v1 charity-v1 icij-v1 env-v1 "
                              "ecmd-v1 ny-v1 hk-v1 dk-v1 ukgone-v1 fmcsa-v1 nppes-v1 uswho-v1 uk-trade-v1 co-trade-v1 co-imports-v1 pe-trade-v1 contracts-v1 pep-v1 cfpb-v1 address-v1 labour-v1 resolve-lei-v1").split()}}
-ONE_DAY = {"ru-v1", "in-v1", "de-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read
+ONE_DAY = {"usppp-v1", "ru-v1", "in-v1", "de-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read

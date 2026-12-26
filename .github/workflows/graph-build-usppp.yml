@@ -1,0 +1,10 @@
+name: Graph build, US companies known from the loan programme of 2020 and 2021
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_usppp.py

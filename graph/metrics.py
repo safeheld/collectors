@@ -32,7 +32,7 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
             if k is None: bad += 1; continue
             if e.get("one_person"): kind[k] = "one_person_business"   # counted apart: the number of companies never includes them
             kind.setdefault(k, e.get("kind")); c = cc(e)
-            if e.get("identity") != "unresolved": reg.add(k)   # held in a register or list of its own, not only named in somebody else's record
+            if e.get("identity") != "unresolved" and not e.get("historic"): reg.add(k)   # held in a register or list of its own today, not only named in somebody else's record or known from one old file
             if c: ctry[k] = c
     ks = np.fromiter(kind.keys(), dtype=np.uint64, count=len(kind)); o = np.argsort(ks); ks = ks[o]
     kn = sorted({str(x) for x in kind.values()}); cn = sorted(set(ctry.values())); ki = {x: n for n, x in enumerate(kn)}; ci = {x: n + 1 for n, x in enumerate(cn)}
