@@ -88,5 +88,5 @@ def main():
                 done.add((x, lead)); st["links_state_register"] += 1
                 l = {"from": x, "to": lead, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.93 if same else 0.85, "method": "us_legal_name+state_register", "ev": {"src": "buckingham-resolver", "seen": seen}}
                 if not DRY: W.put("links", x, l); W.put("links", lead, l)
-    print("us", dict(st), flush=True); DRY or W.close(dict(st))
+    st = {k: int(v) for k, v in st.items()}; print("us", st, flush=True); DRY or W.close(st)
 if __name__ == "__main__": main()
