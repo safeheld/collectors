@@ -1,7 +1,7 @@
 name: New gambling websites, from the public certificate logs
 on:
   schedule: [{ cron: "17 4 * * *" }]
-  workflow_dispatch: { inputs: { most: { default: "160000", description: "files of the log to read at most, 256 certificates each" } } }
+  workflow_dispatch: { inputs: { most: { default: "160000", description: "files of the log to read at most, 256 certificates each" }, again: { default: "", description: "again: read them afresh" } } }
 permissions: { contents: read, id-token: write }
 concurrency: { group: new-gambling-sites, cancel-in-progress: false }
 jobs:
@@ -10,4 +10,4 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - run: python3 registers/new_gambling_sites.py ${{ inputs.most || '160000' }}
+      - run: python3 registers/new_gambling_sites.py ${{ inputs.most || '160000' }} ${{ inputs.again }}
