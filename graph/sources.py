@@ -16,6 +16,7 @@ SOURCES = {
     "jplic-v1": ("Ministry of Land, Infrastructure, Transport and Tourism, Japan: who signs for licensed companies", "JP", R),
     "fl-v1": ("Department of State, Florida, Division of Corporations: every company, its officers and members", "US", P),
     "epaorgs-v1": ("Environmental Protection Agency, United States: owners, operators and parent companies of regulated sites", "US", E),
+    "fcc-v1": ("Federal Communications Commission, United States: holders of radio licences, who signed for them and their owners", "US", P),
     "usown-v1": ("Cities and states of the United States that name the owner, officer or signatory: New York City, Chicago, Los Angeles, San Francisco, Seattle, Orlando, New Orleans, Norfolk, Baton Rouge, New York, Texas, Colorado, Oregon, Delaware", "US", P),
     "ustm-v1": ("Patent and Trademark Office, United States: owners of trademarks, from every country", "*", R),
     "usloans-v1": ("Small Business Administration, United States: guaranteed loans since 1991, disaster loans and grants of 2020 (dated history)", "US", R),
@@ -46,5 +47,5 @@ SOURCES = {
 # How often each build is read afresh, in days. A build that is not here is read when its publisher brings out a new file, or is a copy of one day; the coverage page then says so instead of calling it late.
 EVERY = {**{b: 1 for b in "notices-v1 es-v1 news-v1 cases-v1 sanctions-v1 accounts-v1 failed-v1 leifacts-v1 licences-v1 pl-v1".split()},
          **{b: 7 for b in ("uk-v1 fr-v1 ee-v1 no-v1 fi-v1 lv-v1 cz-v1 se-v1 ch-v1 sk-v1 au-v1 ca-v1 us-v1 cysi-v1 uk-hmrc-v1 br-v1-0 br-v1-1 br-v1-2 br-v1-3 sec-v1 sec-owners-v1 listings-v1 usx-v1 usfin-v1 uscare-v1 charity-v1 icij-v1 env-v1 "
-                             "ecmd-v1 ny-v1 hk-v1 dk-v1 ukgone-v1 fmcsa-v1 nppes-v1 uswho-v1 usbank-v1 wacon-v1 usown-v1 reg2-v1 reg3-v1 reg4-v1 reg5-v1 reg8-v1 uk-trade-v1 co-trade-v1 co-imports-v1 pe-trade-v1 cfpb-v1 address-v1 labour-v1 resolve-lei-v1").split()}}
+                             "ecmd-v1 ny-v1 hk-v1 dk-v1 ukgone-v1 fmcsa-v1 nppes-v1 uswho-v1 usbank-v1 wacon-v1 usown-v1 fcc-v1 reg2-v1 reg3-v1 reg4-v1 reg5-v1 reg8-v1 uk-trade-v1 co-trade-v1 co-imports-v1 pe-trade-v1 cfpb-v1 address-v1 labour-v1 resolve-lei-v1").split()}}
 ONE_DAY = {"usppp-v1", "usloans-v1", "ustm-v1", "ru-v1", "in-v1", "de-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read
