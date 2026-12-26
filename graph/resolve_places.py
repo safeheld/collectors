@@ -10,6 +10,7 @@ from firmname import ENDS
 DRY = "count" in sys.argv; h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big") >> 1
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdr[ae]w|merged|cancel|delinq|revok|void|expired|struck|removed|closed|ceased|liquidat|radi[eé]|deleted|bankrupt|wound", re.I)
 OUT = ("places", "resolve-", "br-one-", "au-one-", "usppp-", "usloans-", "ustm-", "usorg-", "usown-", "fcc-", "ocds-", "contracts-", "news-", "address-", "failed-", "icij-", "wdlead-", "uk-trade-", "co-trade-", "co-imports-", "pe-trade-", "ar-trade-", "epaorgs-", "cfpb-", "labour-", "sanctions-", "pep-", "accounts-", "exposure-")
+SHOPS = ("krshops-", "mxshops-", "ukfood-"); OUT += (*SHOPS, "krsell-", "krins-", "usshops-", "ecruc-", "coshops-", "fsq-")   # official lists of shops: a map place that no company claims is joined to the one shop of that name in that postcode or town, so the same shop counts once
 zipkey = lambda c, z: re.sub(r"\W", "", str(z or "").upper())[:5 if c == "US" else 12]
 def keys(e):   # name with postcode, name with town, name alone where the sign carries a company form
     c = str(e.get("country") or "")[:2].upper(); out = []
@@ -34,7 +35,7 @@ def places(t):
 def registered(t):
     b, i = t; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz"); K0, B0, F0 = [], [], []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
-        if not line or '"kind":"company"' not in line or '"unresolved"' in line or '"one_person"' in line or '"historic"' in line: continue
+        if not line or '"kind":"company"' not in line or not b.startswith(SHOPS) and '"unresolved"' in line or '"one_person"' in line or '"historic"' in line: continue
         e = json.loads(line)
         if not e.get("ids") or DEAD.search(str(e.get("status") or "")) or abroad(e) == 1 or e.get("ended") or e.get("dissolved"): continue
         c, K = keys(e); at = next((x[3:5] for x in e["ids"] if re.match(r"US-[A-Z]{2}:", x)), "")
@@ -48,21 +49,23 @@ def main():
     with get_context("fork").Pool(4) as pool: P = np.concatenate(pool.map(places, [(b, i) for b in PL for i in range(NS)], chunksize=4))
     if not len(P): raise SystemExit("no places in storage: nothing written")
     NEED = np.unique(P[:, 0]); print("place keys", len(P), "distinct", len(NEED), flush=True)
-    builds = [b for b in builds if not b.startswith(OUT)]; print("builds read", len(builds), flush=True); R = []
-    with get_context("fork").Pool(4, maxtasksperchild=40) as pool:
-        for n, r in enumerate(pool.imap_unordered(registered, [(b, i) for b in builds for i in range(NS)], chunksize=4)):
-            if r is not None: R.append(r)
-            if n % 5000 == 0: print("read", n, "of", len(builds) * NS, "hits", sum(len(x) for x in R), flush=True)
-    R = np.concatenate(R); R = R[np.argsort(R[:, 0], kind="stable")]; st = collections.Counter(); print("register hits", len(R), flush=True)
-    best = {}   # place -> company, by the surest way first
-    P = P[np.lexsort((P[:, 2], P[:, 1]))]; a, b = np.searchsorted(R[:, 0], P[:, 0], "left"), np.searchsorted(R[:, 0], P[:, 0], "right")
-    m = a < b; P, a, b = P[m], a[m], b[m]; print("places with a company of that name nearby", len(np.unique(P[:, 1])), flush=True)   # the others have nothing to join
-    for (k, x, how, land), s, e in zip(P.tolist(), a.tolist(), b.tolist()):
-        if x in best or s == e: continue
-        c = {int(q[1]) for q in R[s:e]} if e - s < 400 else ()
-        if len(c) > 1: c = {int(q[1]) for q in R[s:e] if int(q[2]) == land} or c   # an American company stands in several states' registers: the one of the place's own state
-        if len(c) != 1: st["more than one company fits"] += 1; continue
-        best[x] = (c.pop(), how)
+    st = collections.Counter(); best = {}; ALL = P[np.lexsort((P[:, 2], P[:, 1]))]   # place -> company, by the surest way first
+    for what, builds_ in (("company", [b for b in builds if not b.startswith(OUT)]), ("shop", [b for b in builds if b.startswith(SHOPS)])):
+        print(what, "builds read", len(builds_), flush=True); R = []
+        with get_context("fork").Pool(4, maxtasksperchild=40) as pool:
+            for n, r in enumerate(pool.imap_unordered(registered, [(b, i) for b in builds_ for i in range(NS)], chunksize=4)):
+                if r is not None: R.append(r)
+                if n % 5000 == 0: print("read", n, "of", len(builds_) * NS, "hits", sum(len(x) for x in R), flush=True)
+        if not R: continue
+        R = np.concatenate(R); R = R[np.argsort(R[:, 0], kind="stable")]; print("register hits", len(R), flush=True); P = ALL if what == "company" else ALL[ALL[:, 2] < 2]
+        a, b = np.searchsorted(R[:, 0], P[:, 0], "left"), np.searchsorted(R[:, 0], P[:, 0], "right")
+        m = a < b; P, a, b = P[m], a[m], b[m]; print("places with a", what, "of that name nearby", len(np.unique(P[:, 1])), flush=True)   # the others have nothing to join
+        for (k, x, how, land), s, e in zip(P.tolist(), a.tolist(), b.tolist()):
+            if x in best or s == e: continue
+            c = {int(q[1]) for q in R[s:e]} if e - s < 400 else ()
+            if len(c) > 1: c = {int(q[1]) for q in R[s:e] if int(q[2]) == land} or c   # an American company stands in several states' registers: the one of the place's own state
+            if len(c) != 1: st[f"more than one {what} fits"] += 1; continue
+            best[x] = (c.pop(), how); st["joined to a " + what] += 1
     W = Writer("resolve-places-v1", ["links"]); seen = time.strftime("%Y-%m-%d")
     for x, (y, how) in best.items():
         l = {"from": f"co_{x:016x}", "to": f"co_{y:016x}", "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": (0.9, 0.85, 0.8)[how], "method": ("place_name+postcode", "place_name+town", "place_full_legal_name")[how], "ev": {"src": "buckingham-resolver", "seen": seen}}

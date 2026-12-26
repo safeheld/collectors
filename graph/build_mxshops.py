@@ -1,0 +1,54 @@
+"""mxshops-v1: every business in Mexico with a name of its own but no company behind it on the list, from the national directory of businesses (INEGI, DENUE, all 32 states: https://www.inegi.org.mx/app/descarga/?ti=6). mx-v1 holds only the rows whose registered name carries
+a company form; this is the rest: shops, workshops, restaurants, clinics, schools, offices. INEGI's own permanent number (CLEE) is the identifier. Terms of free use: https://www.inegi.org.mx/inegi/terminos.html (copying, passing on, adapting and commercial use allowed, INEGI named).
+INEGI does not print the owner's name when the owner is a private person, so no owner is given here. Where the list gives a registered name without a company form (public bodies, schools, associations) it is kept as `legal_name`.
+Kept: name, trade, size band, since when listed, town, state, postcode, website. Not kept: street, telephone, e-mail. Left out: "no name" rows, signs that only say the trade ("Dentist"), and names that read as a private person's. Prints counts only.   Usage: build_mxshops.py [test] [state numbers]"""
+import collections, csv, io, os, re, sys, tempfile, unicodedata, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
+src = open(os.path.join(os.path.dirname(os.path.abspath(core.__file__)), "build_mx.py"), encoding="utf-8").read(); FORM = re.compile(re.search(r'FORM = re\.compile\(r"(.*?)"\)', src).group(1))   # the very rule mx-v1 uses, so the two never overlap and never leave a gap
+up = lambda s: re.sub(r"\s+", " ", re.sub(r"[.,;:\"']", " ", (s or "").upper())).strip(); flat = lambda s: unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+STOP = set("DE DEL LA LAS EL LOS Y E EN A AL CON SIN PARA POR O U UN UNA SU".split())
+TRADE = set("""ABARROTES ABARROTERA TIENDA TIENDITA MISCELANEA MINISUPER SUPER TENDEJON VENTA VENTAS COMPRA RENTA SERVICIO SERVICIOS TALLER MECANICO MECANICA AUTOMOTRIZ ELECTRICO ELECTRICA HOJALATERIA PINTURA PINTURAS VULCANIZADORA LLANTERA LLANTAS CARPINTERIA HERRERIA BALCONERIA COSTURA CONSULTORIO CONSULTORIOS DENTAL MEDICO MEDICA MEDICINA
+ GENERAL DENTISTA PSICOLOGIA PSICOLOGICO NUTRICION DESPACHO JURIDICO CONTABLE LEGAL OFICINA OFICINAS BUFETE ESTETICA UNISEX BARBERIA BARBER SHOP PELUQUERIA SALON BELLEZA UNAS APLICACION PAPELERIA REGALOS CIBER INTERNET CAFE CAFETERIA COPIAS IMPRENTA ROPA ZAPATERIA ZAPATOS CALZADO BOUTIQUE NOVEDADES MERCERIA BONETERIA PERFUMERIA JOYERIA RELOJERIA BISUTERIA
+ COCINA ECONOMICA FONDA COMIDA COMIDAS CORRIDA RAPIDA ANTOJITOS MEXICANOS TACOS TAQUERIA GORDITAS TAMALES TORTAS TORTILLERIA TORTILLAS TORTILLA MOLINO NIXTAMAL PAN PANADERIA PASTELERIA REPOSTERIA CARNICERIA POLLERIA POLLO POLLOS ASADOS ROSTIZADOS ROSTICERIA PESCADERIA MARISCOS FRUTERIA FRUTAS VERDURAS VERDURERIA LEGUMBRES CREMERIA QUESOS DULCERIA DULCES HELADOS NIEVES NEVERIA PALETAS PALETERIA AGUAS JUGOS LICUADOS
+ AGUA PURIFICADA PURIFICADORA REFRESCOS CERVEZA CERVECERIA VINOS LICORES LICORERIA DEPOSITO CANTINA BAR RESTAURANTE RESTAURANT PIZZAS PIZZERIA HAMBURGUESAS HOT DOGS SUSHI ALITAS MENUDO POZOLE BARBACOA CARNITAS ELOTES ESQUITES BIRRIA CENADURIA DESAYUNOS LONCHERIA FARMACIA HIERBAS NATURISTA PRODUCTOS LIMPIEZA ARTICULOS DESECHABLES PLASTICOS MATERIAS PRIMAS JARCIERIA FERRETERIA TLAPALERIA MATERIALES MATERIAL CONSTRUCCION TABIQUE BLOCK
+ TABIQUERA BLOQUERA LADRILLERA VIDRIERIA VIDRIOS ALUMINIO CANCELERIA PLOMERIA ELECTRICIDAD CERRAJERIA TAPICERIA REPARACION BICICLETAS MOTOS MOTOCICLETAS CELULARES ACCESORIOS COMPUTADORAS ELECTRODOMESTICOS ELECTRONICA LAVANDERIA TINTORERIA PLANCHADURIA AUTOLAVADO LAVADO AUTOS CAR WASH ESTACIONAMIENTO PENSION BANOS PUBLICOS HOTEL MOTEL ESCUELA PRIMARIA SECUNDARIA PREESCOLAR JARDIN NINOS KINDER GUARDERIA COOPERATIVA ESCOLAR ESCOLARES
+ TEMPLO IGLESIA CAPILLA GIMNASIO GYM VETERINARIA VETERINARIO MASCOTAS ALIMENTOS ALIMENTO FORRAJES FORRAJERIA SEMILLAS CEREALES FLORERIA FLORES PLANTAS VIVERO MUEBLERIA MUEBLES USADA USADO USADOS NUEVA CHATARRA RECICLADORA RECICLADOS FIERRO DESPERDICIOS CENTRO ACOPIO BODEGA LOCAL COMERCIAL PUESTO CASETA KIOSCO NOMBRE CASA HABITACION EXPENDIO HUEVO LECHE CARBON LENA GAS HIELO MAIZ FRIJOL CHILES SECOS BOTANAS FRITURAS PAPAS JUGUETES JUGUETERIA
+ OPTICA LABORATORIO CLINICO CLINICOS ANALISIS FOTOGRAFIA ESTUDIO FOTOGRAFICO ALQUILER SILLAS MESAS FIESTAS EVENTOS SOCIALES SALA MASAJES SPA TATUAJES UNIFORMES BORDADOS SERIGRAFIA TELAS CORTINAS BLANCOS LENCERIA COSMETICOS BELLEZA MAQUILLAJE REFACCIONES REFACCIONARIA AUTOPARTES ACEITES FILTROS MOFLES FRENOS TORNO SOLDADURA CASETAS TELEFONICAS TELEFONIA CREDITOS PRESTAMOS EMPENO CASADE ASESORIA""".split())
+GIVEN = set("""MARIA JOSE JUAN LUIS CARLOS JORGE FRANCISCO MIGUEL PEDRO JESUS ALEJANDRO MANUEL RICARDO ROBERTO FERNANDO DANIEL EDUARDO JAVIER RAFAEL SERGIO ANTONIO DAVID ARTURO MARTIN GERARDO ALBERTO RAUL HECTOR OSCAR ENRIQUE VICTOR ARMANDO MARIO GUADALUPE ANA MARGARITA ROSA MARTHA LETICIA PATRICIA GABRIELA ELIZABETH VERONICA ADRIANA SANDRA LAURA CLAUDIA SILVIA NORMA IRMA YOLANDA ALICIA TERESA CARMEN GLORIA ANGELICA ALEJANDRA MONICA
+ BEATRIZ ROCIO ARACELI SUSANA JULIA LUZ ELENA ERIKA ERICA KARLA DIANA ANDREA DANIELA MARISOL LILIANA NANCY BLANCA JUANA ESTHER LOURDES SOCORRO CONSUELO GRACIELA MARICELA JOSEFINA CECILIA LUCIA VICENTE ANDRES PABLO DIEGO IVAN CESAR HUGO JAIME JOEL GUILLERMO GUSTAVO ALFREDO ALFONSO RAMON RUBEN SALVADOR TOMAS FELIPE AGUSTIN IGNACIO GABRIEL MARCOS MARCO JULIO CESAR ERNESTO RODOLFO RODRIGO OMAR ISRAEL ABEL ADAN ADRIAN ALVARO ANGEL BENITO BENJAMIN
+ CRISTIAN CHRISTIAN DOMINGO EFRAIN ELIAS EMILIO ERIC ERICK ESTEBAN EUGENIO EVERARDO FABIAN FEDERICO FELIX FIDEL GILBERTO GREGORIO HORACIO HUMBERTO ISAAC ISMAEL JACINTO JOAQUIN JONATHAN JOAO LEONARDO LEONEL LORENZO MARCELO MAURICIO MAURO MOISES NICOLAS NOE OCTAVIO ORLANDO PATRICIO RENE REYNALDO ROGELIO ROMAN SAMUEL SANTIAGO SAUL SIMON ULISES URIEL VALENTIN WILFRIDO XAVIER ALMA AMALIA AMPARO AURORA BERTHA BRENDA CAROLINA CATALINA DOLORES EDITH ELSA ELVIRA EMMA ESPERANZA EVA FABIOLA FATIMA FERNANDA
+ FLOR GISELA GUILLERMINA HILDA IMELDA INES IRENE ISABEL JESSICA JUDITH KAREN LIDIA LILIA LORENA LUISA MAGDALENA MARCELA MARGARITO MARIANA MARINA MARISELA MARTINA MERCEDES MIRIAM NATALIA NORA OFELIA OLGA OLIVIA PAOLA PAULA PERLA PILAR RAQUEL REBECA REYNA ROSALBA ROSALIA ROSARIO RUTH SARA SOFIA SOLEDAD SONIA TANIA VALERIA VANESSA VICTORIA VIRGINIA VIVIANA XIMENA YADIRA YESENIA""".split())
+TITLE = re.compile(r"^(DR|DRA|LIC|ING|ARQ|CP|C P|MTRO|MTRA|PROF|PROFA|PSIC|QFB|MVZ|SR|SRA|DOCTOR|DOCTORA|LICENCIADO|LICENCIADA|NOTARIO|CD|L N|LN) ")
+def person(w, s):   # does the sign read as a private person's name?
+    t = re.sub(TITLE, "", s); v = t.split()
+    if t != s and v and all(x.isalpha() for x in v) and not set(v) & TRADE: return True   # "DR JUAN PEREZ"
+    k = [i for i, x in enumerate(w) if x in GIVEN and i + 2 < len(w)]
+    if re.search(r"\b(DR|DRA|LIC|DOCTOR|DOCTORA|DENTISTA|CONSULTORIO|DESPACHO|NOTARIA|NOTARIO|PSIC|PSICOLOGO|PSICOLOGA|CONTADOR|ABOGADO|C P|ING|ARQ)\b", s) and any(x in GIVEN for x in w): return True   # a practice under the practitioner's name
+    return 2 <= len(w) <= 5 and all(x.isalpha() for x in w) and w[0] in GIVEN and not set(w) & TRADE and len(w) >= 3
+SIZE = {"0 a 5 personas": "0 to 5", "6 a 10 personas": "6 to 10", "11 a 30 personas": "11 to 30", "31 a 50 personas": "31 to 50", "51 a 100 personas": "51 to 100", "101 a 250 personas": "101 to 250", "251 y más personas": "251 or more"}
+W = writer("mxshops-v1"); st = collections.Counter(); by = collections.Counter(); size = collections.Counter(); seen = set(); show = []; fresh = ""
+for n in [a.zfill(2) for a in ARGS] or [f"{i:02d}" for i in range(1, 15)] + ["15_1", "15_2"] + [f"{i:02d}" for i in range(16, 33)]:   # the State of Mexico comes in two files
+    T = tempfile.mktemp(suffix=".zip"); curl(f"https://www.inegi.org.mx/contenidos/masiva/denue/denue_{n}_csv.zip", 1800, T)
+    if not zipfile.is_zipfile(T): raise SystemExit(f"state {n} is not where it was: nothing written")
+    z = zipfile.ZipFile(T)
+    for f in [i for i in z.namelist() if i.lower().endswith(".csv") and "conjunto_de_datos" in i.lower()]:
+        rd = csv.reader(io.TextIOWrapper(z.open(f), "latin-1", newline="")); h = [x.lower() for x in next(rd)]; ix = {k: i for i, k in enumerate(h)}
+        if not {"clee", "nom_estab", "raz_social", "nombre_act", "municipio"} <= set(ix): raise SystemExit("the columns have changed: nothing written")
+        for r in rd:
+            g = lambda k: r[ix[k]].strip() if ix[k] < len(r) else ""; st["establishments read"] += 1; rs = up(g("raz_social"))
+            if rs and FORM.search(rs): st["held through a company (mx-v1)"] += 1; continue
+            clee = g("clee"); nm = clean(g("nom_estab")).strip(" .,-*\"'"); s = flat(up(nm)); w = s.split(); fresh = max(fresh, g("fecha_alta")[:7])
+            if not clee or clee in seen: st["no number, or twice"] += 1; continue
+            if len(nm) < 2 or "SIN NOMBRE" in s or not re.search(r"[A-Z]{2}|\d", s): st["no name"] += 1; continue
+            if not [x for x in w if x not in STOP and x not in TRADE and len(x) > 1]: st["a sign that only says the trade"] += 1; continue
+            if not rs and person(w, s): st["names that may be a person's, left out"] += 1; continue
+            seen.add(clee); b = company_bid("MX-CLEE", clee); web = re.sub(r"^(https?://)?(www\.)?", "", g("www").lower()).split("/")[0]; since = g("fecha_alta")[:7]
+            W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "legal_name": clean(g("raz_social")) if rs and flat(rs) != s else None, "ids": [f"MX-CLEE:{clee}"], "country": "MX", "status": "active", "region": clean(g("entidad")).title(), "city": clean(g("municipio")).title(), "postcode": g("cod_postal") or None,
+                "activity": g("nombre_act"), "activity_code": g("codigo_act"), "employees_band": SIZE.get(g("per_ocu"), g("per_ocu")) or None, "listed_since": since or None, "website": web if re.fullmatch(r"(?!.*(facebook|instagram)\.)[a-z0-9\-.]+\.[a-z]{2,10}", web) else None, "ev": {"src": "mx-inegi-denue", "seen": DAY, "url": "https://www.inegi.org.mx/app/mapa/denue/"}}))
+            W.put("ids", b, {"id": f"MX-CLEE:{clee}", "bid": b, "method": "official_id"}); st["businesses"] += 1; st["with a registered name"] += bool(rs); st["more than 10 people"] += g("per_ocu")[:2] in ("11", "31", "51", "10", "25"); by[n] += 1
+            if TEST and st["businesses"] % 90001 == 7: show.append((nm, g("nombre_act")[:40]))
+    os.unlink(T); print(n, dict(st), flush=True)
+print("newest listing", fresh, by.most_common(8), "\n", show[:60], flush=True)
+if not ARGS and not TEST and st["businesses"] < 3_000_000: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if ARGS and not TEST: raise SystemExit("some states alone are for a trial: nothing written")
+W.close({**dict(st), "newest_listing": fresh})

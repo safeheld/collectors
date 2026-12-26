@@ -24,7 +24,7 @@ def read(b, kind, i):
     if d is None: raise RuntimeError("listed but missing: " + p)
     for line in gzip.decompress(d).decode().split("\n"):
         if line: yield line
-LISTED = ("usorg-", "places", "pdlorg-", "krnps-", "catm-", "ustm-")   # businesses that have a record of their own in a published list which is not a company register: counted on a line of their own
+LISTED = ("usorg-", "places", "pdlorg-", "krnps-", "catm-", "ustm-", "krshops-", "mxshops-", "ukfood-", "krins-", "fsq-")   # businesses that have a record of their own in a published list which is not a company register: counted on a line of their own
 def ents(i):   # one shard over every build: an entity always lives in the shard of its ID
     kind, ctry, reg, lst, bad = {}, {}, set(), set(), 0
     for b in builds:

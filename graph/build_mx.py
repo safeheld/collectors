@@ -9,8 +9,8 @@ UA = {"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}
 FORM = re.compile(r"\b(S ?A ?B?( DE C ?V)?|SAPI|S DE R ?L|SRL|S ?C ?(DE R ?L|DE C ?V)?|A ?C|I ?A ?P|SOFOM|SOFIPO|SPR( DE R ?L)?|SCL|SCP|SAS|SNC|ABP|S EN C)\b")
 def clean(s): return re.sub(r"\s+", " ", re.sub(r"[.,;:\"']", " ", (s or "").upper())).strip()
 W = Writer("mx-v1", ["entities", "ids", "links"]); st = collections.Counter(); day = time.strftime("%Y-%m-%d"); seen = set()
-for n in range(1, 33):
-    ent = f"{n:02d}"; u = f"https://www.inegi.org.mx/contenidos/masiva/denue/denue_{ent}_csv.zip"
+for ent in [*(f"{i:02d}" for i in range(1, 15)), "15_1", "15_2", *(f"{i:02d}" for i in range(16, 33))]:   # the State of Mexico comes in two files
+    u = f"https://www.inegi.org.mx/contenidos/masiva/denue/denue_{ent}_csv.zip"
     tf = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
     for attempt in range(3):
         try:
@@ -23,10 +23,10 @@ for n in range(1, 33):
         except Exception as e: print(ent, "retry", type(e).__name__, flush=True); tf.seek(0); tf.truncate()
     tf.close()
     try: z = zipfile.ZipFile(tf.name)
-    except Exception as e: print(ent, "bad zip", flush=True); continue
+    except Exception as e: raise SystemExit(f"{ent} is not a zip file: nothing written")
     for f in [i for i in z.namelist() if i.lower().endswith(".csv") and "conjunto_de_datos" in i.lower()]:
         rd = csv.reader(io.TextIOWrapper(z.open(f), encoding="latin-1")); h = [x.upper() for x in next(rd)]
-        if n == 1: print("header", h, flush=True)
+        if ent == "01": print("header", h, flush=True)
         ix = {k: i for i, k in enumerate(h)}; g = lambda r, k: (r[ix[k]].strip() if k in ix and ix[k] < len(r) else "") or None
         for r in rd:
             st["establishments_read"] += 1
