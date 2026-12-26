@@ -1,5 +1,5 @@
 name: Regulatory registers
-on: { workflow_dispatch: {}, schedule: [{ cron: "37 6 * * 1" }] }
+on: { workflow_dispatch: {}, schedule: [{ cron: "37 20 * * *" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   fetch:
