@@ -31,6 +31,7 @@ SOURCES = {
     "itrui-v1": ("Institute for the Supervision of Insurance, Italy: insurance agencies and brokers and who answers for them", "IT", P), "jpfund-v1": ("Financial Services Agency, Japan: private fund operators and their officers", "*", P),
     "ofacwho-v1": ("Office of Foreign Assets Control, United States: who owns, controls or leads each listed company", "*", P),
     "places-v1": ("Overture Maps Foundation, open map of places of business in regulated trades (not a company register)", "*", M),
+    **{f"placesx-v1-{i}": ("Overture Maps Foundation, open map of places of business in every other trade (not a company register)", "*", M) for i in range(8)},
     "nyall-v1": ("Department of State, New York: companies that have closed, with the day and the way they ended", "US", R),
     "fcc-v1": ("Federal Communications Commission, United States: holders of radio licences, who signed for them and their owners", "US", P),
     "usown-v1": ("Cities and states of the United States that name the owner, officer or signatory: New York City, Chicago, Los Angeles, San Francisco, Seattle, Orlando, New Orleans, Norfolk, Baton Rouge, New York, Texas, Colorado, Oregon, Delaware", "US", P),

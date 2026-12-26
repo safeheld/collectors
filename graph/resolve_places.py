@@ -9,7 +9,7 @@ from resolve_keys import key, skey, abroad, SUF
 from firmname import ENDS
 DRY = "count" in sys.argv; h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big") >> 1
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdr[ae]w|merged|cancel|delinq|revok|void|expired|struck|removed|closed|ceased|liquidat|radi[eé]|deleted|bankrupt|wound", re.I)
-OUT = ("places-", "resolve-", "br-one-", "au-one-", "usppp-", "usloans-", "ustm-", "usorg-", "usown-", "fcc-", "ocds-", "contracts-", "news-", "address-", "failed-", "icij-", "wdlead-", "uk-trade-", "co-trade-", "co-imports-", "pe-trade-", "ar-trade-", "epaorgs-", "cfpb-", "labour-", "sanctions-", "pep-", "accounts-", "exposure-")
+OUT = ("places", "resolve-", "br-one-", "au-one-", "usppp-", "usloans-", "ustm-", "usorg-", "usown-", "fcc-", "ocds-", "contracts-", "news-", "address-", "failed-", "icij-", "wdlead-", "uk-trade-", "co-trade-", "co-imports-", "pe-trade-", "ar-trade-", "epaorgs-", "cfpb-", "labour-", "sanctions-", "pep-", "accounts-", "exposure-")
 zipkey = lambda c, z: re.sub(r"\W", "", str(z or "").upper())[:5 if c == "US" else 12]
 def keys(e):   # name with postcode, name with town, name alone where the sign carries a company form
     c = str(e.get("country") or "")[:2].upper(); out = []
@@ -22,8 +22,8 @@ def keys(e):   # name with postcode, name with town, name alone where the sign c
         if len(t) > 2 and two: out.append((h64(f"{k}|t{t}"), 1))
         if two and (len(w) > 1 and any(x in ENDS or x in SUF - {"S", "A", "DE", "THE", "CO", "SE", "AS"} for x in w[1:]) or "|=" in k): out.append((h64(f"{k}|n"), 2))
     return c, set(out)
-def places(i):
-    d = store.get(f"src/graph/places-v1/entities/{i:03d}.jl.gz"); out = []
+def places(t):
+    d = store.get(f"src/graph/{t[0]}/entities/{t[1]:03d}.jl.gz"); out = []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
         if not line: continue
         e = json.loads(line)
@@ -44,10 +44,11 @@ def registered(t):
     return np.stack([K0[m], np.array(B0, dtype=np.uint64)[m], np.array(F0, dtype=np.uint64)[m]], 1) if m.any() else None
 def main():
     global NEED
-    with get_context("fork").Pool(4) as pool: P = np.concatenate(pool.map(places, range(NS)))
+    builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); PL = [b for b in builds if b.startswith("places")]; print("lists of places", PL, flush=True)
+    with get_context("fork").Pool(4) as pool: P = np.concatenate(pool.map(places, [(b, i) for b in PL for i in range(NS)], chunksize=4))
     if not len(P): raise SystemExit("no places in storage: nothing written")
     NEED = np.unique(P[:, 0]); print("place keys", len(P), "distinct", len(NEED), flush=True)
-    builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); builds = [b for b in builds if not b.startswith(OUT)]; print("builds read", len(builds), flush=True); R = []
+    builds = [b for b in builds if not b.startswith(OUT)]; print("builds read", len(builds), flush=True); R = []
     with get_context("fork").Pool(4, maxtasksperchild=40) as pool:
         for n, r in enumerate(pool.imap_unordered(registered, [(b, i) for b in builds for i in range(NS)], chunksize=4)):
             if r is not None: R.append(r)
@@ -55,6 +56,7 @@ def main():
     R = np.concatenate(R); R = R[np.argsort(R[:, 0], kind="stable")]; st = collections.Counter(); print("register hits", len(R), flush=True)
     best = {}   # place -> company, by the surest way first
     P = P[np.lexsort((P[:, 2], P[:, 1]))]; a, b = np.searchsorted(R[:, 0], P[:, 0], "left"), np.searchsorted(R[:, 0], P[:, 0], "right")
+    m = a < b; P, a, b = P[m], a[m], b[m]; print("places with a company of that name nearby", len(np.unique(P[:, 1])), flush=True)   # the others have nothing to join
     for (k, x, how, land), s, e in zip(P.tolist(), a.tolist(), b.tolist()):
         if x in best or s == e: continue
         c = {int(q[1]) for q in R[s:e]} if e - s < 400 else ()

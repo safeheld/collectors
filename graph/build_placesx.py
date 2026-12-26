@@ -57,6 +57,8 @@ cur = c.execute("select n,en,b,w,t,z,r,co,c,h,cf,k from p order by co, k, t, cf 
 def out(L):   # every place in one country under one sign: a chain is one record with its number of outlets, a single firm one record a town
     r0 = L[0]; nm = tidy(r0["n"])
     if len(nm) < 3 or len(nm) > 120 or not re.search(r"[^\W\d_]{2}", nm): st["no usable name"] += len(L); return
+    w0 = norm(nm)
+    if len(w0) == 1 and TRADE.search(w0[0]) and len(w0[0]) <= 14 and not r0["b"]: st["a sign that only says the trade"] += len(L); return   # "Hotel", "Clinic"
     if person(nm, r0["h"] or [], r0["b"]): st["names that may be a person's, left out"] += len(L); return
     towns = collections.OrderedDict()
     for r in L: towns.setdefault((r["t"] or r["z"] or "").casefold(), []).append(r)
