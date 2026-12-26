@@ -1,0 +1,21 @@
+name: Register, Japan, who signs for licensed companies
+on:
+  workflow_dispatch: { inputs: { parts: { default: '["con 1 12","con 13 13","con 14 27","con 28 47","re 1 12","re 13 13","re 14 27","re 28 47"]' }, build: { default: "yes" } } }
+  schedule: [{ cron: "43 1 3 * *" }]
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { p: "${{ fromJSON(inputs.parts || '[\"con 1 12\",\"con 13 13\",\"con 14 27\",\"con 28 47\",\"re 1 12\",\"re 13 13\",\"re 14 27\",\"re 28 47\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/jp_licences.py ${{ matrix.p }}
+  build:
+    needs: read
+    if: ${{ !cancelled() && (inputs.build || 'yes') == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_jplic.py

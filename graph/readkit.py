@@ -35,3 +35,11 @@ def curl(url, timeout=900, to=None):
         if r.returncode == 0: return r.stdout
         time.sleep(5 * (t + 1))
     raise SystemExit("not reachable, nothing written: " + url[:120])
+def person_name(last_first):   # "DOE, JANE Q" -> "Jane Q Doe"
+    a, _, b = clean(last_first).partition(","); n = clean(f"{b} {a}") if b.strip() else clean(a); return n.title() if n.isupper() or n.islower() else n
+def socrata(domain, dataset, page=50000, limit=None, where=None):   # every row of an open-data table, page by page in a fixed order
+    off = 0
+    while True:
+        rows = list(csv.DictReader(io.StringIO(curl(f"https://{domain}/resource/{dataset}.csv?$limit={page}&$offset={off}&$order=:id" + (f"&$where={where}" if where else "")).decode("utf-8-sig", "replace"))))
+        yield from rows; off += len(rows)
+        if len(rows) < page or (limit and off >= limit): return
