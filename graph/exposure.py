@@ -49,7 +49,7 @@ def main(only):
             if j % 2560 == 2559: print("files", j + 1, "of", len(keys), "stated shares", n, flush=True)
     F, T, S, P = (np.concatenate([r[k] for r in R]) for k in range(4)); R.clear()
     # one company under two official records is one company
-    C = {num(a): num(b) for a, b in canon.items() if a.startswith("co_") and a != b}; ck = np.array(sorted(C), "u8"); cv = np.array([C[int(x)] for x in ck], "u8")
+    ck, cv = canon.arrays("co_"); m_ = ck != cv; ck, cv = ck[m_], cv[m_]
     def led(X, skip=None):
         if not len(ck): return X
         at = np.searchsorted(ck, X); at[at == len(ck)] = 0; hit = ck[at] == X
