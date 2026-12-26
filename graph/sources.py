@@ -14,6 +14,7 @@ SOURCES = {
     "uk-employment-tribunal-v1": ("HM Courts and Tribunals Service, Employment Tribunal decisions", "GB", S), "ocds-honduras-oncae-v1": ("National Office of State Contracting, Honduras", "HN", T), "ocds-uganda-releases-v1": ("Public Procurement and Disposal of Public Assets Authority, Uganda", "UG", T), "ocds-brazil-medicamentos-transparentes-v1": ("Medicamentos Transparentes, Brazil: public purchases of medicines", "BR", T),
     "usbank-v1": ("Federal Deposit Insurance Corporation, United States: every insured bank and the holding company at the top of its group", "US", R), "wacon-v1": ("Department of Labor and Industries, Washington State: owners and officers of licensed contractors", "US", R),
     "jplic-v1": ("Ministry of Land, Infrastructure, Transport and Tourism, Japan: who signs for licensed companies", "JP", R),
+    "fl-v1": ("Department of State, Florida, Division of Corporations: every company, its officers and members", "US", P),
     "usloans-v1": ("Small Business Administration, United States: guaranteed loans since 1991, disaster loans and grants of 2020 (dated history)", "US", R),
     "usppp-v1": ("Small Business Administration, United States: loan programme of 2020 and 2021 (dated history)", "US", R),
     "uswho-v1": ("Department of the Treasury, United States: USAspending, officers of firms paid by the government", "US", P),

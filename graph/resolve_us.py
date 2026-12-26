@@ -16,8 +16,8 @@ def name(n):
     s = " ".join(REP.get(w, w) for w in norm(n)); s = re.sub(r"\bL L C\b", "LLC", s); s = re.sub(r"\bL L P\b", "LLP", s); s = re.sub(r"\bL P\b", "LP", s)
     return re.sub(r"^THE ", "", s)
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed", re.I)
-SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12, "VA": 13, "DC": 14, "IA": 15, "FMC": 16, "NPI": 17, "EPA": 18, "XCL": 19, "XHL": 20, "UEI": 21, "PPP": 22, "FDI": 23, "WAC": 24, "SBA": 25}
-STREG = {SRC[x] for x in ("CO", "CT", "NY", "OR", "PA", "TX", "AK", "VA", "DC", "IA")}; SIDE = {"fmcsa-v1": "FMC", "nppes-v1": "NPI", "us-epa-waste-v1": "EPA", "us-excluded-v1": "XCL", "us-health-excluded-v1": "XHL", "uswho-v1": "UEI", "usppp-v1": "PPP", "usbank-v1": "FDI", "wacon-v1": "WAC", "usloans-v1": "SBA"}; FORMED = re.compile(r"\b(LLC|INC|CORP|LTD|LLP|LP|PLLC|PC|PLLP|PA|LLLP)$")
+SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12, "VA": 13, "DC": 14, "IA": 15, "FMC": 16, "NPI": 17, "EPA": 18, "XCL": 19, "XHL": 20, "UEI": 21, "PPP": 22, "FDI": 23, "WAC": 24, "SBA": 25, "FL": 26}
+STREG = {SRC[x] for x in ("CO", "CT", "NY", "OR", "PA", "TX", "AK", "VA", "DC", "IA", "FL")}; SIDE = {"fmcsa-v1": "FMC", "nppes-v1": "NPI", "us-epa-waste-v1": "EPA", "us-excluded-v1": "XCL", "us-health-excluded-v1": "XHL", "uswho-v1": "UEI", "usppp-v1": "PPP", "usbank-v1": "FDI", "wacon-v1": "WAC", "usloans-v1": "SBA"}; FORMED = re.compile(r"\b(LLC|INC|CORP|LTD|LLP|LP|PLLC|PC|PLLP|PA|LLLP)$")
 h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
 def scan(t):
     b, i = t; out = []
@@ -43,7 +43,7 @@ DRY = "count" in sys.argv   # count only, nothing written
 def main():
     parts = []
     with get_context("fork").Pool(4, maxtasksperchild=16) as pool:
-        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", *SIDE) for i in range(NS)])):
+        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "fl-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", *SIDE) for i in range(NS)])):
             if r: parts.append(r)
     A, Z, B, N, C, S, L, H = (np.concatenate([p[k] for p in parts]) for k in range(8)); del parts
     print("records", len(B), "with formation state", int((A > 0).sum()), "with ZIP", int((Z > 0).sum()), flush=True)

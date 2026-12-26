@@ -1,0 +1,21 @@
+name: Graph build, Florida
+# Florida gives its whole register away behind a public sign-in. The sign-in is kept in this project's secrets, typed there by the owner of the project; without it the job stops at once.
+on:
+  workflow_dispatch: {}
+  schedule: [{ cron: "17 6 8 1,4,7,10 *" }]
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the quarterly file
+        env: { FL_USER: "${{ secrets.FL_USER }}", FL_PASS: "${{ secrets.FL_PASS }}" }
+        run: |
+          [ -n "$FL_USER" ] && [ -n "$FL_PASS" ] || { echo "the sign-in has not been entered yet"; exit 1; }
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; sudo apt-get install -y -q sshpass >/dev/null; mkdir -p /tmp/fl; df -h / | tail -1
+          export SSHPASS="$FL_PASS"
+          printf 'ls -l doc/quarterly/cor\nget doc/quarterly/cor/cordata.zip /tmp/fl/cordata.zip\n' | sshpass -e sftp -oStrictHostKeyChecking=accept-new -oPreferredAuthentications=password,keyboard-interactive "$FL_USER@sftp.floridados.gov" | grep -v "$FL_USER" || true
+          ls -l /tmp/fl; unzip -l /tmp/fl/cordata.zip | tail -13
+      - run: python3 graph/build_fl.py /tmp/fl
