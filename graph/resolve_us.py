@@ -42,7 +42,7 @@ DRY = "count" in sys.argv   # count only, nothing written
 def main():
     parts = []
     with get_context("fork").Pool(4, maxtasksperchild=16) as pool:
-        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "fl-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", *SIDE) for i in range(NS)])):
+        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "fl-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", "nyall-v1", *SIDE) for i in range(NS)])):
             if r: parts.append(r)
     A, Z, B, N, C, S, L, H = (np.concatenate([p[k] for p in parts]) for k in range(8)); del parts
     print("records", len(B), "with formation state", int((A > 0).sum()), "with ZIP", int((Z > 0).sum()), flush=True)
