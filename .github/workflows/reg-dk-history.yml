@@ -1,0 +1,17 @@
+name: Denmark, earlier years of accounts
+on: { workflow_dispatch: { inputs: { from: { default: index, description: "index, or read to go on with what is left" } } } }
+permissions: { contents: read, id-token: write }
+concurrency: { group: dk-history, cancel-in-progress: false }
+jobs:
+  index:
+    if: inputs.from == 'index'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps: [{ uses: actions/checkout@v4 }, { run: python3 registers/denmark.py hindex }]
+  read:
+    needs: index
+    if: ${{ !cancelled() && needs.index.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { p: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps: [{ uses: actions/checkout@v4 }, { run: "python3 registers/denmark.py hread ${{ matrix.p }} 8" }]
