@@ -90,7 +90,7 @@ def main():
         for x in rd(f"src/notices/contracts/gb/{y}.tsv.gz"):
             if len(x) >= 7: put("GB", x[1], x[0], "GB", x[2], "gb-contracts-finder", "GBP", f(x[4]), int(f(x[3]) or 1), x[5], x[6])
     for o, _ in store.ls("src/notices/contracts/more/"):   # contracts/more.py: buyer, country, supplier, number, country, value, currency, awards, first, last
-        n, s = 0, re.sub(r"-\d{4}$", "", o.split("/")[-1].split(".")[0])
+        n, s = 0, re.sub(r"-\d{4}(-\d\d)?$", "", o.split("/")[-1].split(".")[0])
         for x in rd(o):
             if len(x) >= 10: n += 1; put(cc2(x[4]), x[3], x[2], cc2(x[1]), x[0], s, x[6] or "EUR", f(x[5]), int(f(x[7]) or 1), x[8] or None, x[9] or None)
         print("more", o.split("/")[-1], n, len(W1), flush=True)
