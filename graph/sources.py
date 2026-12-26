@@ -2,6 +2,7 @@
 Used by metrics.py to publish coverage, so the product can state for every source when it was last read."""
 R, P, I, S, T, F, E, N = "Company register", "Ownership and officers", "Insolvency and court notices", "Sanctions and enforcement", "Trade and contracts", "Financials", "Emissions and environment", "News"
 SOURCES = {
+    "fmcsa-v1": ("Federal Motor Carrier Safety Administration, United States: motor carriers and their officers", "US", P), "nppes-v1": ("Centers for Medicare & Medicaid Services, United States: health care organisations, owners and authorised officials", "US", P),
     "frpart-v1": ("National register of companies and BODACC, France: named partners", "FR", P), "cachar-v1": ("Canada Revenue Agency, charity directors", "CA", P), "seins-v1": ("Finansinspektionen, Sweden: insider register", "SE", P), "nlhold-v1": ("Authority for the Financial Markets, Netherlands: substantial holdings", "NL", P),
     # licences: Licence Ouverte 2.0; Open Government Licence Canada; FI and AFM allow reuse with the source named; Companies House data is free to reuse
     **{f"uk-officers-v1-{i}": ("Companies House, directors and secretaries", "GB", P) for i in range(4)},
