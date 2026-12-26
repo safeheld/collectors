@@ -3,7 +3,7 @@ who took them over, and the partners named by limited partnerships. New York Dep
 n9v6-gdp6 is the list of active ones, held in us-v1 and left alone here). Prints counts only.   Usage: build_nyall.py [test]"""
 import collections, csv, io, os, re, sys, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import foreign
-from resolve_us import ST
+from states import ST
 st = collections.Counter(); most = 300_000 if TEST else None; D = "data.ny.gov"; FULL = {v: k.title() for k, v in ST.items() if k != "WASHINGTON D C"}
 def table(ds, cols, where=None, page=50000):
     off = 0
