@@ -64,6 +64,20 @@ def lines(b):   # one address a line, then the coin; forks of Bitcoin that share
     return out
 LISTS = [("bitfinex", "https://raw.githubusercontent.com/bitfinexcom/pub/main/wallets.txt", lines, today), ("binance", "https://www.binance.com/bapi/apex/v1/public/apex/market/por/address", feed, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today),
          ("kucoin", "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", words, "2022-11-11")]
+def pages(_):   # Bitstamp's own transparency feed, a hundred lines a page. Coins that share Bitcoin's address form are left out
+    out, seen = [], set()
+    for p in range(1, 60):
+        try: W = json.loads(get(f"https://www.bitstamp.net/api/v2/wallet_transparency/?per_page=100&page={p}"))["wallets"]
+        except (ValueError, KeyError): break
+        new = {(x["network"], x["address"]) for L in W.values() for x in L} - seen
+        if not new: break
+        seen |= new; out += [a for n, a in new if n in ("bitcoin", "ethereum", "trx", "arbitrum-one", "base", "bsc", "polygon", "op-mainnet", "avalanche-c-chain")]
+    return out
+def reserve(b): return [x["address"] for x in json.loads(b).get("reserveAddresses", [])] if b else []
+def after(word): return lambda b: [a for a in words(b[b.find(word):]) if not a.startswith("0x")] if word in b else []
+def evmbtc(b): return [a for l in b.decode("utf8", "ignore").splitlines() for a in words(l.encode()) if re.search(r"(?i),(evm|btc|bitcoin|tron|trx|ethereum),", l)]
+LISTS += [("bitstamp", "https://www.bitstamp.net/api/v2/wallet_transparency/", pages, today), ("swissborg", "https://raw.githubusercontent.com/SwissBorg/pub/main/swissborg-wallets.csv", evmbtc, today), ("cex-io", "https://blog.cex.io/wallet-address-list", words, today),
+          ("flipster", "https://flipster.io/support/proof-of-reserves", words, today), ("coinbase", "https://www.coinbase.com/cbbtc/proof-of-reserves.json", reserve, today), ("circle", "https://www.circle.com/cirbtc", after(b"BTC reserve addresses"), today)]
 URLS = {"okx": "https://www.okx.com/proof-of-reserves"}
 for who, u, read, day in LISTS:
     L = {(key(a), good(a)) for a in read(get(u))}; L = {x for x in L if x[1]}; new = 0

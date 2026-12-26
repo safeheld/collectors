@@ -1,5 +1,5 @@
 name: Addresses exchanges publish as their own
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: {}, schedule: [{ cron: "23 5 * * 0" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   lists:
