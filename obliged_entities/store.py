@@ -65,6 +65,13 @@ def ls(prefix):
         r = urllib.request.Request(q, headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0"})
         j = json.load(urllib.request.urlopen(r, timeout=120)); out += j["keys"]; c = j["c"]
         if not c: return out
+def stored(prefix):   # the newest day a file under this address was stored: the day its source was really read, for records that carry no day of their own
+    if HOME: root = f"{HOME}/frof"; L = [time.strftime("%Y-%m-%d", time.gmtime(os.path.getmtime(f"{root}/{k}"))) for k, _ in own_ls(prefix)]; return max(L, default=None)
+    L, c = [], None
+    while True:
+        r = urllib.request.Request(f"{STORE}/gh/list?d=1&p={urllib.parse.quote(prefix)}" + (f"&c={urllib.parse.quote(c)}" if c else ""), headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0"})
+        j = json.load(urllib.request.urlopen(r, timeout=120)); L += [k[2] for k in j["keys"] if len(k) > 2]; c = j["c"]
+        if not c: return max(L, default=None)
 def ask(path, method="GET", timeout=120):   # a question to the running service, as one of its own jobs
     r = urllib.request.Request(STORE + path, method=method, headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0"})
     with urllib.request.urlopen(r, timeout=timeout) as x: return x.read()

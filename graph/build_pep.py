@@ -5,7 +5,7 @@ full name of three words or more in the office's own country is shown as a possi
 import collections, datetime, gzip, io, json, os, re, sys, tarfile, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-DAY = time.strftime("%Y-%m-%d"); T0 = datetime.date.today()
+DAY = time.strftime("%Y-%m-%d"); T0 = datetime.date.today(); READ = store.stored("src/fin/layers/pep/done.json") or DAY   # the day the lists were read
 BORN = {"uk-v1": "GB", "fr-v1": "FR", "cz-v1": "CZ", "lv-v1": "LV", "no-v1": "NO", "ro-v1": "RO", "ee-v1": "EE", "sk-v1": "SK", "fi-v1": "FI"}
 PLAIN = {"es-v1": "ES", "co-v1": "CO", "ua-v1": "UA", "de-v1": "DE", "br-v1-0": "BR", "br-v1-1": "BR", "br-v1-2": "BR", "br-v1-3": "BR", "ch-v1": "CH", "cysi-v1": "CY", "us-v1": "US", "sec-owners-v1": "US", "ww-v1": None, "ecmd-v1": None}
 TITLE = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "BARONESS", "PROF", "PROFESSOR", "RT", "HON", "MP", "MEP", "THE", "KC", "QC", "OBE", "CBE", "MBE", "BARON", "VISCOUNT", "EARL"}
@@ -72,7 +72,7 @@ def main():
         for p, rs in ps.items():
             nm, how, hit = P[p]; top = hit[0]; st["links"] += 1; st["match_" + how.replace(" ", "_")] += 1; st["tier_" + top["tier"]] += 1
             W.put("links", c, {"from": c, "to": p, "type": "political_exposure", "person_name": nm, "role_here": ", ".join(dict.fromkeys(rs))[:120], "tier": top["tier"], "in_office": True if any(not x["to"] and f"{T0.year - 12}" <= (x["from"] or "") <= DAY and x["tier"] != "family" for x in hit) else False if top["to"] else None, "left_office": top["to"], "match": how, "positions": [{k: v for k, v in x.items() if v and k in ("position", "country", "from", "to", "src")} for x in hit[:4]],
-                               "status": "active", "basis": "buckingham_infers", "conf": 0.95 if how == "name and birth month" else 0.5, "method": "full_name+birth_month" if how == "name and birth month" else "full_name+country", "ev": {"src": "public-office-holders", "seen": DAY}})
+                               "status": "active", "basis": "buckingham_infers", "conf": 0.95 if how == "name and birth month" else 0.5, "method": "full_name+birth_month" if how == "name and birth month" else "full_name+country", "ev": {"src": "public-office-holders", "seen": READ}})
     ix = collections.defaultdict(dict)
     for k, v in PEP.items(): ix[hashlib.sha1(k.encode()).hexdigest()[:2]][k] = v
     for h, v in ix.items(): store.put(f"src/serve/pep/{h}.json.gz", gzip.compress(json.dumps(v, ensure_ascii=False, separators=(",", ":")).encode()))

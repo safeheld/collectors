@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import foreign, pycountry
 from fin import link as standing, history
 from resolve_keys import key
-DAY = time.strftime("%Y-%m-%d"); SRC = "dk-virk-accounts"; st = collections.Counter()
+DAY = store.stored("src/reg/dk-cvr/") or time.strftime("%Y-%m-%d"); SRC = "dk-virk-accounts"; st = collections.Counter()
 R = {}
 for p in range(4):
     b = store.get(f"src/reg/dk/part-{p}.jl.gz")

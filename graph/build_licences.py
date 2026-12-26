@@ -7,13 +7,16 @@ sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, abroad
 import groups
 canon = groups.load(); lead = lambda b: canon.get(b, b)   # records already joined as one company count once
-rows = list(csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/snapshot.csv.gz")).decode())))
+rows = list(csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/snapshot.csv.gz")).decode()))); SEEN = store.stored("src/lic/snapshot.csv.gz")   # the day the registers were read, for each file of them
+for r in rows: r["_seen"] = SEEN
 REPLACES = {"ca_fintrac_msb": "FINTRAC MSB Registry", "ch_finma": "FINMA authorised banks and securities firms"}   # a fuller copy of a register replaces the main register's rows for it
 for k, _ in store.ls("src/lic/extra/"):   # further registers collected by registers/regulatory.py
     if k.endswith(".csv.gz"):
         rep = REPLACES.get(k.split("/")[-1][:-7])
         if rep: rows = [r for r in rows if r.get("register") != rep]
-        extra = list(csv.DictReader(io.StringIO(gzip.decompress(store.get(k)).decode()))); rows += extra; print("extra", k.split("/")[-1], len(extra), flush=True)
+        extra = list(csv.DictReader(io.StringIO(gzip.decompress(store.get(k)).decode()))); SEEN = store.stored(k)
+        for r in extra: r["_seen"] = SEEN
+        rows += extra; print("extra", k.split("/")[-1], len(extra), flush=True)
 INTERNAL = ("VARA",)   # read for our own analysis only until the regulator permits republication: never enters the product
 held = len(rows); rows = [r for r in rows if not (r.get("register") or "").startswith(INTERNAL)]; print("licences", len(rows), "kept internal", held - len(rows), flush=True)
 need = {x for x in (key((r.get("country") or "")[:2].upper(), r.get("name")) for r in rows) if x}
@@ -96,6 +99,6 @@ for r in rows:
     l = {"from": holder, "to": reg, "type": "holds_licence", "licence_type": r.get("licence_type"), "reference": ref or None,
          "status": r.get("status"), "state": r.get("state") or None, "basis": "source_states", "conf": conf, "method": method,
          "identity_basis": "buckingham_infers" if conf < 1 else "official_id", "detail": det or None,
-         "ev": {"src": "buckingham-licence-register", "register": r["register"], "url": r.get("source_url"), "seen": time.strftime("%Y-%m-%d")}}
+         "ev": {"src": "buckingham-licence-register", "register": r["register"], "url": r.get("source_url"), "seen": r.get("_seen") or time.strftime("%Y-%m-%d")}}
     W.put("links", holder, l)   # kept with the firm only: one regulator can have tens of thousands
 W.close({"licences": len(rows), "regulators": len(regs), **dict(st)})

@@ -9,7 +9,7 @@ from resolve_keys import key, abroad
 from foreign import national
 from resolve_us import name as usname
 import groups
-DAY = time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 24)
+DAY = (store.stored("src/notices/contracts/") if __name__ == "__main__" else None) or time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 24)
 ISO3 = {"USA": "US", "GBR": "GB", "CAN": "CA", "JPN": "JP", "DEU": "DE", "ITA": "IT", "KOR": "KR", "AUS": "AU", "FRA": "FR", "ESP": "ES", "NLD": "NL", "BEL": "BE", "CHE": "CH", "ISR": "IL", "SWE": "SE", "NOR": "NO", "DNK": "DK", "FIN": "FI", "POL": "PL", "TUR": "TR", "IND": "IN", "SGP": "SG", "MEX": "MX", "BRA": "BR", "CHN": "CN", "HKG": "HK", "TWN": "TW", "IRL": "IE", "AUT": "AT", "GRC": "GR", "PRT": "PT", "CZE": "CZ", "ROU": "RO", "ARE": "AE", "SAU": "SA", "ZAF": "ZA", "NZL": "NZ", "PHL": "PH", "THA": "TH", "KWT": "KW", "QAT": "QA", "BHR": "BH", "JOR": "JO", "EGY": "EG", "KEN": "KE", "NGA": "NG", "COL": "CO", "PER": "PE", "CHL": "CL", "ARG": "AR", "LUX": "LU", "EST": "EE", "LVA": "LV", "LTU": "LT", "SVK": "SK", "HUN": "HU", "BGR": "BG", "HRV": "HR", "SVN": "SI", "UKR": "UA", "PRI": "PR"}
 ORG = re.compile(r"\b(LLC|INC|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|LP|LLP|PLLC|PC|TRUST|BANK|GMBH|AG|BV|NV|SA|SAS|SRL|SARL|PLC|ASSOCIATION|ASSOCIATES|PARTNERSHIP|PARTNERS|GROUP|UNIVERSITY|COLLEGE|SCHOOL|INSTITUTE|FOUNDATION|CENTER|CENTRE|HOSPITAL|HEALTH|MEDICAL|CITY|COUNTY|STATE|TOWN|DISTRICT|AUTHORITY|DEPARTMENT|SOCIETY|COUNCIL|CHURCH|SERVICES?|SYSTEMS?|SOLUTIONS|TECHNOLOG(Y|IES)|INDUSTRIES|ENTERPRISES?|CONSULTING|CONSTRUCTION|INTERNATIONAL|MANAGEMENT|ENGINEERING|COOPERATIVE|TRIBE|NATION|FUND|LABORATOR(Y|IES)|PRODUCTS|SUPPLY|ELECTRIC|ENERGY|AVIATION|LOGISTICS|SECURITY|DESIGN|MARINE|FARMS?|RANCH|HOTEL|INN|SUITES)\b")
 def rd(o, head=None):
