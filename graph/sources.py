@@ -29,6 +29,13 @@ SOURCES = {
     # licences: US government works; Open Government Licence v3.0; CC BY 4.0 (IVASS); Public Data License 1.0 (Japan)
     "us5500-v1": ("Department of Labor, United States: who signs for employers with a pension or health plan", "US", P), "uksign-v1": ("Government Equalities Office and Home Office, United Kingdom: directors who sign the gender pay gap and modern slavery reports", "GB", P),
     "itrui-v1": ("Institute for the Supervision of Insurance, Italy: insurance agencies and brokers and who answers for them", "IT", P), "jpfund-v1": ("Financial Services Agency, Japan: private fund operators and their officers", "*", P),
+    "uswild-v1": ("Fish and Wildlife Service, United States: import declarations of goods with animal material, 2000 to 2014, importer and foreign supplier (history)", "*", T),
+    "brimp-v1": ("Anatel, Anvisa and Ministry of Agriculture, Brazil: importers and the foreign factories whose products they may sell", "*", T),
+    "twimp-v1": ("Food and Drug Administration and International Trade Administration, Taiwan: importers, foreign factories and registered traders", "*", T),
+    "usdump-v1": ("Department of Commerce, United States: exporters and producers named in reviews of anti-dumping and anti-subsidy duties", "*", T),
+    "jpfac-v1": ("Pharmaceuticals and Medical Devices Agency, Japan: foreign factories registered to make medicines and devices, and the company that runs them", "*", T),
+    "eufood-v1": ("European Commission, TRACES: plants outside the European Union approved to sell food and animal products there", "*", "Licences and supervision"),
+    "fccgrant-v1": ("Federal Communications Commission, United States: firms registered to seek approval for radio equipment, to March 2021", "*", T),
     "ofacwho-v1": ("Office of Foreign Assets Control, United States: who owns, controls or leads each listed company", "*", P),
     "places-v1": ("Overture Maps Foundation, open map of places of business in regulated trades (not a company register)", "*", M),
     **{f"placesx-v1-{i}": ("Overture Maps Foundation, open map of places of business in every other trade (not a company register)", "*", M) for i in range(8)},
