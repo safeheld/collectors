@@ -7,7 +7,6 @@ import numpy as np
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from states import ST
-ST.update({"NEW YORK": "NY", "NEW JERSEY": "NJ", "NEW MEXICO": "NM", "NEW HAMPSHIRE": "NH", "NORTH CAROLINA": "NC", "SOUTH CAROLINA": "SC", "NORTH DAKOTA": "ND", "SOUTH DAKOTA": "SD", "RHODE ISLAND": "RI", "WEST VIRGINIA": "WV", "DISTRICT OF COLUMBIA": "DC", "WASHINGTON D C": "DC"})
 CODES = set(ST.values()); REP = {"INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO", "LIMITED": "LTD"}
 def state(x):
     x = " ".join(norm(x)); return x if x in CODES else ST.get(x)
