@@ -3,24 +3,19 @@ company with a USDOT number, with the officers it names. Kept: name, trading nam
 and its town is not kept either. Prints counts only.   Usage: build_fmcsa.py | build_fmcsa.py test <a csv file>"""
 import collections, csv, io, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
-from urllib.parse import quote
 COLS = "dot_number,legal_name,dba_name,company_officer_1,company_officer_2,status_code,add_date,mcs150_date,business_org_desc,phy_city,phy_state,phy_country,dun_bradstreet_no"
-API = "https://data.transportation.gov/resource/az4n-8mr2."; st = collections.Counter(); DROP = re.compile(r"^(NONE|N/?A|SAME|OWNER|PRESIDENT|MEMBER|MANAGER|SELF|UNKNOWN|X+|NA|\W*)$", re.I)
+API = "https://data.transportation.gov/api/v3/views/az4n-8mr2/export.csv?accessType=DOWNLOAD"; st = collections.Counter(); DROP = re.compile(r"^(NONE|N/?A|SAME|OWNER|PRESIDENT|MEMBER|MANAGER|SELF|UNKNOWN|X+|NA|\W*)$", re.I)
 def day(x): x = re.sub(r"\D", "", x or "")[:8]; return f"{x[:4]}-{x[4:6]}-{x[6:]}" if re.match(r"(19|20)\d\d[01]\d[0-3]\d$", x) else None
 def rows():
     if TEST: yield from csv.DictReader(open(ARGS[0], encoding="utf-8")); return
-    last = "0"
-    while True:   # page by page in the order of the site's own row number, so no row is missed or read twice
-        q = f"csv?$select=:id,{COLS}&$order=:id&$limit=100000" + (f"&$where=:id>'{last}'" if last != "0" else ""); n = 0
-        for w in range(14):   # the site turns away too many questions at once: wait longer each time, never faster
-            p = subprocess.run(["curl", "-sS", "--fail", "--max-time", "900", "-A", UA, API + quote(q, safe="?=&,$:")], capture_output=True); d = p.stdout.decode("utf-8", "replace")
-            if p.returncode == 0 and '"dot_number"' in d[:400]: break
-            time.sleep(20 * (w + 1))
-        else: raise SystemExit("the site stopped answering: nothing written")
-        time.sleep(3)
-        for r in csv.DictReader(io.StringIO(d, newline="")): n += 1; last = r[":id"]; yield r
-        print("rows so far", st["rows"], flush=True)
-        if not n: return
+    for w in range(20):   # the whole file in one download, at the address the US data catalogue publishes for it; read as it arrives, so the columns we do not keep are never stored
+        p = subprocess.Popen(["curl", "-sS", "--fail", "--compressed", "--speed-limit", "1000", "--speed-time", "300", "-A", UA, API], stdout=subprocess.PIPE); n = 0
+        for r in csv.DictReader(io.TextIOWrapper(p.stdout, encoding="utf-8", errors="replace", newline="")):
+            n += 1; yield {k: r.get(k.upper()) or "" for k in COLS.split(",")}
+            if n % 500000 == 0: print("rows so far", n, flush=True)
+        if p.wait() == 0 and n: return
+        print("the site is busy or stopped part way after", n, "rows: again from the top, a carrier already read is not read twice", flush=True); time.sleep(30 * (w + 1))
+    raise SystemExit("the site did not answer: nothing written")
 FOREIGN = {"CA": "CA", "MX": "MX", "CANADA": "CA", "MEXICO": "MX"}; W = writer("fmcsa-v1"); seen = set()
 for r in rows():
     st["rows"] += 1; n = clean(r["dot_number"]).lstrip("0"); nm = clean(r["legal_name"])
@@ -38,5 +33,5 @@ for r in rows():
         link(W, {"from": x, "to": b, "type": "officer_of", "role": "Officer named to the US motor carrier register", "as_of": day(r["mcs150_date"]) or day(r["add_date"]), "status": "active" if act == "A" else "historic", "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": ev})
     st["companies with a named officer"] += bool(got)
 print(dict(st))
-if not TEST and st["rows"] < 4_000_000: raise SystemExit("too few rows read: nothing written")
+if not TEST and len(seen) < 4_000_000: raise SystemExit("too few rows read: nothing written")
 W.close(dict(st))
