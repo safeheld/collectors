@@ -1,4 +1,4 @@
-"""usown-v1: who stands behind American companies, from the open lists of cities and states that name the owner, the officer or the person who signs: New York City building permits (the company that owns the building and the person who
+"""usown-v1: who stands behind American companies, from the open lists of cities and states that name the owner, the officer or the person who signs: New York City register of rented homes (owner, head officer, officers, shareholders) and building permits (the company that owns the building and the person who
 signs for it, and the contractor with its licence holder), Chicago business licences with their owners and officers, New York State garages, Colorado charities, licensed firms in Texas, and the business lists of Los Angeles, San Francisco,
 Seattle, Orlando, New Orleans, Norfolk, Baton Rouge, Oregon and Delaware. Kept: company, trading name, town, state, ZIP code, the person's name and what he is to the company, first and last day seen. Not kept: street, telephone, or anybody
 trading in his own name. A person who signs a permit is shown as that, not as a director. Prints counts only.   Usage: build_usown.py [test] [name of one list]"""
@@ -59,6 +59,25 @@ def nyc():
                 k = company(r[bn], None, r.get(town), r.get(state) if state else "NY", r.get(z), "us-nyc-dob", d); who = full(r.get(fn), r.get(ln) if ln else None); person(k, who, "officer_of", SIGN, "us-nyc-dob", d)
             if pb and r.get(pb): person(company(r[pb], None, None, "NY", None, "us-nyc-dob", d, "Contractor working in New York City"), full(r.get(pf), r.get(pl)), "officer_of", HOLD, "us-nyc-dob", d)
         print(ds, dict(st), len(CO), len(P), flush=True)
+TITLE = re.compile(r"^(PRES\w*|VICE PRES\w*|SECRETARY|TREASURER|CEO|CFO|COO|CHAIR\w*|DIRECTOR|EXECUTIVE DIRECTOR|MANAGER|MANAGING MEMBER|MEMBER|GENERAL PARTNER|PARTNER|TRUSTEE|PRINCIPAL|OWNER)$", re.I)
+def nyc_homes():   # every block of flats in New York City: the company that owns it must register its head officer, its officers and anybody who holds a large share
+    R, who = {}, []
+    for r in table(N, "tesw-yqqr", ["registrationid", "lastregistrationdate"]): R[r["registrationid"]] = iso(r["lastregistrationdate"])
+    K, L = {}, []
+    for r in table(N, "feu5-w2e2", ["registrationid", "type", "title", "corporationname", "firstname", "middleinitial", "lastname", "businesscity", "businessstate", "businesszip"], "type in ('CorporateOwner','HeadOfficer','Officer','Shareholder')"):
+        st["New York City homes register"] += 1; i = r["registrationid"]; d = R.get(i)
+        if not d: continue
+        if r["type"] == "CorporateOwner":
+            k = company(r["corporationname"], None, r["businesscity"], r["businessstate"], r["businesszip"], "us-nyc-hpd", d, "Owner of rented homes in New York City")
+            if k: K.setdefault(i, k)
+        else: L.append((i, r["type"], clean(r["title"]), full(r["firstname"], r["middleinitial"], r["lastname"]) or clean(r["corporationname"]), d))
+    for i, t, ti, w, d in L:
+        if i in K: own = t == "Shareholder"; person(K[i], w, "controls" if own else "officer_of", "Shareholder (share not stated)" if own else ti.capitalize() if TITLE.match(ti) else {"HeadOfficer": "Head officer"}.get(t, "Officer"), "us-nyc-hpd", d)
+    for r in table("data.ny.gov", "i4jv-zkey", ["business_name", "dba_name", "business_type", "business_officers", "city", "state", "zip_code", "issued_date", "expiration_date"]):
+        st["New York contractors"] += 1; d = DAY if (iso(r["expiration_date"]) or "") >= DAY else iso(r["issued_date"])
+        if "sole" in (r["business_type"] or "").lower(): continue
+        k = company(r["business_name"], r["dba_name"], r["city"], r["state"], r["zip_code"], "us-ny-dol-contractors", d, "Contractor registered for public work in New York")
+        for w in re.split(r"[,;]", r["business_officers"] or ""): person(k, w, "officer_of", "Officer named in the state's register of contractors", "us-ny-dol-contractors", d)
 OWNS = {"SHAREHOLDER", "MEMBER", "MANAGING MEMBER", "PARTNER", "GENERAL PARTNER", "LIMITED PARTNER", "INDIVIDUAL", "BENEFICIARY"}
 def chicago():
     D, A = "data.cityofchicago.org", {}
@@ -105,9 +124,9 @@ def cities():
     for r in table("data.brla.gov", "xw6s-bcqm", ["tlegalname", "tname", "tphysicalcity", "tphysicalstate", "tphysicalzipcode5", "topendate", "tstatus"]): st["Baton Rouge"] += 1; k = company(r["tlegalname"], r["tname"], r["tphysicalcity"], r["tphysicalstate"] or "LA", r["tphysicalzipcode5"], "us-baton-rouge", iso(r["topendate"])); r["tstatus"] == "O" and still(k)
     for r in table("data.oregon.gov", "q9zj-c8r2", ["legal_business_name", "mail_city", "mail_state", "mail_zip", "insurer_status_date"]): st["Oregon employers"] += 1; still(company(r["legal_business_name"], None, r["mail_city"], r["mail_state"], r["mail_zip"], "us-or-dcbs", iso(r["insurer_status_date"]), "Employer insured for workers in Oregon"))
     for r in table("data.delaware.gov", "5zy2-grhr", ["business_name", "trade_name", "category", "current_license_valid_from", "city", "state", "zip"]): st["Delaware licences"] += 1; still(company(r["business_name"], r["trade_name"], r["city"], r["state"], r["zip"], "us-delaware-revenue", iso(r["current_license_valid_from"]), clean(r["category"]).capitalize() + ", licensed in Delaware"))
-URL = {"us-nyc-dob": "https://data.cityofnewyork.us/d/ipu4-2q9a", "us-chicago": "https://data.cityofchicago.org/d/ezma-pppn", "us-ny-dmv": "https://data.ny.gov/d/nhjr-rpi2", "us-ny-agm": "https://data.ny.gov/d/d6dy-3h7r", "us-co-sos-charities": "https://data.colorado.gov/d/37wu-kn3g", "us-tx-tdlr": "https://data.texas.gov/d/7358-krk7", "us-tx-tabc": "https://data.texas.gov/d/7hf9-qc9f",
+URL = {"us-nyc-hpd": "https://data.cityofnewyork.us/d/feu5-w2e2", "us-ny-dol-contractors": "https://data.ny.gov/d/i4jv-zkey", "us-nyc-dob": "https://data.cityofnewyork.us/d/ipu4-2q9a", "us-chicago": "https://data.cityofchicago.org/d/ezma-pppn", "us-ny-dmv": "https://data.ny.gov/d/nhjr-rpi2", "us-ny-agm": "https://data.ny.gov/d/d6dy-3h7r", "us-co-sos-charities": "https://data.colorado.gov/d/37wu-kn3g", "us-tx-tdlr": "https://data.texas.gov/d/7358-krk7", "us-tx-tabc": "https://data.texas.gov/d/7hf9-qc9f",
        "us-los-angeles": "https://data.lacity.org/d/6rrh-rzua", "us-san-francisco": "https://data.sf.gov/d/g8m3-pdis", "us-seattle": "https://data.seattle.gov/d/wnbq-64tb", "us-orlando": "https://data.cityoforlando.net/d/7388-4re5", "us-new-orleans": "https://data.nola.gov/d/hjcd-grvu", "us-norfolk": "https://data.norfolk.gov/d/dpi6-sct5", "us-baton-rouge": "https://data.brla.gov/d/xw6s-bcqm", "us-or-dcbs": "https://data.oregon.gov/d/q9zj-c8r2", "us-delaware-revenue": "https://data.delaware.gov/d/5zy2-grhr"}
-LISTS = {"nyc": nyc, "chicago": chicago, "ny_state": ny_state, "colorado": colorado, "texas": texas, "cities": cities}
+LISTS = {"nyc_homes": nyc_homes, "nyc": nyc, "chicago": chicago, "ny_state": ny_state, "colorado": colorado, "texas": texas, "cities": cities}
 for n, f in LISTS.items():
     if not ARGS or n in ARGS: f(); print(n, len(CO), "companies", len(P), "people and firms behind them", flush=True)
 W = writer("usown-v1"); ev = lambda s, d: no({"src": s, "as_of": d, "seen": DAY, "url": URL[s]}); B = {}; OLD = f"{int(DAY[:4]) - 8}"
