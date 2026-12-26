@@ -1,0 +1,13 @@
+name: UK officers named in filed accounts
+# Each daily file stays on the official page for seven days: the nightly job reads the new ones; this one is for starting by hand.
+on: { workflow_dispatch: { inputs: { build: { default: "yes" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/uk_acc_officers.py
+      - if: inputs.build == 'yes'
+        run: python3 graph/build_ukaccofficers.py
