@@ -1,0 +1,13 @@
+name: Website programs, known weaknesses and disclosed breaches
+on:
+  schedule: [{ cron: "41 4 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read, id-token: write }
+concurrency: { group: reg-cyber, cancel-in-progress: false }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/cyber.py
