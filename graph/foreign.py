@@ -15,7 +15,11 @@ def keys(c, n):   # how one number may be written on either side
     if c == "BR" and len(n) >= 12: out.add(n.zfill(14)[:8].lstrip("0"))      # branch number -> company root
     if c == "JP" and len(n) == 13: out.add(n[1:].lstrip("0"))                # 13-digit corporate number = check digit + registry number
     if c == "IN" and re.fullmatch(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}", n): out.add("IN" + n[6:12] + n[15:])   # an Indian number changes its first letters when a company lists, changes trade or class: state, year and running number stay
+    if c == "CO" and re.fullmatch(r"\d{9,10}", n) and co_check(n): out.add(n[:-1])   # a Colombian tax number is often written with its check digit at the end; it is taken off only where it is the right digit
     return out
+def co_check(n):   # the Colombian tax office's check digit
+    w = (3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71); r = sum(int(d) * w[i] for i, d in enumerate(reversed(n[:-1]))) % 11
+    return int(n[-1]) == (r if r < 2 else 11 - r)
 def index(builds=("uk-v1", "ee-v1", "cz-v1", "ru-v1", "live-v1")):
     ix = collections.defaultdict(dict)
     for b in builds:
