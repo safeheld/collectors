@@ -11,6 +11,8 @@ def blob(name): return b"".join(store.get(p) for p in sorted(k for k in keys if 
 W = Writer("sk-v1", ["entities", "ids", "links"]); st = collections.Counter()
 PERSON_FORMS = {"001", "101", "102", "103", "104", "105", "106", "107", "108"}
 OWNER_TYPES = ("Spoločník", "Zakladateľ", "Akcionár", "Zriaďovateľ")
+def both(l):   # filed under the person or owner AND under the company, so the company page shows who runs and owns it
+    for x in dict.fromkeys(shard(b) for b in (l["from"], l["to"])): W.put("links", l["from"] if shard(l["from"]) == x else l["to"], l)
 def cur(lst): return [x for x in (lst or []) if not x.get("validTo")]
 def last(lst): c = cur(lst) or (lst or []); return c[-1] if c else {}
 def pname(p):
@@ -49,14 +51,14 @@ for f in files:
             t = (s.get("stakeholderType") or {}).get("value") or ""
             if t == "Podnikateľ": continue
             pb, nm = party(s)
-            if pb: W.put("links", pb, {"from": pb, "to": cb, "type": "officer_of", "role": t, "from_date": s.get("validFrom"), "status": "active", "basis": "source_states", "ev": {"src": "sk-rpo", "seen": day}}); st["officer_of"] += 1
+            if pb: both({"from": pb, "to": cb, "type": "officer_of", "role": t, "from_date": s.get("validFrom"), "status": "active", "basis": "source_states", "ev": {"src": "sk-rpo", "seen": day}}); st["officer_of"] += 1
         for s in cur(r.get("stakeholders")):
             t = (s.get("stakeholderType") or {}).get("value") or ""
             if not t.startswith(OWNER_TYPES): continue
             pb, nm = party(s)
             if not pb: continue
             amt = deposits.get(" ".join(norm(nm)))
-            W.put("links", pb, {"from": pb, "to": cb, "type": "controls", "role": t.strip(), "share_pct": round(100 * amt / total, 2) if amt and total else None,
+            both({"from": pb, "to": cb, "type": "controls", "role": t.strip(), "share_pct": round(100 * amt / total, 2) if amt and total else None,
                                 "from_date": s.get("validFrom"), "status": "active", "basis": "source_states", "ev": {"src": "sk-rpo", "seen": day}}); st["controls"] += 1
     print(f.rsplit("/", 1)[-1], dict(st), flush=True)
 W.close(dict(st))

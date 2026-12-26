@@ -13,6 +13,8 @@ W = Writer("cz-v1", ["entities", "ids", "links"]); st = collections.Counter()
 OFFICER = {"STATUTARNI_ORGAN": "board", "DOZORCI_RADA": "supervisory_board", "PROKURA": "procura", "LIKVIDATOR": "liquidator", "SPRAVNI_RADA": "board"}
 OWNER = {"SPOLECNIK": "SPOLECNIK_OSOBA", "AKCIONAR_SEKCE": "AKCIONAR", "JEDINY_AKCIONAR": None}
 cmap = {}; pending = []
+def both(l):   # filed under the person or owner AND under the company, so the company page shows who runs and owns it
+    for x in dict.fromkeys(shard(b) for b in (l["from"], l["to"])): W.put("links", l["from"] if shard(l["from"]) == x else l["to"], l)
 def txt(e, p): x = e.findtext(p); return x.strip() if x else None
 def party(o, adr, cb, role):
     """Return bid for the party described by an <osoba> element, writing its entity."""
@@ -47,7 +49,7 @@ for f in files:
                     o = p.find("osoba")
                     if o is None or p.find("vymazDatum") is not None: continue
                     pb, kind = party(o, p.find("adresa"), cb, "officer")
-                    if pb: W.put("links", pb, {"from": pb, "to": cb, "type": "officer_of", "role": txt(p, "funkce") or OFFICER[k], "from_date": txt(p, "funkceOd") or txt(p, "zapisDatum"),
+                    if pb: both({"from": pb, "to": cb, "type": "officer_of", "role": txt(p, "funkce") or OFFICER[k], "from_date": txt(p, "funkceOd") or txt(p, "zapisDatum"),
                                                "status": "active", "basis": "source_states", "ev": {"src": "cz-or", "seen": day}}); st["officer_links"] += 1
             if k in ("SPOLECNIK", "AKCIONAR_SEKCE"):
                 for p in u.findall("podudaje/Udaj"):
@@ -61,7 +63,7 @@ for f in files:
                             except ValueError: pass
                     pb, kind = party(o, p.find("adresa"), cb, "owner")
                     l = {"type": "controls", "share_pct": pct, "from_date": txt(p, "zapisDatum"), "status": "active", "basis": "source_states", "ev": {"src": "cz-or", "seen": day}}
-                    if pb: W.put("links", pb, dict(l, **{"from": pb, "to": cb})); st["owner_links"] += 1
+                    if pb: both(dict(l, **{"from": pb, "to": cb})); st["owner_links"] += 1
                     elif kind == "foreign": pending[-1] = pending[-1] + (l,)
         W.put("entities", cb, {"bid": cb, "kind": "company", "name": txt(s, "nazev"), "ids": [f"CZ-ICO:{ico}"], "country": "CZ", "legal_form": form,
                                "founded": txt(s, "zapisDatum"), "status": "active", "city": txt(seat, "obec") if seat is not None else None,
@@ -73,5 +75,5 @@ for item in pending:
     nm, reg, cn, cb, l = item; c = cmap.get(cn or "")
     ob, meth = foreign_ids.bid(c, reg if c else None, nm)
     W.put("entities", ob, {"bid": ob, "kind": "company", "name": nm, "country": c, "reg_no": reg, "method": meth, "identity": "unresolved"})
-    W.put("links", ob, dict(l, **{"from": ob, "to": cb})); st["foreign_owner_links"] += 1; st["foreign_with_reg"] += meth == "country+reg_no"
+    both(dict(l, **{"from": ob, "to": cb})); st["foreign_owner_links"] += 1; st["foreign_with_reg"] += meth == "country+reg_no"
 W.close(dict(st))
