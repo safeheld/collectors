@@ -1,5 +1,5 @@
 """Who runs and who owns US-listed companies, from filings with the SEC (US public domain).
-Insider reports (Forms 3, 4 and 5, last eight quarters) name each director, officer and holder of 10% or more, with a permanent SEC number.
+Insider reports (Forms 3, 4 and 5, every quarter since 2006) name each director, officer and holder of 10% or more, with a permanent SEC number.
 Institutional holdings (Form 13F, latest quarter) give the shares each large investment manager holds: the ten largest per company are
 kept, with the percentage where the company states one share count. Prints counts only."""
 import collections, csv, io, os, re, subprocess, sys, time, zipfile, datetime
@@ -25,7 +25,7 @@ def person(n):   # SEC files people as SURNAME FIRST MIDDLE
     k = 2 if len(w) > 2 and w[0].upper() in PRE else 1
     return " ".join(w[k:] + w[:k] + tail).title().replace(" Ii", " II").replace("IIi", "III")
 st = collections.Counter(); IN, NAME = {}, {}
-for u in zips("insider-transactions-data-sets")[:8]:
+for u in zips("insider-transactions-data-sets"):   # every quarter since 2006: who left the board matters as much as who sits on it
     z = zipfile.ZipFile(fetch(u, "/tmp/i.zip")); sub = {r["ACCESSION_NUMBER"]: (str(int(r["ISSUERCIK"] or 0)), day(r["FILING_DATE"]), (r.get("NOT_SUBJECT_SEC16") or "") in ("1", "true", "TRUE")) for r in rows(z, "SUBMISSION.TSV")}
     for r in rows(z, "REPORTINGOWNER.TSV"):
         s = sub.get(r["ACCESSION_NUMBER"]); o = str(int(r["RPTOWNERCIK"] or 0))

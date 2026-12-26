@@ -116,7 +116,8 @@ for cik, (d, nm, typ, jur, s1, city, sc, sd, zp, grp, yr) in I.items():
     W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "ids": [f"SEC-CIK:{cik}"], "country": cc, "region": "CIK" if cc == "US" else None, "legal_form": typ, "formed_in": jur.title() or None, "founded": yr if re.fullmatch(r"(18|19|20)\d\d", yr) else None, "address": s1, "city": city, "state": sc if cc == "US" else None, "postcode": zp, "activity": grp or None,
                                  "status": f"Raised money privately, latest filing {d}", "ev": ev})); W.put("ids", b, {"id": f"SEC-CIK:{cik}", "bid": b}); st["issuers"] += 1
 for (cik, k), (a, z, nm, rel) in P.items():
-    if z < recent or cik not in I: st["people last named over five years ago"] += 1; continue
+    if cik not in I: continue
+    old = z < recent; st["people last named over five years ago, kept as past"] += old
     b = company_bid("SEC-CIK", cik); x = person(b, f"SEC-FORMD-LOCAL:{cik}", nm.title() if nm.isupper() or nm.islower() else nm); role = ", ".join(r for r in ("Director", "Executive Officer", "Promoter") if r in rel) or "Related person"
-    link({"from": x, "to": b, "type": "officer_of", "role": role.capitalize(), "status": "active", "from_date": a[:7], "as_of": z, "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": {"src": "us-sec-formd", "seen": DAY, "as_of": z, "url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=D"}}); st["people"] += 1
+    link({"from": x, "to": b, "type": "officer_of", "role": role.capitalize(), "status": "historic" if old else "active", "from_date": a[:7], "to_date": z[:7] if old else None, "as_of": z, "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": {"src": "us-sec-formd", "seen": DAY, "as_of": z, "url": f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type=D"}}); st["people"] += 1
 print(dict(st), flush=True); W.close(dict(st))
