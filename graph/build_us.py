@@ -2,7 +2,7 @@
 Each entity keyed by its state record number (US-CO, US-CT, US-PA, US-NY), with name, type, status, formation date,
 state of formation and principal address area. Pennsylvania rows also name officers and other parties (officer links).
 Natural-person sole proprietorships are left out where the register marks them."""
-import csv, gzip, io, os, sys, collections
+import csv, gzip, io, os, re, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 csv.field_size_limit(10**8)
 keys = [k for k, _ in store.ls("src/reg/")]
@@ -68,7 +68,7 @@ for r in rows("tx-9cir-efmm"):
             founded=(r.get("sos_charter_date") or "")[:10], city=r.get("taxpayer_city"), postcode=r.get("taxpayer_zip"))
     sos = (r.get("secretary_of_state_sos_or_coa_file_number") or "").strip()
     if b and sos: W.put("ids", b, {"id": f"US-TX-SOS:{sos}", "bid": b, "method": "official_id"})
-seen_pa = set()
+seen_pa = set(); OWNS = re.compile(r"(?:(?:sole|managing|general|limited|llc|single|founding|co-?|equity|majority)[\s-]*)*(?:member|owner|partner)s?(?:\s*/?\s*manager)?$", re.I)
 for r in rows("pa-xvd7-5r2c"):
     latest_seen = latest("pa-xvd7-5r2c"); fid = (r.get("filing_number") or "").strip()
     if not fid: continue
@@ -81,7 +81,8 @@ for r in rows("pa-xvd7-5r2c"):
     if nm and cb:
         pb = person_bid(f"US-PA-PERSON-LOCAL:{fid}|{' '.join(norm(nm))}")
         W.put("entities", pb, {"bid": pb, "kind": "person", "name": nm, "country": "US", "method": "unresolved_local"})
-        l = {"from": pb, "to": cb, "type": "officer_of", "role": r.get("party_type"), "status": "active", "basis": "source_states", "ev": {"src": "us-pa-sos", "seen": latest_seen}}
+        t = " ".join((r.get("party_type") or "").split()); own = bool(OWNS.match(t)) and bool(re.search(r"limited liability compan|partnership|professional compan", typ, re.I))   # a member of a limited liability company, or a partner, owns part of it
+        l = {"from": pb, "to": cb, "type": "controls" if own else "officer_of", "role": f"{t.capitalize()} (owner, share not stated)" if own else r.get("party_type"), "status": "active", "basis": "source_states", "ev": {"src": "us-pa-sos", "seen": latest_seen}}; st["pa_owners_named"] += own
         W.put("links", pb, l); W.put("links", cb, l); st["pa_officer_links"] += 1
 # New York: one row per filing; the entity is corpid_num, its latest name and its first filing date, with the latest status
 ny_status = {}
