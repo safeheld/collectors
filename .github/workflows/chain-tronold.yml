@@ -1,0 +1,10 @@
+name: Tron before the year held whole, listed accounts
+on: { workflow_dispatch: {}, schedule: [{ cron: "41 2 5 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 chain/tronold.py
