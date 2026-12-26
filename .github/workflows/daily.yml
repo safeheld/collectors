@@ -48,6 +48,12 @@ jobs:
     strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
     steps:
       - uses: actions/checkout@v4
+      - name: spare memory on disk, so that a heavy slice slows down instead of failing
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          D=/; [ -d /mnt ] && [ $(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9) -gt 20 ] && D=/mnt
+          sudo fallocate -l 12G $D/more.swap && sudo chmod 600 $D/more.swap && sudo mkswap $D/more.swap >/dev/null && sudo swapon $D/more.swap || true
+          free -g | head -3; df -h / | tail -1
       - run: python3 graph/serve.py ${{ matrix.job }} 8
   names:   # second pass: each neighbour's card goes onto the link, so a company and its neighbours' names come in one read. A part that fails leaves its packs as they were, still valid
     needs: serve
