@@ -10,7 +10,7 @@ present = {k for k, _ in store.ls("src/graph/")}
 CC = {"FRANCE": "FR", "UNITED KINGDOM": "GB", "ENGLAND": "GB", "SCOTLAND": "GB", "WALES": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UK": "GB"}
 def cc(e):
     c = str(e.get("country") or "").strip().upper()
-    return CC.get(c, c[:2] if len(c) == 2 else c) or None
+    return CC.get(c, c[:2] if len(c) == 2 or re.match(r"[A-Z]{2}-[A-Z0-9]{1,3}$", c) else c) or None   # US-DE, CA-QC: the country
 PRE = {"co_": 0, "pe_": 1}
 def key(b):   # 62 bits of the ID plus 2 bits for its prefix
     try: return (int(b[3:19], 16) & ~3) | PRE.get(b[:3], 2)
