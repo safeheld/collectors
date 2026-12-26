@@ -4,7 +4,7 @@ cleaned legal name. Output: probable same_as links (Buckingham inference, eviden
 import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, skey, tight, domain_key, abroad, SUF
-BUYING = ("ocds-", "wb-awards-", "frpart-", "nlhold-", "cl-orders-")   # purchasing and shareholder sources read since 26 December 2026: found by what is in storage
+BUYING = ("ocds-", "wb-awards-", "frpart-", "nlhold-", "cl-orders-", "ustm-")   # purchasing and shareholder sources read since 26 December 2026: found by what is in storage
 def buying(): return sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3 and k.split("/")[2].startswith(BUYING)})
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
 def _read(b, i):

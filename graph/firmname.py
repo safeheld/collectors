@@ -1,0 +1,10 @@
+"""Is a name the name of a firm, or of a person or several firms at once? The company forms of some forty countries and the words that only an organisation carries."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import norm
+ENDS = set("SAS SASU SARL EURL SRL SRLS SPA SA SAU SL SLU SLP SNC SCA SCRL SCARL SCOP AG KG KGAA GMBH MBH UG OHG GBR EG EV BV NV BVBA CVBA VOF APS ASA OY OYJ AB LTD LIMITED PLC LLP LLC INC CORP PTY SPZOO ZOO SRO VOS DOO DD KFT ZRT NYRT BT OOO EOOD OOD EAD DZZD LDA LTDA UNIPESSOAL OU UAB SIA MB AE EPE IKE OE EE CORPORATION INCORPORATED ULC LTEE LTEEE".split()); LAST = {"AS", "AD", "SE", "CO", "KS", "IS", "HB", "KB", "CV", "EK", "TU"}
+WORDS = re.compile(r"\b(COOP\w*|KOOP\w*|CONSORZIO|CONSORCIO|CONSORTIUM|KONSORTIUM|KONSORCJUM|ARGE|ARBEITSGEMEINSCHAFT|UTE|ASSOCIA\w*|ASOCIACION|FUNDACI\w+|FONDATION|FONDAZIONE|STIFTUNG|STICHTING|VEREIN|VERBAND|UNIVERSI\w+|INSTITU\w+|STADTWERKE|WERKE|GENOSSENSCHAFT|GESELLSCHAFT|SOCIEDAD|SOCIEDADE|SOCIETA|SOCIETE|SPOLKA|SPOLECNOST|COMPAGNIE|COMPANHIA|COMPANIA|COMPANY|PRZEDSIEBIORSTWO|ZAKLAD|HOLDING|INDUSTRI\w+|SERVICES|SERVICE|SOLUTIONS|SYSTEMS?|GROUP|GRUPPE|GRUPPO|GROUPE|TECHNOLOG\w+|CONSULTING|INTERNATIONAL|BANK|BANQUE|BANCA|BANCO|VERSICHERUNG|KLINIKUM|HOSPITAL|TARSASAG\w*|RESZVENYTARSASAG|SZOVETKEZET|IMONE|BENDROVE|SPOLOCNOST|DRUSTVO|DRUZBA|SELSKAB|AKTIEBOLAG|AKTIENGESELLSCHAFT|OSAKEYHTIO|VENNOOTSCHAP)\b")
+CYRG = re.compile(r"\b(ООД|ЕООД|АД|ЕАД|ДЗЗД|ΑΕ|ΕΠΕ|ΙΚΕ|ΟΕ|ΕΕ|ΑΒΕΕ|ΑΕΕ|ΑΤΕ)\b|Α\.\s?Ε\.|Ε\.\s?Π\.\s?Ε\.|Ι\.\s?Κ\.\s?Ε\.|Ο\.\s?Ε\.|Ε\.\s?Ε\.|ДРУЖЕСТВО|ΕΤΑΙΡ", re.I)
+def firm(nm):   # the name of a firm, not of a person; several winners written in one line are not one firm
+    w = [x for x in re.sub(r"(?<=\b[A-Za-z])[.\s]+(?=[A-Za-z]\b)", "", nm).split() if x]; w = norm(" ".join(w)); n = sum(x in ENDS for x in w[1:])
+    if n > 2 or n > 1 and re.search(r";| / | \+ |\bund\b.*GmbH.*GmbH", nm) or len(nm) > 160: return False
+    return n > 0 or len(w) > 1 and w[-1] in LAST or bool(WORDS.search(" ".join(w))) or bool(CYRG.search(nm))

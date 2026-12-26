@@ -1,0 +1,11 @@
+name: Graph build, companies that own trademarks in the United States
+on: { workflow_dispatch: { inputs: { mode: { default: "", description: "test = write nothing" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q duckdb pycountry numpy
+      - run: python3 graph/build_ustm.py ${{ inputs.mode }}
