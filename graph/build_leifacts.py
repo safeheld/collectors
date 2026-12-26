@@ -12,6 +12,16 @@ for i in range(0 if TEST else NS):   # LEI holders filed under a national number
             if r["bid"] != company_bid("LEI", v): BID[v] = r["bid"]
 if not os.path.exists("/tmp/lei.zip"):
     u = json.load(urllib.request.urlopen(urllib.request.Request("https://goldencopy.gleif.org/api/v2/golden-copies/publishes/latest", headers=UA), timeout=60))["data"]["lei2"]["full_file"]["csv"]["url"]; urllib.request.urlretrieve(u, "/tmp/lei.zip")
+# why a company reports no parent: a reason code for the direct and for the ultimate parent. The free words some add ("Exception.Reference") can name private people and are never read out
+WHY = {"NATURAL_PERSONS", "NON_CONSOLIDATING", "NO_KNOWN_PERSON", "NO_LEI", "NON_PUBLIC"}; OLD = {"BINDING_LEGAL_COMMITMENTS", "LEGAL_OBSTACLES", "DISCLOSURE_DETRIMENTAL", "DETRIMENT_NOT_EXCLUDED", "CONSENT_NOT_OBTAINED"}; NOPAR = {}
+if not os.path.exists("/tmp/repex.zip"):
+    u = json.load(urllib.request.urlopen(urllib.request.Request("https://goldencopy.gleif.org/api/v2/golden-copies/publishes/latest", headers=UA), timeout=60))["data"]["repex"]["full_file"]["csv"]["url"]; urllib.request.urlretrieve(u, "/tmp/repex.zip")
+rz = zipfile.ZipFile("/tmp/repex.zip"); rf = csv.reader(io.TextIOWrapper(rz.open(rz.namelist()[0]), "utf-8", errors="replace")); rh = {k: i for i, k in enumerate(next(rf))}; RL, RC, RR = rh["LEI"], rh["Exception.Category"], rh["Exception.Reason.1"]
+for x in rf:
+    if x[RR] not in WHY and x[RR] not in OLD: st["reason_not_known"] += bool(x[RR]); continue
+    side = "direct" if x[RC].startswith("DIRECT") else "ultimate" if x[RC].startswith("ULTIMATE") else None
+    if side: NOPAR[x[RL]] = {**NOPAR.get(x[RL], {}), side: sys.intern(x[RR])}
+print("companies with a stated reason for no parent", len(NOPAR), flush=True); assert TEST or len(NOPAR) > 2_000_000, "the reasons file is short"
 z = zipfile.ZipFile("/tmp/lei.zip"); fh = csv.reader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8", errors="replace")); h = next(fh); I = {k: i for i, k in enumerate(h)}; V = "Entity.LegalEntityEvents.LegalEntityEvent.%d."
 EV = [(I[(V % k) + "LegalEntityEventType"], I[(V % k) + "LegalEntityEventEffectiveDate"], I[(V % k) + "event_status"], I.get((V % k) + "AffectedFields.1.AffectedField"), I.get((V % k) + "AffectedFields.1.field_xpath")) for k in range(1, 9) if (V % k) + "LegalEntityEventType" in I]
 PROC = {"LIQUIDATION": "liquidation", "BANKRUPTCY": "insolvency_proceeding", "INSOLVENCY": "insolvency_proceeding", "VOLUNTARY_ARRANGEMENT": "court_reorganisation"}; GONE = {"MERGERS_AND_ACQUISITIONS": "merged", "ABSORPTION": "merged", "DISSOLUTION": "dissolved", "BREAKUP": "split up", "DEMERGER": "split up"}
@@ -38,6 +48,7 @@ for n, x in enumerate(fh):
     if SN is not None and x[SN] and not f.get("successor_name"): f["successor_name"] = x[SN][:140]
     if old: f["renamed"] = sorted(set(old))[-3:]; st["renamed"] += 1
     if x[RS] == "LAPSED" and x[ES] == "ACTIVE" and day(x[NR]): f["not_confirmed_since"] = day(x[NR]); st["not_confirmed"] += 1
+    if NOPAR.get(v) and x[RS] != "RETIRED": f["no_parent"] = NOPAR[v]; st["no_parent_reason"] += 1
     if f:
         l = {"from": b, "to": b, "type": "event", "event": "lei_facts", "from_date": f.get("ended") or f.get("created") or f.get("not_confirmed_since"), "status": "recorded", **{k: q for k, q in f.items() if q}, "basis": "source_states", "ev": ev}; st["facts"] += 1
         if W: W.put("links", b, l)

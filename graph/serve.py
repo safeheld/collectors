@@ -163,7 +163,7 @@ with ThreadPoolExecutor(16) as ex:
                 h = h16(f"{sch}:{v.strip().upper()}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {r['bid']}")
                 if re.match(r"LEI|[A-Z]{2}-[A-Z]", sch): also.setdefault(r["bid"], {})[r["id"]] = 1
         for kind in ("entities", "links"):
-            buckets, cnt, nm = {}, {}, {}
+            buckets, cnt, nm, loose = {}, {}, {}, set()
             for b in builds:
                 p = f"src/graph/{b}/{kind}/{i:03d}.jl.gz"
                 if p not in have: continue
@@ -176,8 +176,8 @@ with ThreadPoolExecutor(16) as ex:
                     if b == "ro-v1" and kind == "entities" and obj.get("status") not in (None, "Active", "Struck off"): obj.pop("status"); line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))   # status codes whose meaning is not confirmed are not shown
                     if kind == "entities":
                         keys = {obj["bid"][3:7]}; name_out(obj); q = obj["bid"]; have_ = nm.get(q)   # a small card per record (name, kind, country, birth, nationality), read when it is somebody's neighbour
-                        if have_ is None:
-                            if not obj.get("alias"): nm[q] = [show(obj), obj.get("kind") or "", (obj.get("country") or "")[:2], str(obj.get("birth") or "")[:7], obj.get("nationality") or ""]
+                        if have_ is None or q in loose and not obj.get("alias") and obj.get("identity") != "unresolved":   # the register's own record replaces a mention of the company in somebody else's ("REVOLYUT LTD" in a Russian filing)
+                            if not obj.get("alias"): (loose.add if obj.get("identity") == "unresolved" else loose.discard)(q); nm[q] = [show(obj), obj.get("kind") or "", (obj.get("country") or "")[:2], str(obj.get("birth") or "")[:7], obj.get("nationality") or ""]
                         elif obj.get("alias") == "en" and not latin(have_[0]): have_[0] = obj["name"]
                         more = [x for x in also.get(obj["bid"], ()) if x not in (obj.get("ids") or ())] if obj.get("ids") else None
                         if more: obj["ids"] = obj["ids"] + more[:8]; line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
