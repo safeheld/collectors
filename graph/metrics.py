@@ -108,7 +108,7 @@ out = {"depth": D, "builds": builds, "entities": len(KEYS), "entity_kinds": {k: 
        "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 store.put("src/graph/metrics.json", json.dumps(out).encode())
 # coverage by country and by source, for the product's own coverage page
-from sources import SOURCES
+from sources import SOURCES, EVERY, ONE_DAY
 cf = CT[first]; NAMES = {"ownership": 1, "officers": 2, "licences": 4, "trade": 8, "events": 16, "group_structure": 32, "accounts": 64, "emissions": 128}; allc = np.bincount(cf, minlength=len(ctrys) + 1); per = {n: np.bincount(cf[(nz & k) > 0], minlength=len(ctrys) + 1) for n, k in NAMES.items()}
 rows = [{"country": c, "companies": int(allc[v]), **{n: int(a[v]) for n, a in per.items() if a[v]}} for c, v in ctrys.items() if allc[v]]
 def when(b):   # the latest date on which the source itself was read, as each record states it
@@ -125,6 +125,8 @@ src = {}
 for b in builds:
     if b not in SOURCES: continue
     n, c, g = SOURCES[b]; x = src.setdefault(n, {"source": n, "countries": None if c == "*" else c.split(), "gives": g, "last_read": None}); x["last_read"] = max(x["last_read"] or "", when(b) or "") or None
+    if b in EVERY: x["read_every_days"] = min(EVERY[b], x.get("read_every_days") or 999); x["built"] = max(x.get("built") or "", (json.loads(store.get(f"src/graph/{b}/meta.json") or b"{}").get("built") or "")[:10])
+    if b in ONE_DAY: x["one_day_copy"] = True
 print("sources", len(src), "builds without a catalogue entry", [b for b in builds if b not in SOURCES and not b.startswith(("resolve", "exposure", "znames"))], "countries", len(rows), flush=True)
 store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "one_person_businesses": int(kc[kinds["one_person_business"]]) if "one_person_business" in kinds else 0, "named_in_records_only": named_only, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
     "by_country": sorted(rows, key=lambda r: -r["companies"]), "sources": sorted(src.values(), key=lambda x: (x["gives"], x["source"]))}, ensure_ascii=False).encode())
