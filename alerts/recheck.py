@@ -24,3 +24,11 @@ def run(ask, limit=20, most=2000):
         path = r.get("next")
     if path: n["not_finished"] += 1
     return n
+def suppliers(ask, most=600):
+    """Approved suppliers whose public record was last read a week ago or more are read again, three a call, until none is left. A failed call ends the day's look and is counted, never repeated for ever."""
+    n = {"suppliers_read_again": 0, "opened_again": 0, "calls": 0, "left": 0}
+    while n["calls"] < most:
+        r = json.loads(ask("/gh/suppliers", "POST", 300)); n["calls"] += 1; got = r.get("read_again", 0)
+        n["suppliers_read_again"] += got; n["opened_again"] += sum(1 for s in r.get("suppliers", []) if s.get("new_serious_findings")); n["left"] = r.get("still_to_read", 0)
+        if not got or not n["left"]: break
+    return n

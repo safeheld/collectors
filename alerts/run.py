@@ -187,3 +187,5 @@ if day >= (datetime.date.today() - datetime.timedelta(days=1)).isoformat():   # 
     # signed client files are looked at again against today's lists and registers: a file whose client has changed for the worse comes due for review at once
     try: import recheck; print("signed client files looked at again", json.dumps(recheck.run(store.ask)), flush=True)
     except Exception as e: print("look at signed client files not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
+    try: import recheck; print("approved suppliers read again", json.dumps(recheck.suppliers(store.ask)), flush=True)
+    except Exception as e: print("weekly look at suppliers not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
