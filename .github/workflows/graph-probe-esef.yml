@@ -1,0 +1,10 @@
+name: Yearly reports of listed groups, a look
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/probe_esef.py
