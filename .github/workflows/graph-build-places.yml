@@ -1,0 +1,11 @@
+name: Graph build PLACES
+# Places of business in the trades money laundering law covers, every country, from the open map of places (a new edition each month)
+on: { workflow_dispatch: {}, schedule: [{ cron: "19 1 24 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages duckdb && python3 graph/build_places.py
