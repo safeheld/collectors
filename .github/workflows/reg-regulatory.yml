@@ -8,3 +8,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q openpyxl && python3 registers/regulatory.py
+      - run: pip install -q openpyxl && python3 registers/licences_more.py

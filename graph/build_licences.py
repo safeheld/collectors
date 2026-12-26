@@ -100,5 +100,8 @@ for r in rows:
          "status": r.get("status"), "state": r.get("state") or None, "basis": "source_states", "conf": conf, "method": method,
          "identity_basis": "buckingham_infers" if conf < 1 else "official_id", "detail": det or None,
          "ev": {"src": "buckingham-licence-register", "register": r["register"], "url": r.get("source_url"), "seen": r.get("_seen") or time.strftime("%Y-%m-%d")}}
+    if det.get("person") and det.get("person_role") and len(norm(det["person"])) > 1:   # the register itself names who represents the firm
+        x = person_bid(f"LICENCE-LOCAL:{holder}|{' '.join(sorted(norm(det['person'])))}"); o = {"from": x, "to": holder, "type": "officer_of", "role": det["person_role"][:80], "status": "active", "basis": "source_states", "conf": 0.8, "method": "unresolved_local", "ev": l["ev"]}
+        W.put("entities", x, {"bid": x, "kind": "person", "name": det["person"], "method": "unresolved_local"}); W.put("links", x, o); W.put("links", holder, o); st["people who represent a firm"] += 1
     W.put("links", holder, l)   # kept with the firm only: one regulator can have tens of thousands
 W.close({"licences": len(rows), "regulators": len(regs), **dict(st)})
