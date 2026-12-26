@@ -1,0 +1,22 @@
+name: Graph build USORG
+# The open list of American organisations (OpenData.org, CDLA Permissive 2.0). fetch: read the file from the one-time link kept as a secret; then eight machines build it
+on: { workflow_dispatch: { inputs: { fetch: { default: "yes", description: "yes: read the file first; no: build from the copy already in storage" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    if: ${{ inputs.fetch == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/fetch_large.py src/usorg 1000
+        env: { FILE_URL: "${{ secrets.USORG_URL }}" }
+  build:
+    needs: fetch
+    if: ${{ !cancelled() && (needs.fetch.result == 'success' || needs.fetch.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; python3 graph/build_usorg.py ${{ matrix.job }} 8
