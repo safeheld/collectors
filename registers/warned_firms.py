@@ -1,0 +1,60 @@
+"""Firms that financial regulators warn the public about, each read from the regulator's own open list, and added to the warnings the service already holds.
+ au ASIC, Moneysmart investor alert list (open licence: source and date named, the list is not exhaustive)   be FSMA, Belgium (CC BY 4.0)
+ jp Financial Services Agency, Japan (Public Data License 1.0)                                               in_ Reserve Bank of India (reproduction allowed with acknowledgement)
+A firm copied by a fraudster is marked as a clone: the genuine firm must never be shown as warned about. A list that comes back short keeps what was read last time.
+Writes src/watchlists/warnings_more.jl.gz: [name (web addresses), list, reason, day, link]. Prints counts only.   Usage: warned_firms.py [codes...]"""
+import collections, sys, unicodedata
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from weblib import *; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "obliged_entities")); import store
+SHARED = re.compile(r"(^|\.)(facebook|instagram|twitter|x|youtube|tiktok|telegram|t|whatsapp|wa|google|apple|microsoft|github|reddit|linkedin|pinterest|medium|discord|line|naver|kakao|bit|linktr|youtu|fb|moneysmart|gmail|outlook|hotmail|yahoo)\.(com|me|gg|ly|ee|be|org|net|jp|gov\.au)$")
+FAKE = re.compile(r"clone|imperson|impost|purport|falsely|fake|fraudulent (?:website|social|mobile)", re.I); MON = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
+clean = lambda hs: list(dict.fromkeys(h for h in hs if h and not SHARED.search(h))); k = lambda s: re.sub(r"[^\w]", "", s.lower())[:60]
+ROWS = collections.defaultdict(list)
+def emit(code, reg, cc, page, items, state=""):   # items: (name, kind, day, [hosts], note, link)
+    seen = set()
+    for nm, kind, d, hs, note, link in items:
+        nm = re.sub(r"\s+", " ", nm or "").strip() or (hs[0] if hs else ""); fake = bool(FAKE.search(f"{nm} {kind} {note}"))
+        nm = re.sub(r"(?i)^(?:clone|impersonation|imposter|impostor) of (?:the )?", "", nm); hs = [h for h in clean(hs) if h not in nm.lower()]
+        if not nm or "@" in nm or (k(nm), d) in seen: continue
+        seen.add((k(nm), d)); why = kind or "Unauthorised firm"
+        ROWS[reg].append([nm[:200] + (f" ({', '.join(hs[:12])})" if hs else ""), reg, f"Clone of a genuine firm: {why[0].lower()}{why[1:]}" if fake else why, d if len(d) == 10 else (d + "-01" if len(d) == 7 else ""), link or page])
+def au():
+    d = json.loads(get("https://static.moneysmart.gov.au/_data/investor-alert-list.json")); flat = lambda v: " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+    emit("au", "ASIC investor alert list", "AU", "https://moneysmart.gov.au/check-and-report-scams/investor-alert-list", [(x["nameMandatory"], {"Imposter": "Imposter of a genuine firm"}.get(x["investorAlertCategoryMandatory"].strip(), "Unlicensed firm"), (x.get("dateAdded") or x.get("dateUpdated") or "")[:10], [host(h) for h in re.split(r"[\s,;]+", flat(x.get("websites")))] + hosts(x["nameMandatory"]), flat(x.get("otherInformationAliases")), "") for x in d])
+def jp():
+    out = []; u = "https://www.fsa.go.jp/ordinary/chuui/mutouroku"
+    def day(s): m = re.search(r"(令和|平成)\s*(元|\d+)年\s*(\d+)月", unicodedata.normalize("NFKC", s or "")); return f"{(2018 if m[1] == '令和' else 1988) + (1 if m[2] == '元' else int(m[2]))}-{int(m[3]):02d}" if m else ""
+    for f, kind in (("01", "Unregistered financial firm in Japan"), ("03", "Unregistered financial firm outside Japan")):
+        for r in xlsx(get(f"{u}/{f}.xlsx")):
+            r += [""] * 5; d = day(r[4])
+            if d: nm = r[0].split("\n")[0]; out.append((nm, kind, d, hosts(r[0].split("\n")[0]) + [h for q in re.findall(r"(?:サービス名?の?名称|サービス名|サイト名)[^「]{0,8}((?:「[^」]*」[、及び]*)+)", re.split(r"なお|である。当該業者は|同一|類似", r[3].replace("\n", ""))[0]) for h in hosts(q)], re.sub(r"\s+", " ", r[3])[:250], ""))   # the second line names a person: not kept
+    emit("jp", "Japan FSA list of unregistered firms warned", "JP", u + ".html", out)
+def in_():
+    u = "https://www.rbi.org.in/scripts/bs_viewcontent.aspx?Id=4235"; t = get(u, text=True); m = re.search(r"Updated as on (\w+ \d+, \d{4})", t); d = ""
+    if m: a = m[1].replace(",", "").split(); d = f"{a[2]}-{MON[a[0][:3].lower()]:02d}-{int(a[1]):02d}"
+    emit("in", "Reserve Bank of India alert list of unauthorised forex platforms", "IN", u, [(c[1], "Not authorised to deal in forex", d, [host(x) for x in re.split(r"[\s,;]+", c[2])], "date is the list's own date", "") for c in cells(t) if len(c) == 3 and c[0].isdigit()])
+def be():
+    u = "https://www.fsma.be/en/warnings/companies-operating-unlawfully-in-belgium"; out = []; p = 0; prev = None
+    while p < 60:
+        rs = re.findall(r'(?is)<tr>\s*<td headers="view-title(.*?)</tr>', get(f"{u}?page={p}", text=True))
+        if not rs or rs == prev: break
+        prev = rs; p += 1
+        for r in rs:
+            c = re.split(r'<td headers="', r); li = lambda s: [T(x) for x in re.findall(r"(?s)<li[^>]*>(.*?)</li>", s)] or ([T(s.partition(">")[2])] if T(s.partition(">")[2]) else []); by = {re.match(r"[\w-]+", x)[0]: x for x in c[1:]}; g = lambda w: next((v for q, v in by.items() if w in q), "")
+            a = re.search(r'href="([^"]+)"', c[0]); ti = T(c[0].partition(">")[2]); names = li(g("company-name")); ws = clean(h for x in li(g("website")) for h in ([host(x)] if host(x) else hosts(x))); d = re.search(r'datetime="(\d{4}-\d\d-\d\d)', r) or re.search(r"(\d\d)/(\d\d)/(\d{4})", T(r)); d = (d[1] if d and d.lastindex == 1 else f"{d[3]}-{d[2]}-{d[1]}") if d else ""; kind = "; ".join(li(g("warning-types"))) or "Unlawful offer in Belgium"
+            for n in names: out.append((n, kind, d, hosts(n), ti, "https://www.fsma.be" + a[1] if a else ""))
+            for h in ws: out.append((h, kind, d, [h], ti, "https://www.fsma.be" + a[1] if a else ""))
+    print("   pages", p); emit("be", "FSMA Belgium warnings", "BE", u, out)
+def main():
+    try: old = [json.loads(l) for l in gzip.decompress(store.get("src/watchlists/warnings_more.jl.gz")).decode().split("\n") if l]
+    except Exception: old = []
+    had = collections.defaultdict(list)
+    for r in old: had[r[1]].append(r)
+    for c in sys.argv[1:] or ["au", "be", "jp", "in_"]:
+        try: globals()[c]()
+        except Exception as e: print("NOT READ", c, type(e).__name__, flush=True)
+    for reg, R in had.items():
+        if len(ROWS[reg]) < 0.7 * len(R): print("kept from last time", reg, len(R), "read now", len(ROWS[reg]), flush=True); ROWS[reg] = R
+    out = [r for R in ROWS.values() for r in R]; print({reg: len(R) for reg, R in ROWS.items()}, "clones", sum("Clone" in r[2] for r in out), "with a web address", sum("(" in r[0] for r in out), flush=True)
+    if len(out) < 5000: raise SystemExit("too few warnings read: nothing written")
+    store.put("src/watchlists/warnings_more.jl.gz", gzip.compress("\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in out).encode()))
+if __name__ == "__main__": main()

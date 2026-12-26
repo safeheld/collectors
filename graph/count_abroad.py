@@ -17,7 +17,7 @@ def links(t):
     own, off, sub, pof = set(), set(), {}, set()
     for l in read(t[0], "links", t[1]):
         if not l or not re.search(r'"type":"(officer_of|controls|holds_shares|beneficial_owner_of|parent_of|ultimate_parent_of)"', l): continue
-        r = json.loads(l); a, b = r["from"], r["to"]
+        r = json.loads(l); a, b = r.get("from") or "", r.get("to") or ""   # some link files leave a side empty when the name could not be placed
         if not b.startswith("co_"): continue
         y = num(b)
         if r["type"] == "officer_of": pof.add(y); hit(np.uint64(y)) and off.add(y)
