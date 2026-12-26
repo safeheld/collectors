@@ -1,7 +1,7 @@
 name: Denmark, full company register
 on:
   workflow_dispatch: { inputs: { count: { default: "", description: "1 to count only" }, force: { default: "", description: "1 to read again this week" } } }
-  schedule: [{ cron: "7,37 * * * *" }]   # starts by itself once the password is set; after a full read it waits for the next week
+  schedule: [{ cron: "7 1,7,13 * * 0" }]   # starts by itself once the password is set; after a full read it waits for the next week
 permissions: { contents: read, id-token: write }
 concurrency: { group: dk-cvr, cancel-in-progress: false }
 jobs:
