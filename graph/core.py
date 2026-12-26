@@ -36,19 +36,28 @@ class Writer:
             if was > 1000 and n < 0.7 * was and not (os.environ.get("ALLOW_SHRINK") or getattr(self, "allow_shrink", False)): raise SystemExit(f"REFUSED {self.root}: {k} fell from {was} to {n}; the last good build stays in place")
         sig["restatement"] = bool(prev and prev != code) or prev is None
         meta["code"] = code
-        for (k, i) in self.f:
-            p = f"{self.tmp}/{k}-{i:03d}.jl"
-            new = open(p, "rb").read()
-            if k in ("links", "entities"):
-                try: old = gzip.decompress(store.get(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz")).decode()
-                except BaseException: old = None
-                if old is None: sig["first_build_shards"] += 1
-                else:
-                    out = diff_shard(k, i, old, new.decode(), day, sig)
-                    if out and sig["restatement"]:
-                        out = [x.replace('"signal": "', '"signal": "restated_', 1) for x in out]
-                    if out: store.put(f"src/signals/{self.root}/{day}/{k}-{i:03d}-{run}.jl.gz", gzip.compress(("\n".join(out) + "\n").encode()))
-            if len(new): store.put(f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", gzip.compress(new))
+        from concurrent.futures import ThreadPoolExecutor   # the last build is fetched and the new one saved eight files at a time; the comparison itself stays one after another
+        def last(t):
+            if t[0] not in ("links", "entities"): return None
+            try: return gzip.decompress(store.get(f"src/graph/{self.root}/{t[0]}/{t[1]:03d}.jl.gz")).decode()
+            except BaseException: return None
+        T = list(self.f); saving = []; first = not pm.get("counts")   # nothing to compare with: nothing is asked for
+        def keep(o, b): store.put(o, gzip.compress(b))
+        with ThreadPoolExecutor(8) as get, ThreadPoolExecutor(8) as put:
+            ahead = []
+            for n, (k, i) in enumerate(T):
+                while not first and len(ahead) < 8 and n + len(ahead) < len(T): ahead.append(get.submit(last, T[n + len(ahead)]))
+                old = None if first else ahead.pop(0).result(); new = open(f"{self.tmp}/{k}-{i:03d}.jl", "rb").read()
+                if k in ("links", "entities"):
+                    if old is None: sig["first_build_shards"] += 1
+                    else:
+                        out = diff_shard(k, i, old, new.decode(), day, sig)
+                        if out and sig["restatement"]:
+                            out = [x.replace('"signal": "', '"signal": "restated_', 1) for x in out]
+                        if out: saving.append(put.submit(keep, f"src/signals/{self.root}/{day}/{k}-{i:03d}-{run}.jl.gz", ("\n".join(out) + "\n").encode()))
+                if len(new): saving.append(put.submit(keep, f"src/graph/{self.root}/{k}/{i:03d}.jl.gz", new))
+                while len(saving) > 16: saving.pop(0).result()   # a file that cannot be saved stops the build here
+            for x in saving: x.result()
         sig.pop("_new_entities", None); meta["signals"] = sig
         store.put(f"src/signals/{self.root}/{day}/meta.json", json.dumps(sig).encode())
         meta.update({"counts": self.counts, "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
