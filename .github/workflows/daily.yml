@@ -41,8 +41,8 @@ jobs:
       - run: python3 graph/build_failed.py
   serve:
     needs: failed
-    # Harry, 26 December: no added bills. Each packed copy is 30 GB, so none is made at night until he has agreed that older copies may be removed (then: drop the first condition here and set KEEP_RULE: monthly on the publish step)
-    if: ${{ inputs.from == 'serve' && !cancelled() }}
+    # Older packed copies are removed after the new one is live: the live one, the one before it and the first of each calendar month stay (agreed 26 December 2026). Source data is never touched
+    if: ${{ !cancelled() && (inputs.from || 'collect') != 'alerts' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
@@ -77,6 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/publish.py
+        env: { KEEP_RULE: monthly }
   alerts:
     needs: publish
     if: ${{ !cancelled() }}
