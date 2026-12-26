@@ -1,6 +1,7 @@
 """One US company, many state registers. A company formed in Delaware and registered in New York, Colorado and Oregon has a record
 in each. Records are joined when the full legal name is identical and either the state of formation or the ZIP code is too, and
-only one record in each register fits. The record in the state of formation leads. Buckingham inference, labelled as such."""
+only one record in each register fits. The record in the state of formation leads. The motor carrier and health provider registers, which name officers
+and owners, are joined to the register of the state they stand in: a state lets one company alone carry a full legal name, legal form included. Buckingham inference, labelled as such."""
 import gzip, hashlib, json, os, re, sys, collections
 import numpy as np
 from multiprocessing import get_context
@@ -15,7 +16,8 @@ def name(n):
     s = " ".join(REP.get(w, w) for w in norm(n)); s = re.sub(r"\bL L C\b", "LLC", s); s = re.sub(r"\bL L P\b", "LLP", s); s = re.sub(r"\bL P\b", "LP", s)
     return re.sub(r"^THE ", "", s)
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed", re.I)
-SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12, "VA": 13, "DC": 14}
+SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12, "VA": 13, "DC": 14, "IA": 15, "FMC": 16, "NPI": 17, "EPA": 18, "XCL": 19, "XHL": 20}
+STREG = {SRC[x] for x in ("CO", "CT", "NY", "OR", "PA", "TX", "AK", "VA", "DC", "IA")}; SIDE = {"fmcsa-v1": "FMC", "nppes-v1": "NPI", "us-epa-waste-v1": "EPA", "us-excluded-v1": "XCL", "us-health-excluded-v1": "XHL"}; FORMED = re.compile(r"\b(LLC|INC|CORP|LTD|LLP|LP|PLLC|PC|PLLP|PA|LLLP)$")
 h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
 def scan(t):
     b, i = t; out = []
@@ -29,20 +31,24 @@ def scan(t):
         if len(nm) < 5: continue
         if b == "uk-v1": src = "LEI"; f = e["country"][3:] if e["country"][3:] in CODES else None
         else: src = e.get("region"); f = state(e.get("formed_in"))
-        if src not in SRC: continue
+        if b in SIDE: src = SIDE[b]; f = None
+        if src not in SRC or b in SIDE and (e.get("one_person") or e.get("country") != "US"): continue
+        at = str((src if SRC[src] in STREG else e.get("region") if b in SIDE else e.get("state")) or "").upper()[:2]; town = " ".join(norm(e.get("city"))) if e.get("city") else ""; form = FORMED.search(nm) and at in CODES
+        home = at if SRC[src] not in STREG else str(e.get("state") or at).upper()[:2]
         z = re.sub(r"\D", "", e.get("postcode") or "")[:5]; bid = int(e["bid"][3:], 16); live = 0 if DEAD.search(str(e.get("status") or "")) else 1
-        out.append((h64(f"{nm}|{f}") if f else 0, h64(f"{nm}|{z}") if len(z) == 5 else 0, bid, SRC[src], live, 1 if f == src else 0))
+        out.append((h64(f"{nm}|{f}") if f else 0, h64(f"{nm}|{z}") if len(z) == 5 else 0, bid, h64(f"{nm}|@{at}") if form and (SRC[src] in STREG or src in ("FMC", "NPI", "EPA")) else 0, h64(f"{nm}|{home}|{town}") if form and home in CODES and town else 0, SRC[src], live, 1 if f == src else 0))
     if not out: return None
-    a = list(zip(*out)); return tuple(np.array(x, dtype=np.uint64) for x in a[:3]) + tuple(np.array(x, dtype=np.uint8) for x in a[3:])
+    a = list(zip(*out)); return tuple(np.array(x, dtype=np.uint64) for x in a[:5]) + tuple(np.array(x, dtype=np.uint8) for x in a[5:])
+DRY = "count" in sys.argv   # count only, nothing written
 def main():
     parts = []
     with get_context("fork").Pool(4, maxtasksperchild=16) as pool:
-        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1") for i in range(NS)])):
+        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", *SIDE) for i in range(NS)])):
             if r: parts.append(r)
-    A, Z, B, S, L, H = (np.concatenate([p[k] for p in parts]) for k in range(6)); del parts
+    A, Z, B, N, C, S, L, H = (np.concatenate([p[k] for p in parts]) for k in range(8)); del parts
     print("records", len(B), "with formation state", int((A > 0).sum()), "with ZIP", int((Z > 0).sum()), flush=True)
-    W = Writer("resolve-us-v1", ["links"]); st = collections.Counter(); seen = time.strftime("%Y-%m-%d"); done = set()
-    for K, meth, conf in ((A, "us_legal_name+formation_state", 0.93), (Z, "us_legal_name+zip", 0.88)):
+    W = Writer("resolve-us-v1", ["links"]); st = collections.Counter(); seen = time.strftime("%Y-%m-%d"); done = set(); LEAD = {}
+    for K, meth, conf in ((A, "us_legal_name+formation_state", 0.93), (Z, "us_legal_name+zip", 0.88), (C, "us_legal_name+town+state", 0.88)):
         idx = np.nonzero(K)[0]; idx = idx[np.argsort(K[idx], kind="stable")]; k = K[idx]
         cut = np.nonzero(np.diff(k))[0] + 1; starts = np.concatenate([[0], cut]); ends = np.concatenate([cut, [len(k)]])
         for s, e in zip(starts[ends - starts > 1], ends[ends - starts > 1]):
@@ -58,8 +64,29 @@ def main():
             for j in one[1:]:
                 x = f"co_{int(B[j]):016x}"
                 if x == lead or (x, lead) in done: continue
-                done.add((x, lead)); st["links_" + meth] += 1
+                done.add((x, lead)); st["links_" + meth] += 1; LEAD.setdefault(j, one[0])
+                for q in ("XCL", "XHL", "FMC", "NPI", "EPA"): st[f"{q} placed by {meth}"] += int(S[j]) == SRC[q]
                 l = {"from": x, "to": lead, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": conf, "method": meth, "ev": {"src": "buckingham-resolver", "seen": seen}}
-                W.put("links", x, l); W.put("links", lead, l)
-    print("us", dict(st), flush=True); W.close(dict(st))
+                DRY or (W.put("links", x, l), W.put("links", lead, l))
+    # carriers and health providers against the register of the state they stand in. The town, where both give one, is only counted: how often it agrees shows how sound the join is
+    idx = np.nonzero(N)[0]; idx = idx[np.argsort(N[idx], kind="stable")]; k = N[idx]; cut = np.nonzero(np.diff(k))[0] + 1; reg = np.isin(S, list(STREG))
+    for s, e in zip(np.concatenate([[0], cut]), np.concatenate([cut, [len(k)]])):
+        if e - s < 2: continue
+        js = [int(j) for j in idx[s:e]]; R = [j for j in js if reg[j]]; side = [j for j in js if not reg[j]]
+        if len(R) > 1: R = [j for j in R if L[j]]
+        if not side or not R: continue
+        if len(R) != 1: st["state_register_ambiguous"] += 1; continue
+        r = R[0]; by = collections.defaultdict(list)
+        for j in side: by[int(S[j])].append(j)
+        for q, xs in by.items():   # one record of each register: the one in the same town, else the only live one
+            for f in (lambda j: C[j] and C[j] == C[r], lambda j: L[j]): xs = [j for j in xs if f(j)] or xs if len(xs) > 1 else xs
+            if len(xs) != 1: st["state_register_side_ambiguous"] += 1; continue
+            j = xs[0]; x = f"co_{int(B[j]):016x}"; same = bool(C[j]) and C[j] == C[r]; st["both_towns"] += bool(C[j] and C[r]); st["same_town"] += same; st[f"placed {q}"] += 1
+            for t in dict.fromkeys((r, LEAD.get(r, r))):   # to the state record and to the record that leads the company, so that the company shows it whichever record is opened
+                lead = f"co_{int(B[t]):016x}"
+                if x == lead or (x, lead) in done or (lead, x) in done: continue
+                done.add((x, lead)); st["links_state_register"] += 1
+                l = {"from": x, "to": lead, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.93 if same else 0.85, "method": "us_legal_name+state_register", "ev": {"src": "buckingham-resolver", "seen": seen}}
+                if not DRY: W.put("links", x, l); W.put("links", lead, l)
+    print("us", dict(st), flush=True); DRY or W.close(dict(st))
 if __name__ == "__main__": main()

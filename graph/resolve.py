@@ -4,6 +4,8 @@ cleaned legal name. Output: probable same_as links (Buckingham inference, eviden
 import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, skey, tight, domain_key, abroad, SUF
+BUYING = ("ocds-", "wb-awards-", "frpart-", "nlhold-", "cl-orders-")   # purchasing and shareholder sources read since 26 December 2026: found by what is in storage
+def buying(): return sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3 and k.split("/")[2].startswith(BUYING)})
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
 def _read(b, i):
     d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
@@ -36,6 +38,7 @@ def pass1():
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "licences-v1"]), chunksize=4): todo += r
+        for r in pool.imap_unordered(_unresolved, tasks(buying()), chunksize=4): todo += [x for x in r if str(x[1] or "")[:2].upper() != "US"]   # an American name can belong to a company in a state whose register is not held: not joined by name alone
     want = lambda c, n: domain_key((c or "")[:2].upper(), n[1:]) if str(n or "").startswith("~") else key((c or "")[:2].upper(), n) or skey((c or "")[:2].upper(), n)   # a supplier known by its web domain
     need = {k for k in (want(c, n) for _, c, n, _ in todo) if k}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
@@ -121,7 +124,7 @@ def pass3():
                     for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg.setdefault((c, n), []).append((e["bid"], e.get("name")))
                     continue
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1", "ru-v1", "live-v1", "reg9-v1", "in-v1"):
+    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1", "ru-v1", "live-v1", "reg9-v1", "in-v1", *buying()):
         for i in range(NS):
             try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
             except BaseException: continue
