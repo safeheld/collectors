@@ -1,5 +1,5 @@
-name: Graph build, US companies known from the loan programme of 2020 and 2021
-on: { workflow_dispatch: {} }
+name: Graph build, US companies known from federal loan records
+on: { workflow_dispatch: { inputs: { what: { default: "usloans", description: "usloans | usppp" } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/build_usppp.py
+      - run: python3 graph/build_${{ inputs.what }}.py

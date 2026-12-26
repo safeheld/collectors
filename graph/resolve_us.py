@@ -16,8 +16,8 @@ def name(n):
     s = " ".join(REP.get(w, w) for w in norm(n)); s = re.sub(r"\bL L C\b", "LLC", s); s = re.sub(r"\bL L P\b", "LLP", s); s = re.sub(r"\bL P\b", "LP", s)
     return re.sub(r"^THE ", "", s)
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq|revok|void|expired|noncompl|retired|lapsed", re.I)
-SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12, "VA": 13, "DC": 14, "IA": 15, "FMC": 16, "NPI": 17, "EPA": 18, "XCL": 19, "XHL": 20, "UEI": 21, "PPP": 22, "FDI": 23, "WAC": 24}
-STREG = {SRC[x] for x in ("CO", "CT", "NY", "OR", "PA", "TX", "AK", "VA", "DC", "IA")}; SIDE = {"fmcsa-v1": "FMC", "nppes-v1": "NPI", "us-epa-waste-v1": "EPA", "us-excluded-v1": "XCL", "us-health-excluded-v1": "XHL", "uswho-v1": "UEI", "usppp-v1": "PPP", "usbank-v1": "FDI", "wacon-v1": "WAC"}; FORMED = re.compile(r"\b(LLC|INC|CORP|LTD|LLP|LP|PLLC|PC|PLLP|PA|LLLP)$")
+SRC = {"LEI": 0, "CO": 1, "CT": 2, "NY": 3, "OR": 4, "PA": 5, "TX": 6, "AK": 7, "EIN": 8, "DOT": 9, "CRD": 10, "CIK": 11, "CMS": 12, "VA": 13, "DC": 14, "IA": 15, "FMC": 16, "NPI": 17, "EPA": 18, "XCL": 19, "XHL": 20, "UEI": 21, "PPP": 22, "FDI": 23, "WAC": 24, "SBA": 25}
+STREG = {SRC[x] for x in ("CO", "CT", "NY", "OR", "PA", "TX", "AK", "VA", "DC", "IA")}; SIDE = {"fmcsa-v1": "FMC", "nppes-v1": "NPI", "us-epa-waste-v1": "EPA", "us-excluded-v1": "XCL", "us-health-excluded-v1": "XHL", "uswho-v1": "UEI", "usppp-v1": "PPP", "usbank-v1": "FDI", "wacon-v1": "WAC", "usloans-v1": "SBA"}; FORMED = re.compile(r"\b(LLC|INC|CORP|LTD|LLP|LP|PLLC|PC|PLLP|PA|LLLP)$")
 h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big")
 def scan(t):
     b, i = t; out = []
@@ -36,7 +36,7 @@ def scan(t):
         at = str((src if SRC[src] in STREG else e.get("region") if b in SIDE else e.get("state")) or "").upper()[:2]; town = " ".join(norm(e.get("city"))) if e.get("city") else ""; form = FORMED.search(nm) and at in CODES
         home = at if SRC[src] not in STREG else str(e.get("state") or at).upper()[:2]
         z = re.sub(r"\D", "", e.get("postcode") or "")[:5]; bid = int(e["bid"][3:], 16); live = 0 if DEAD.search(str(e.get("status") or "")) else 1
-        out.append((h64(f"{nm}|{f}") if f else 0, h64(f"{nm}|{z}") if len(z) == 5 else 0, bid, h64(f"{nm}|@{at}") if form and (SRC[src] in STREG or src in ("FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC")) else 0, h64(f"{nm}|{home}|{town}") if form and home in CODES and town else 0, SRC[src], live, 1 if f == src else 0))
+        out.append((h64(f"{nm}|{f}") if f else 0, h64(f"{nm}|{z}") if len(z) == 5 else 0, bid, h64(f"{nm}|@{at}") if form and (SRC[src] in STREG or src in ("FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC", "SBA")) else 0, h64(f"{nm}|{home}|{town}") if form and home in CODES and town else 0, SRC[src], live, 1 if f == src else 0))
     if not out: return None
     a = list(zip(*out)); return tuple(np.array(x, dtype=np.uint64) for x in a[:5]) + tuple(np.array(x, dtype=np.uint8) for x in a[5:])
 DRY = "count" in sys.argv   # count only, nothing written
@@ -65,7 +65,7 @@ def main():
                 x = f"co_{int(B[j]):016x}"
                 if x == lead or (x, lead) in done: continue
                 done.add((x, lead)); st["links_" + meth] += 1; LEAD.setdefault(j, one[0])
-                for q in ("XCL", "XHL", "FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC"): st[f"{q} placed by {meth}"] += int(S[j]) == SRC[q]
+                for q in ("XCL", "XHL", "FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC", "SBA"): st[f"{q} placed by {meth}"] += int(S[j]) == SRC[q]
                 l = {"from": x, "to": lead, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": conf, "method": meth, "ev": {"src": "buckingham-resolver", "seen": seen}}
                 DRY or (W.put("links", x, l), W.put("links", lead, l))
     # carriers and health providers against the register of the state they stand in. The town, where both give one, is only counted: how often it agrees shows how sound the join is
