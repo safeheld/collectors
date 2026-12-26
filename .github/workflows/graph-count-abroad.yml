@@ -1,0 +1,10 @@
+name: Graph count, one country seen from outside
+on: { workflow_dispatch: { inputs: { country: { default: CN } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy && python3 graph/count_abroad.py ${{ inputs.country }}
