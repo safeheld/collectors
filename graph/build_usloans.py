@@ -65,7 +65,7 @@ if not TEST or "zip" in ARGS:
 for r in stream(RRF, 2_000_000 if TEST else None): st["restaurant grants"] += 1; add(r["BusinessName"], None, r["BusinessCity"], r["BusinessState"], r["BusinessZip"], iso(r["ApprovalDate"]), None, None, "722511")
 W = writer("usloans-v1"); FORMS = (("PLLC", "Professional limited liability company"), ("LLLP", "Limited liability limited partnership"), ("LLC", "Limited liability company"), ("LLP", "Limited liability partnership"), ("LP", "Limited partnership"), ("INC", "Corporation"), ("CORP", "Corporation"), ("INCORPORATED", "Corporation"), ("CORPORATION", "Corporation"), ("PC", "Professional corporation"), ("PA", "Professional association"))
 for nm, trade, town, s, z, a, b, kind, no_, naics in F.values():
-    x = company_bid("US-SBA-RECORD", f"{' '.join(norm(nm))}|{s}|{z}"); w = "".join(norm(nm)[-1:]); form = kind or next((v for k, v in FORMS if w == k), None); i = f"US-SBA:{no_}" if no_ and re.match(r"\d{8,12}$", no_) else None
+    x = company_bid("US-SBA-RECORD", f"{' '.join(norm(nm))}|{s}|{z}"); w = "".join(norm(nm)[-1:]); form = next((v for k, v in FORMS if w == k), None) or kind; i = f"US-SBA:{no_}" if no_ and re.match(r"\d{8,12}$", no_) else None
     W.put("entities", x, no({"bid": x, "kind": "company", "name": nm, "trading_name": trade, "ids": [i] if i else None, "country": "US", "region": s, "city": town or None, "postcode": z, "legal_form": form, "status": f"Known on {b}, not confirmed since", "historic": True, "activity": f"NAICS {naics}" if re.match(r"\d{2,6}$", naics or "") else None,
                              "first_seen": a, "ev": {"src": "us-sba-loans", "as_of": b, "url": "https://data.sba.gov/"}}))
     if i: W.put("ids", x, {"id": i, "bid": x, "method": "official_id"})
