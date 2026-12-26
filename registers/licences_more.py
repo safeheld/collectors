@@ -1,8 +1,9 @@
-"""More licences of financial firms, each read from the authority's own open file, in the licence register's row form, to src/lic/extra/. Prints counts only.   Usage: licences_more.py [jp ca nl us]
+"""More licences of financial firms, each read from the authority's own open file, in the licence register's row form, to src/lic/extra/. Prints counts only.   Usage: licences_more.py [jp ca nl us hk]
  jp  Financial Services Agency, Japan: every list of licensed, registered and notified firms (banks, credit associations, securities and fund firms, insurers, lenders, money transfer, prepaid cards ...), with the corporate number. Public Data License 1.0
  ca  Office of the Superintendent of Financial Institutions, Canada: banks, insurers, trust and loan companies, with the principal representative. Open Government Licence Canada
  nl  Authority for the Financial Markets, Netherlands: licence registers (copying allowed with the AFM named)
- us  National Credit Union Administration, United States: every insured credit union (US government work)"""
+ us  National Credit Union Administration, United States: every insured credit union (US government work)
+ hk  Hong Kong Monetary Authority, open data service: banks, deposit takers, representative offices and stored value (e-wallet) licensees (data.gov.hk terms: commercial use allowed, source named)"""
 import collections, datetime, html, sys, time, urllib.parse
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from weblib import *; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "obliged_entities")); import store
 COLS = ["key", "register", "name", "country", "state", "licence_type", "reference", "status", "address", "source_url", "detail"]
@@ -95,7 +96,15 @@ def us():   # quarterly list of federally insured credit unions
     else: raise Closed("no list found")
     z = zipfile.ZipFile(io.BytesIO(b)); rs = list(xlsx(z.read(z.namelist()[0])))
     save("us_ncua", [row(f"US-NCUA:{r[0]}", "National Credit Union Administration, United States", r[2].title() + ("" if re.search(r"credit union|\bf\.?c\.?u\b|\bc\.?u\b", r[2], re.I) else " Federal Credit Union" if r[7] == "FCU" else " Credit Union"), "US", "Federally insured credit union" + (" (federal charter)" if r[7] == "FCU" else " (state charter)"), r[0], "Insured", u, state=r[5], address=f"{r[4]}, {r[5]}", as_of=r[1], members=r[10], total_assets_usd=r[11]) for r in rs[1:] if r[0].isdigit()], 3000)
+def hk():
+    B = "https://api.hkma.gov.hk/public/bank-svf-info/"; J = lambda q: json.loads(get(B + q).decode())["result"]["records"]; rows = []; W = "https://www.hkma.gov.hk/eng/regulatory-resources/registers/"
+    for x in J("register-ais-lros?lang=en&pagesize=1000"):
+        lro = "representative" in x["type"].lower(); nm = re.sub(r"^(.*?)\s*\(THE\)$", r"The \1", x["name"].strip(), flags=re.I)
+        rows.append(row(f"HK-HKMA:{x['name'].lower()}", "Hong Kong Monetary Authority", nm, "HK", x["type"] + " (HKMA)", "", "Representative office only: may not take deposits" if lro else "Authorised", W + "register-of-ais-and-lros/", address=(x.get("local_address") or "").replace(";", ""), head_office=(x.get("principle_address") or "").replace(";", "") or None))
+    for seg, kind in (("SVFLic", "Stored value facility licensee (HKMA)"), ("LBIssuingSVF", "Licensed bank issuing stored value facilities (HKMA)")):
+        for x in J(f"register-svf-licensees?lang=en&segment={seg}"): rows.append(row(f"HK-SVF:{x['licence_no']}", "Hong Kong Monetary Authority", x["name"], "HK", kind, x["licence_no"], "Licensed", W + "register-of-svf-licensees/", address=x.get("local_address") or "", since=x.get("effective_date")))
+    save("hk_hkma", rows, 150)
 if __name__ == "__main__":
-    for c in sys.argv[1:] or ["jp", "ca", "nl", "us"]:
+    for c in sys.argv[1:] or ["jp", "ca", "nl", "us", "hk"]:
         try: globals()[c]()
         except Exception as e: print("NOT READ", c, type(e).__name__, str(e)[:120], flush=True)
