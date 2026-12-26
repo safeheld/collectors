@@ -1,6 +1,6 @@
 """usorg-v1-<job>: every organisation in the United States that OpenData.org gives away (86.7m: name, town, state, ZIP code, website and, where known, its LEI, SEC, health care or federal supplier number; Community Data License Agreement
 Permissive 2.0: anybody may use, change and pass it on). It is put together from public filings, not a register: a record says that the organisation is known, never that it is open today, and stays `unresolved` until a register confirms it.
-Left out: names that read as a private person's, organisations with no American state, second copies. Not kept: street, telephone, social media pages. The file is read from our own storage (src/usorg/), where the copy we asked for is put.
+Left out: names that read as a private person's, organisations with no American state, second copies. Not kept: street, telephone, social media pages. The file is read from our own storage (src/names/usorg/), where the copy we asked for is put.
 Prints counts only.   Usage: build_usorg.py <job> <jobs> | build_usorg.py test <a file with one record a line>"""
 import collections, io, json, os, re, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
@@ -20,7 +20,7 @@ class Parts(io.RawIOBase):   # the pieces of one large file in storage, read as 
         o = self.at - self.start[i]; n = min(len(b), len(self.buf) - o); b[:n] = self.buf[o:o + n]; self.at += n; return n
 def lines():
     if TEST: yield from open(ARGS[0], encoding="utf-8"); return
-    k = sorted(store.ls("src/usorg/")); print("pieces", len(k), "bytes", sum(n for _, n in k), flush=True)
+    k = sorted(store.ls("src/names/usorg/")); print("pieces", len(k), "bytes", sum(n for _, n in k), flush=True)
     if not k: raise SystemExit("the file is not in storage yet: nothing written")
     z = zipfile.ZipFile(io.BufferedReader(Parts(k), 1 << 22))
     names = sorted(m for m in z.namelist() if re.search(r"\.(jsonl?|ndjson|txt)$", m, re.I)); st["files in the pack"] = len(names)
