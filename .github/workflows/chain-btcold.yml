@@ -1,0 +1,27 @@
+name: Bitcoin before 2023, listed accounts
+on: { workflow_dispatch: { inputs: { months: { default: '["2022-12"]' }, runs: { default: "", description: "earlier runs whose months are put together too, comma separated" }, store: { default: "no" } } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  month:
+    if: ${{ inputs.months != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, max-parallel: 7, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb pyarrow && python3 chain/btcold_month.py ${{ matrix.m }} /tmp/btcold-${{ matrix.m }}.parquet
+      - uses: actions/upload-artifact@v4
+        with: { name: "btcold-${{ matrix.m }}", path: "/tmp/btcold-${{ matrix.m }}.parquet", retention-days: 90 }
+  store:
+    needs: month
+    if: ${{ !cancelled() && inputs.store == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "btcold-*" }
+      - run: |
+          for r in $(echo "${{ inputs.runs }}" | tr ',' ' '); do gh run download $r -R ${{ github.repository }} -D /tmp/in/$r -p 'btcold-*'; done
+          pip install -q --break-system-packages duckdb && python3 chain/btcold_store.py /tmp/in
+        env: { GH_TOKEN: "${{ github.token }}" }
