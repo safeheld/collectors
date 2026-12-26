@@ -47,12 +47,20 @@ def daily():   # (file name, its bytes) of every daily file of notices A and B
         else:
             at = URL + (f"FluxHistorique/{h}" if h else "FluxAnneeCourante/")
             for f in links(at):
-                if re.match(r"(RCS-[AB]_)?BX[AB]\d+\.taz$", f): yield f, curl(at + f, 300); time.sleep(0.1)
+                if re.match(r"(RCS-[AB]_)?BX[AB]\d+\.taz$", f): 
+                    for n_try in range(4):   # now and then the site answers with a page in place of the file: asked again, more slowly each time
+                        b = curl(at + f, 300)
+                        if b[:2] in (b"\x1f\x8b", b"\x1f\x9d"): break
+                        time.sleep(15 * (n_try + 1))
+                    yield f, b; time.sleep(0.1)
         n = st["daily files"] - n0; print(y, "daily files", n, "partner entries so far", st["partner entries in the bulletin"], round(time.time() - T0), "s", flush=True)
         if n < (300 if y < now else 20 * datetime.date.today().month): raise SystemExit(f"only {n} daily files for {y}: nothing written")
 def plain(b, f):   # up to about 2016 the daily files are packed with the old Unix "compress", which Python cannot open; gzip opens both kinds
     r = subprocess.run(["gzip", "-dc"], input=b, capture_output=True)
-    if r.returncode not in (0, 2) or len(r.stdout) < 512: raise SystemExit(f"{f} cannot be unpacked, nothing written: {r.stderr[:100]}")
+    if r.returncode not in (0, 2) or len(r.stdout) < 512:   # a handful of days the site itself holds broken are left out and counted; more than that stops the job
+        st["daily files that cannot be opened"] += 1; print(f"{f} cannot be opened: {len(b)} bytes, starts {b[:12]!r}", flush=True)
+        if st["daily files that cannot be opened"] > 15: raise SystemExit("too many daily files cannot be opened: nothing written")
+        return None
     return r.stdout
 AVIS = re.compile(rb"<avis>.*?</avis>", re.S)
 def day_of(b):
@@ -60,7 +68,9 @@ def day_of(b):
 CO, REL = {}, {}   # by SIREN, as a number: name and form; and the latest word on each partner
 for f, b in daily():
     st["daily files"] += 1
-    with tarfile.open(fileobj=io.BytesIO(plain(b, f)), mode="r:") as t:
+    b = plain(b, f)
+    if b is None: continue
+    with tarfile.open(fileobj=io.BytesIO(b), mode="r:") as t:
         for m in t:
             if not m.name.endswith(".xml"): continue
             x = t.extractfile(m).read(); e = re.match(rb'<\?xml[^>]*encoding="([^"]+)"', x); enc = e.group(1).decode() if e else "utf-8"; day = day_of(x)
