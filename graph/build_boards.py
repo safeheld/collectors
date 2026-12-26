@@ -267,7 +267,8 @@ def korea(W):
     src, url = "kr-ftc", "https://www.data.go.kr/data/15083251/fileData.do"; ev = {"src": src, "seen": DAY, "url": url}
     for line in gzip.decompress(store.get("src/reg/kr-sellers.jl.gz")).decode().split("\n"):
         if not line: continue
-        r = json.loads(line); i, n = r["i"], clean(r["n"]).replace("^", ","); mid = i[3:5]
+        r = json.loads(line); i, n = r["i"], clean(r.get("n")).replace("^", ","); mid = i[3:5]
+        if not n: st["kr_without_a_name"] += 1; continue
         if not ("81" <= mid <= "88"): st["kr_not_a_corporation"] += 1; continue   # the two middle figures say what kind of taxpayer it is
         good = r.get("s") in KSTATE; b = company_bid("KR-BRN", i); w = next((x for x in (shop(y) for y in [r.get("w")] + (r.get("ws") or [])) if x), None) if good else None; d = r.get("d") or ""
         W.put("entities", b, no({"bid": b, "kind": "company", "name": n, "ids": [f"KR-BRN:{i}"], "country": "KR", "legal_form": "Branch of a company" if mid == "85" else "Non-profit corporation" if mid == "82" else "Public body" if mid == "83" else "Branch of a foreign company" if mid == "84" else "Company", "status": KSTATE.get(r.get("s")), "address": clean(r.get("a", "").replace("^", ", ")) or None, "website": w, "sells": (r.get("g") or None) if good else None, "seller_since": f"{d[:4]}-{d[4:6]}-{d[6:]}" if re.fullmatch(r"(19|20)\d{6}", d) else None, "ev": ev}))
