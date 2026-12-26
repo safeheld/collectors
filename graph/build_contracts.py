@@ -1,17 +1,32 @@
 """Who governments buy from, and who their contractors buy from, from official award data: US federal awards and first-tier subcontracts
 (USAspending, 2018 on; subcontracts 2010 on), EU and UK public tenders (TED, 2008 to 2023), Canada, Australia and UK Contracts Finder.
 One link per supplier and buyer, with the number of awards, their total and the first and last dates. US recipients are identified by
-their federal ID (UEI). Elsewhere a supplier is kept only when its national number or its unique legal name is a known company."""
+their federal ID (UEI). Elsewhere a supplier is placed on a known company by its national number or its unique legal name; a firm that no register we hold knows is kept
+as the award names it, with its official number where the notice gives one (many countries publish no register: Austria, Italy, the Netherlands, Belgium, Portugal). People who won in their own name are left out."""
 import collections, csv, gzip, io, os, re, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, abroad
-from foreign import national
+from foreign import national, bid as foreign_bid
 from resolve_us import name as usname
 import groups
 DAY = (store.stored("src/notices/contracts/") if __name__ == "__main__" else None) or time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 24)
 ISO3 = {"USA": "US", "GBR": "GB", "CAN": "CA", "JPN": "JP", "DEU": "DE", "ITA": "IT", "KOR": "KR", "AUS": "AU", "FRA": "FR", "ESP": "ES", "NLD": "NL", "BEL": "BE", "CHE": "CH", "ISR": "IL", "SWE": "SE", "NOR": "NO", "DNK": "DK", "FIN": "FI", "POL": "PL", "TUR": "TR", "IND": "IN", "SGP": "SG", "MEX": "MX", "BRA": "BR", "CHN": "CN", "HKG": "HK", "TWN": "TW", "IRL": "IE", "AUT": "AT", "GRC": "GR", "PRT": "PT", "CZE": "CZ", "ROU": "RO", "ARE": "AE", "SAU": "SA", "ZAF": "ZA", "NZL": "NZ", "PHL": "PH", "THA": "TH", "KWT": "KW", "QAT": "QA", "BHR": "BH", "JOR": "JO", "EGY": "EG", "KEN": "KE", "NGA": "NG", "COL": "CO", "PER": "PE", "CHL": "CL", "ARG": "AR", "LUX": "LU", "EST": "EE", "LVA": "LV", "LTU": "LT", "SVK": "SK", "HUN": "HU", "BGR": "BG", "HRV": "HR", "SVN": "SI", "UKR": "UA", "PRI": "PR"}
 ORG = re.compile(r"\b(LLC|INC|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|LP|LLP|PLLC|PC|TRUST|BANK|GMBH|AG|BV|NV|SA|SAS|SRL|SARL|PLC|ASSOCIATION|ASSOCIATES|PARTNERSHIP|PARTNERS|GROUP|UNIVERSITY|COLLEGE|SCHOOL|INSTITUTE|FOUNDATION|CENTER|CENTRE|HOSPITAL|HEALTH|MEDICAL|CITY|COUNTY|STATE|TOWN|DISTRICT|AUTHORITY|DEPARTMENT|SOCIETY|COUNCIL|CHURCH|SERVICES?|SYSTEMS?|SOLUTIONS|TECHNOLOG(Y|IES)|INDUSTRIES|ENTERPRISES?|CONSULTING|CONSTRUCTION|INTERNATIONAL|MANAGEMENT|ENGINEERING|COOPERATIVE|TRIBE|NATION|FUND|LABORATOR(Y|IES)|PRODUCTS|SUPPLY|ELECTRIC|ENERGY|AVIATION|LOGISTICS|SECURITY|DESIGN|MARINE|FARMS?|RANCH|HOTEL|INN|SUITES)\b")
+ENDS = set("SAS SASU SARL EURL SRL SRLS SPA SA SAU SL SLU SLP SNC SCA SCRL SCARL SCOP AG KG KGAA GMBH MBH UG OHG GBR EG EV BV NV BVBA CVBA VOF APS ASA OY OYJ AB LTD LIMITED PLC LLP LLC INC CORP PTY SPZOO ZOO SRO VOS DOO DD KFT ZRT NYRT BT OOO EOOD OOD EAD DZZD LDA LTDA UNIPESSOAL OU UAB SIA MB AE EPE IKE OE EE CORPORATION INCORPORATED ULC LTEE LTEEE".split()); LAST = {"AS", "AD", "SE", "CO", "KS", "IS", "HB", "KB", "CV", "EK", "TU"}
+WORDS = re.compile(r"\b(COOP\w*|KOOP\w*|CONSORZIO|CONSORCIO|CONSORTIUM|KONSORTIUM|KONSORCJUM|ARGE|ARBEITSGEMEINSCHAFT|UTE|ASSOCIA\w*|ASOCIACION|FUNDACI\w+|FONDATION|FONDAZIONE|STIFTUNG|STICHTING|VEREIN|VERBAND|UNIVERSI\w+|INSTITU\w+|STADTWERKE|WERKE|GENOSSENSCHAFT|GESELLSCHAFT|SOCIEDAD|SOCIEDADE|SOCIETA|SOCIETE|SPOLKA|SPOLECNOST|COMPAGNIE|COMPANHIA|COMPANIA|COMPANY|PRZEDSIEBIORSTWO|ZAKLAD|HOLDING|INDUSTRI\w+|SERVICES|SERVICE|SOLUTIONS|SYSTEMS?|GROUP|GRUPPE|GRUPPO|GROUPE|TECHNOLOG\w+|CONSULTING|INTERNATIONAL|BANK|BANQUE|BANCA|BANCO|VERSICHERUNG|KLINIKUM|HOSPITAL|TARSASAG\w*|RESZVENYTARSASAG|SZOVETKEZET|IMONE|BENDROVE|SPOLOCNOST|DRUSTVO|DRUZBA|SELSKAB|AKTIEBOLAG|AKTIENGESELLSCHAFT|OSAKEYHTIO|VENNOOTSCHAP)\b")
+CYRG = re.compile(r"\b(ООД|ЕООД|АД|ЕАД|ДЗЗД|ΑΕ|ΕΠΕ|ΙΚΕ|ΟΕ|ΕΕ|ΑΒΕΕ|ΑΕΕ|ΑΤΕ)\b|Α\.\s?Ε\.|Ε\.\s?Π\.\s?Ε\.|Ι\.\s?Κ\.\s?Ε\.|Ο\.\s?Ε\.|Ε\.\s?Ε\.|ДРУЖЕСТВО|ΕΤΑΙΡ", re.I)
+def firm(nm):   # the name of a firm, not of a person; several winners written in one line are not one firm
+    w = [x for x in re.sub(r"(?<=\b[A-Za-z])[.\s]+(?=[A-Za-z]\b)", "", nm).split() if x]; w = norm(" ".join(w)); n = sum(x in ENDS for x in w[1:])
+    if n > 2 or n > 1 and re.search(r";| / | \+ |\bund\b.*GmbH.*GmbH", nm) or len(nm) > 160: return False
+    return n > 0 or len(w) > 1 and w[-1] in LAST or bool(WORDS.search(" ".join(w))) or bool(CYRG.search(nm))
+def official(c, sid):   # the company number of a country whose register we do not hold, in the one form it is known by there; numbers that people carry too are left out
+    n = re.sub(r"[^A-Z0-9]", "", str(sid or "").upper()); m = n[2:] if n[:2] == {"GR": "EL"}.get(c, c) and len(n) > 8 else n
+    for q, rx, t in (("IT", r"\d{11}", "IT-CF"), ("ES", r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]", "ES-NIF"), ("PT", r"[5689]\d{8}", "PT-NIF"), ("NL", r"\d{8}", "NL-KVK"), ("BE", r"[01]\d{9}", "BE-KBO"), ("AT", r"\d{5,6}[A-Z]", "AT-FN"), ("LT", r"\d{9}", "LT-REG"), ("LU", r"B\d{3,6}", "LU-RCS"), ("HR", r"\d{11}", "HR-OIB"), ("GR", r"[0189]\d{8}", "GR-AFM")):
+        if c == q and re.fullmatch(rx, m): return f"{t}:{m}"
+    if c == "HU" and re.fullmatch(r"\d{8}(\d{3})?", m): return "HU-TAX:" + m[:8]
+    if c == "BE" and re.fullmatch(r"[4-9]\d{8}", m): return "BE-KBO:0" + m
+    return None
 def rd(o, head=None):
     d = store.get(o)
     return csv.reader(io.StringIO(gzip.decompress(d).decode("utf-8", "ignore")), delimiter="\t", quoting=csv.QUOTE_NONE) if d else iter(())
@@ -70,10 +85,12 @@ def main():
         if p not in uei and nm: uei[p] = (nm, None, "")
     person = {u for u, (nm, _, _) in uei.items() if not ORG.search(" ".join(norm(nm))) and len(norm(nm)) in (2, 3) and "," in nm}   # "SMITH, JOHN"
     print("US recipients", len(uei), "agency pairs", len(us), "subcontract pairs", len(sub), "parents", len(par), "people left out", len(person), flush=True)
+    NM = {}   # how the newest award writes the name
     W1 = {}   # (supplier country, national id or None, name key, buyer country, buyer, source, currency) -> totals
     def put(c, sid, nm, bc, buyer, src, ccy, v, n, a, b):
-        c = {"UK": "GB", "EL": "GR"}.get(c, c); i = national(c, sid); k = key(c, nm)
+        c = {"UK": "GB", "EL": "GR"}.get(c, c); i = national(c, sid) or official(c, sid); k = key(c, nm)
         if not i and not k: return
+        NM[(c, i, k)] = nm
         add(W1, (c, i, k, {"UK": "GB", "EL": "GR"}.get(bc, bc), " ".join(buyer.split())[:140], src, ccy), v, n, a, b)
     for y in range(2008, 2024):
         n = 0
@@ -110,16 +127,29 @@ def main():
         b = company_bid("GOV-BODY", f"{c}|{' '.join(norm(nm)) or nm}")
         if b not in gov: gov.add(b); W.put("entities", b, {"bid": b, "kind": "government_body", "name": nm, "country": c, "ev": {"src": "public-contract-awards", "seen": DAY}})
         return b
+    ONLY, NEW, made = {}, {}, set()   # a name that always comes with the same number carries it where a notice leaves the number out
+    for (c, i, k) in NM:
+        if i and k: ONLY[(c, k)] = i if ONLY.get((c, k), i) == i else ""
     for (c, i, k, bc, buyer, src, ccy), v in W1.items():
         t = I.get(i) if i else None; m = "registration_number"
         if not t and k: t = R[k] if k in R else L.get(k); m = "country+exact_legal_name_unique"
-        if not t: st[src + "_no_match"] += 1; continue
+        if not t:
+            t = NEW.get((c, i, k))
+            if t is None:
+                nm = " ".join(NM[(c, i, k)].replace("; ", ", ").split()).strip(' ,"'); t = False
+                if c and len(nm) > 3 and firm(NM[(c, i, k)]):
+                    i2 = i or (ONLY.get((c, k)) or None); t = company_bid(*i2.split(":", 1)) if i2 else foreign_bid(c, None, nm)[0]
+                    if t not in made: made.add(t); W.put("entities", t, {q: x for q, x in {"bid": t, "kind": "company", "name": nm, "ids": [i2] if i2 else None, "country": c, "identity": None if i2 else "unresolved", "ev": {"src": "public-contract-awards", "seen": DAY}}.items() if x}); st["firms_kept_as_the_award_names_them"] += 1; st["of_them_with_an_official_number"] += bool(i2); i2 and W.put("ids", t, {"id": i2, "bid": t, "method": "official_id"})
+                else: st["names_left_out_(a_person_or_several_winners)"] += 1
+                NEW[(c, i, k)] = t
+            if not t: st[src + "_no_match"] += 1; continue
+            m = "official_number_in_the_award" if i or ONLY.get((c, k)) else "as_named_in_the_award"
         st[f"{src}_{m}"] += 1; add(agg, (t, bc, buyer, src, ccy, m), *v)
     URL = {"eu-ted": "https://ted.europa.eu", "ca-open-contracts": "https://search.open.canada.ca/contracts/", "au-austender": "https://www.tenders.gov.au", "gb-contracts-finder": "https://www.contractsfinder.service.gov.uk", "gb-find-a-tender": "https://www.find-tender.service.gov.uk", "co-secop": "https://www.colombiacompra.gov.co/secop-ii"}
     # a public buyer has up to hundreds of thousands of suppliers: that link is kept with the supplier only
     def both(l): W.put("links", l["from"], l); W.put("links", l["to"], l)
     for (t, bc, buyer, src, ccy, m), v in agg.items():
-        W.put("links", t, {"from": t, "to": body(bc, buyer), "type": "government_contract", "status": "awarded", "value": round(v[0]) or None, "currency": ccy, "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "source_states" if m == "registration_number" else "buckingham_infers", "conf": 1.0 if m == "registration_number" else 0.8, "method": m, "ev": {"src": src, "url": URL[src], "seen": DAY}})
+        W.put("links", t, {"from": t, "to": body(bc, buyer), "type": "government_contract", "status": "awarded", "value": round(v[0]) or None, "currency": ccy, "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "buckingham_infers" if m == "country+exact_legal_name_unique" else "source_states", "conf": {"registration_number": 1.0, "official_number_in_the_award": 1.0, "as_named_in_the_award": 0.7}.get(m, 0.8), "method": m, "ev": {"src": src, "url": URL[src], "seen": DAY}})
     # US recipients: one record per federal ID, joined to a listed company or LEI holder of the same full name when that name is unique
     B = lambda u: company_bid("US-UEI", u); used = {u for k in us for u in k[:1]} | {u for k in sub for u in k}; used |= {par[u][0] for u in used if u in par}
     J = {}   # a large contractor has one federal ID per site: its awards are added up on the one company they belong to
