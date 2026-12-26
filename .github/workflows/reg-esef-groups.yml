@@ -10,3 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 registers/esef_groups.py ${{ matrix.p }} 6
+  build:
+    needs: read
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_esefgroups.py
