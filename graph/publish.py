@@ -14,6 +14,12 @@ if all(f"where.e.{n}" in have and f"where.l.{n}" in have and f"cards-on-links.{n
 gap = sorted(want - have); print("version", VER, "files saved", len(have), "pieces inside", sum(m["pieces"] for m in M), "missing", gap[:6], len(gap), flush=True)
 if gap or sum(k.startswith("names.") for k in have) < 1900: raise SystemExit("not made live: files are missing")
 if "hold" in sys.argv: print("built, not made live"); sys.exit()
+# A night's version is made live by itself, so it is first held against the one in use: every build that is served today must be in it, and it may not be smaller by more than half a per cent. SMALLER_IS_RIGHT=1 for the day something is taken out on purpose
+now = (json.loads(store.get("src/serve/pack.json") or b"{}") or {}).get("ver"); L = [json.loads(store.get(f"src/serve/pack/{now}/meta.{n}.json") or b"null") for n in range(8)] if now and now != VER else []
+if L and all(L) and not os.environ.get("SMALLER_IS_RIGHT"):
+    lost = sorted(set(L[0]["builds"]) - set(M[0]["builds"])); less = [k for k in ("pieces", "aliases", "files") if sum(m.get(k, 0) for m in M) < .995 * sum(m.get(k, 0) for m in L)]; big = [n for n in range(8) if M[n].get("aliases", 0) < .98 * L[n].get("aliases", 0)]
+    print("against the version in use", now, {k: (sum(m.get(k, 0) for m in L), sum(m.get(k, 0) for m in M)) for k in ("pieces", "aliases", "files")}, "new builds", len(set(M[0]["builds"]) - set(L[0]["builds"])), flush=True)
+    if lost or less or big: raise SystemExit(f"not made live: smaller than the version in use. builds gone {lost}, smaller {less}, parts {big}")
 old = json.loads(store.get("src/serve/pack.json") or b"{}"); prev = old.get("ver") if old.get("ver") != VER else old.get("prev")
 N0 = json.loads(store.get(f"src/serve/pack/{VER}/names-merged.0.json") or b"null") if f"names-merged.0.json" in have else None; one = bool(N0) and 1 <= N0["jobs"] <= 64 and all(f"names-merged.{n}.json" in have for n in range(N0["jobs"])) and sum(k.startswith("names/") for k in have) >= 2000   # the name index in one set of files: every part of serve_names_merge.py finished
 store.put("src/serve/pack.json", json.dumps({"ver": VER, "prev": prev, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **({"where": True} if "where" in have else {}), **({"names_merged": True} if one else {}), **({"ids_merged": True} if one and N0.get("ids") is True and all((json.loads(store.get(f"src/serve/pack/{VER}/names-merged.{n}.json") or b"{}")).get("ids") is True for n in range(N0["jobs"])) else {})}).encode())

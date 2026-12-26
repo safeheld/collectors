@@ -1,5 +1,5 @@
 name: Graph build LEI facts
-on: { workflow_dispatch: {}, schedule: [{ cron: "41 10 * * 6" }] }
+on: { workflow_dispatch: {}, schedule: [{ cron: "23 21 * * *" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
