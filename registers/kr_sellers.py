@@ -31,7 +31,7 @@ def one(name, out):
 bad = []
 for c, p in P.items():
     J = json.loads(curl("-X", "POST", "-d", f"bestAreaInstCd=2&upAreaInstCd={c}", B + "ajaxInstOrgnztList.do", t=60) or b"[]")
-    for name, a in [(f"통신판매사업자_{p}_{x['areaNm']}.csv", x["areaInstCd"]) for x in J] or [(f"통신판매사업자_ALL_{p} 전체.csv", c)]:
+    for name, a in [(f"통신판매사업자_{p}.csv" if x["areaNm"] == p else f"통신판매사업자_{p}_{x['areaNm']}.csv", x["areaInstCd"]) for x in J] or [(f"통신판매사업자_ALL_{p} 전체.csv", c)]:
         out = os.path.join(D, f"{a}.jl.gz")
         if os.path.exists(out) or one(name, out): continue
         bad.append(name)

@@ -37,7 +37,7 @@ for t in range(25):   # the list of districts of each province
     subprocess.run(["curl", *a], capture_output=True)
 else: raise SystemExit("the list of districts does not open: nothing written")
 for c, p in prov:
-    J = json.load(open(f"{D}/{c}.json")); todo += [(f"통신판매사업자_{p}_{x['areaNm']}.csv", p, x["areaNm"], f"{D}/{x['areaInstCd']}.jl.gz") for x in J] or [(f"통신판매사업자_ALL_{p} 전체.csv", p, "", f"{D}/{c}.jl.gz")]
+    J = json.load(open(f"{D}/{c}.json")); todo += [(f"통신판매사업자_{p}.csv" if x["areaNm"] == p else f"통신판매사업자_{p}_{x['areaNm']}.csv", p, x["areaNm"], f"{D}/{x['areaInstCd']}.jl.gz") for x in J] or [(f"통신판매사업자_ALL_{p} 전체.csv", p, "", f"{D}/{c}.jl.gz")]
 for t in range(60):
     left = [x for x in todo if not os.path.exists(x[3])]
     if not left: break
