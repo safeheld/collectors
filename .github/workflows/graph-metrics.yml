@@ -1,6 +1,6 @@
 name: Graph metrics
 on:
-  workflow_dispatch: {}
+  workflow_dispatch: { inputs: { live: { default: '1', description: '1: only what is live; empty: everything built' } } }
   push: { branches: [main], paths: ["graph/metrics.py", ".github/workflows/graph-metrics.yml"] }
 permissions: { contents: read, id-token: write }
 concurrency: { group: graph-metrics, cancel-in-progress: true }
@@ -11,3 +11,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q --break-system-packages numpy && python3 graph/metrics.py
+        env: { ONLY_LIVE: "${{ github.event_name == 'push' && '1' || inputs.live }}" }

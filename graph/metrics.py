@@ -6,6 +6,8 @@ from multiprocessing import get_context
 import numpy as np
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
+if os.environ.get("ONLY_LIVE"):   # count what the live version holds, not what has been built since
+    live = set(json.loads(store.get("src/serve/meta4.0.json"))["builds"]); builds = [b for b in builds if b in live]; print("live builds", len(builds), flush=True)
 present = {k for k, _ in store.ls("src/graph/")}
 CC = {"FRANCE": "FR", "UNITED KINGDOM": "GB", "ENGLAND": "GB", "SCOTLAND": "GB", "WALES": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UK": "GB"}
 def cc(e):
