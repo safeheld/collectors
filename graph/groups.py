@@ -5,7 +5,7 @@ from array import array
 from bisect import bisect_left
 try: import numpy as np
 except ImportError:   # some jobs run on a bare machine
-    import subprocess, sys; subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "numpy"], check=True); import numpy as np
+    import subprocess, sys; subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "numpy"], check=True); import importlib, site; site.addsitedir(site.getusersitepackages()); importlib.invalidate_caches(); import numpy as np   # a folder made after the start is not looked in by itself
 from core import store, NS, shard
 KIDS = collections.Counter()
 STRONG = {"lei_registry_number", "country+registration_number", "country+registry_number", "official_id_crossref", "us_legal_name+formation_state", "us_legal_name+zip", "us_legal_name+town+state", "us_legal_name+state_register", "country+legal_name+postcode", "country+exact_legal_name+postcode", "country+unique_legal_name", "icij_same_company", "name+state+town", "only bank of the name in the state", "country+legal_name_unique"}

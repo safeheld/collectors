@@ -54,7 +54,7 @@ jobs:
           D=/; [ -d /mnt ] && [ $(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9) -gt 20 ] && D=/mnt
           sudo fallocate -l 12G $D/more.swap && sudo chmod 600 $D/more.swap && sudo mkswap $D/more.swap >/dev/null && sudo swapon $D/more.swap || true
           free -g | head -3; df -h / | tail -1
-      - run: python3 graph/serve.py ${{ matrix.job }} 8
+      - run: pip install -q --break-system-packages numpy && python3 graph/serve.py ${{ matrix.job }} 8
   names:   # second pass: each neighbour's card goes onto the link, so a company and its neighbours' names come in one read. A part that fails leaves its packs as they were, still valid
     needs: serve
     if: ${{ !cancelled() && needs.serve.result == 'success' }}
