@@ -37,5 +37,5 @@ def site(i):
     return b
 for (a, b), v in PAIR.items():
     x, y = site(a), site(b)
-    W.put("links", x, {"from": x, "to": y, "type": "buys_from", "class": "hazardous_waste_shipment", "status": "active", "shipments": v[1], "kg": round(v[0]), "first_seen": v[2], "last_seen": v[3], "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": ev}); st["producer_receiver_links"] += 1
+    l = {"from": x, "to": y, "type": "buys_from", "class": "hazardous_waste_shipment", "status": "active", "shipments": v[1], "kg": round(v[0]), "first_seen": v[2], "last_seen": v[3], "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": ev}; W.put("links", x, l); shard(x) == shard(y) or W.put("links", y, l); st["producer_receiver_links"] += 1
 W.close({"parts": [m[0] for m in M], **dict(st)}); print(dict(st))
