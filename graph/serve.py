@@ -173,12 +173,16 @@ with ThreadPoolExecutor(16) as ex:
             for b in builds:
                 p = f"src/graph/{b}/{kind}/{i:03d}.jl.gz"
                 if p not in have: continue
-                d = store.get(p)
+                d = store.get(p); once = set() if b == "fr-v1" and kind == "links" else None   # the French register was read in several passes: one office of one person is served once
                 if d is None: raise SystemExit("listed but missing: " + p)
                 for line in gzip.decompress(d).decode().split("\n"):
                     if not line: continue
                     try: obj = json.loads(line)
                     except ValueError: continue
+                    if once is not None:
+                        q = (obj.get("from"), obj.get("to"), obj.get("role"), obj.get("name"))
+                        if q in once: continue
+                        once.add(q)
                     if b == "ro-v1" and kind == "entities" and obj.get("status") not in (None, "Active", "Struck off"): obj.pop("status"); line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))   # status codes whose meaning is not confirmed are not shown
                     if b == "fr-v1" and kind == "entities" and obj.get("kind") == "company" and obj.get("legal_form") == "1000": obj["one_person"] = True   # sole traders already held: their street address is often their home
                     if kind == "entities" and obj.get("one_person"):

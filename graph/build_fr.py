@@ -17,7 +17,7 @@ def split(n):   # "BNP PARIBAS (HELLO BANK!)": the legal name, then the brand an
 W = Writer("fr-v1", ["entities", "ids", "links"])
 seen_co, seen_pe = set(), set()
 links = 0
-for i, k in enumerate(src):
+for i, k in enumerate(sorted(src, key=lambda x: x.rsplit("/", 1)[-1], reverse=True)):   # the newest reading first: a company read in several passes is written once, as it stood last
     raw = store.get(k)
     if not raw: continue
     for line in gzip.decompress(raw).decode().strip("\n").split("\n"):
@@ -26,7 +26,8 @@ for i, k in enumerate(src):
         siren = (r.get("s") or "").strip()
         if len(siren) != 9: continue
         cb = company_bid("FR-SIREN", siren); ev = {"src": "fr-recherche-entreprises", "file": k, "siren": siren, "seen": r.get("mr") or ""}
-        if cb not in seen_co:
+        if cb in seen_co: continue
+        if True:
             seen_co.add(cb)
             legal, brands = split(r.get("n"))
             W.put("entities", cb, {"bid": cb, "kind": "company", "name": legal, **({"trading_name": brands[0]} if brands else {}), **({"short_name": brands[1]} if len(brands) > 1 else {}), "ids": [f"FR-SIREN:{siren}"], "country": "FR",
@@ -56,4 +57,5 @@ for i, k in enumerate(src):
                 rec = {"from": pb, "to": cb, "type": "officer_of", "role": d[4], "basis": "source_states", "conf": conf, "method": method, "ev": ev}
                 W.put("links", cb, rec); W.put("links", pb, rec); links += 1
     if i % 25 == 0: print(i, "files", len(seen_co), "companies", len(seen_pe), "people", links, "links", flush=True)
+W.allow_shrink = len(seen_co) > 11_000_000   # fewer links is right when every company is still there: the repeats are gone
 W.close({"companies": len(seen_co), "people": len(seen_pe), "officer_links": links, "source_files": len(src)})

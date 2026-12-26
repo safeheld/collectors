@@ -46,6 +46,7 @@ def pos(a):   # position in the entity table, or -1
 def links(t):
     b, i = t; m, types, xt = collections.Counter(), collections.Counter(), collections.Counter()
     F, T, X, marks = [], [], [], collections.defaultdict(list)
+    once = set() if b == "fr-v1" else None   # read in several passes: one office of one person counts once
     for line in read(b, "links", i):
         try: l = json.loads(line)
         except ValueError: m["bad_lines"] += 1; continue
@@ -53,6 +54,10 @@ def links(t):
         try:
             if not f or shard(f) != i: continue      # count each link once (stored under its 'from' shard)
         except ValueError: m["bad_lines"] += 1; continue
+        if once is not None:
+            q = (f, to, l.get("role"), l.get("name"))
+            if q in once: continue
+            once.add(q)
         ty = l.get("type"); m["links"] += 1; types[ty] += 1; ev = l.get("ev") or {}
         if ev.get("src"): m["with_source"] += 1
         if ev.get("src") and (ev.get("seen") or ev.get("file") or l.get("valid_from") or l.get("first_seen")): m["with_source_and_date"] += 1
