@@ -6,11 +6,12 @@ Usage: serve.py <job> <jobs>   (VER = the version, the same for every job of one
 import collections, gzip, os, sys, time, json, threading
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-import groups; from pack import pack, places, slot
+import groups, one; from pack import pack, places, slot
 VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; assert re.match(r"\d+$", VER); ROOT = f"src/serve/pack/{VER}"
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
 have = {k for k, _ in store.ls("src/graph/")}
 ALL = sys.argv[1:2] == ["all"]; JOB, JOBS = (0 if ALL else int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
+builds.sort(key=lambda b: (not one.SOLO.match(b), b != "fr-v1", b))   # one-person businesses first, so that another source's mention of one is known for what it is
 print("builds", builds, flush=True)
 canon = groups.load()
 # how well known a company is, so that "Monzo" finds the bank and not a shop of that name: its group, a stock market listing, licences,
@@ -77,8 +78,10 @@ NATIVE = re.compile("株式会社|有限会社|合同会社|合資会社|合名�
 def native(s):   # a name in its own script (Japanese, Chinese, Hebrew, Greek), without its legal form, as one run of characters
     s = unicodedata.normalize("NFKC", str(s or "")).upper(); s = "".join(ch for ch in s if ch.isalnum()); t = NATIVE.sub("", s); return t or s
 def other(s): return any(ch.isalpha() and ord(ch) > 0x24F and not 0x400 <= ord(ch) <= 0x52F and not 0x1E00 <= ord(ch) <= 0x1EFF for ch in unicodedata.normalize("NFKC", str(s or "")))
+solo, SOLOST, BRW = {}, collections.Counter(), None   # the one-person businesses of the file in hand: what their line in the name index says
 def native_out(e, name):
     global nsize
+    if e["bid"] in solo: return
     k = "u" + "".join(f"{ord(ch):04x}" for ch in native(name)[:6] if ord(ch) < 0x10000)
     if len(k) < 9: return
     en = e.get("name_en") or (e.get("name") if e.get("name") != name else None); r = {"b": e["bid"], "n": name, "c": (e.get("country") or "")[:2] or None, "k": "company", "a": "local", "l": en or name}
@@ -124,19 +127,20 @@ def name_out(e):
     if e["bid"] in canon: r["g"] = canon[e["bid"]]
     if e.get("identity") == "unresolved": r["u"] = 1          # only named by somebody else's record: a registered company of that name comes first
     if e.get("alias") and e["alias"] != "en": r["a"] = e["alias"]; r["l"] = e.get("legal")
-    wt = rank(e) if e.get("kind") == "company" else 0
+    wt = rank(e) if e.get("kind") == "company" else 0; me = solo.get(e["bid"]) if r["k"] == "company" else None
+    if me: r.update(me); wt = 0   # kept in an index of their own: millions of people's names never stand above, crowd or slow a company search
     if wt:
         r["w"] = wt
         for n, x in enumerate(w[1:4], 1):   # group parents and listed companies are found by any leading word: "Santander" finds Banco Santander
             if wt >= 8 and len(x) >= (3 if wt >= 50 else 4) and x not in SUF and x not in LEAD and x not in COMMON: keys.add("".join(w[n:]))
-    line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; fam = "p-" if r["k"] == "person" else ""   # people are kept apart, so a company search reads companies only
+    line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; fam = "p-" if r["k"] == "person" else "o-" if me else ""   # people are kept apart, so a company search reads companies only
     for q in {(x[:3], x[:15]) for x in keys}: nbuf.setdefault(fam + q[0], []).append(q[1] + "\t" + line); nsize += len(line)
     if nsize > 400_000_000: flush_names()
 def latin(s): a = [ch for ch in str(s or "") if ch.isalpha()]; return not a or sum(ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF for ch in a) >= 0.6 * len(a)
 def show(e): return e.get("name") if latin(e.get("name")) or not e.get("name_en") else e["name_en"]
 STEPS = {3: 5, 5: 8, 8: 12, 12: 15}
 def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("SOCIEDAD", "INVERSIONES") is split again by more characters
-    rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3"
+    rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3o" if pre.startswith("o-") else "names3"
     def part(pre, rows):
         n = STEPS.get(len(pre))
         if len(rows) < 12_000 or not n: yield f"{d}/{pre}", [l for _, l in rows]; return
@@ -145,12 +149,14 @@ def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("S
             if len(q) >= n: parts[q[:n]].append((q, l))
         yield f"{d}/{pre}", [f'{{"split":{n}}}'] + [l for q, l in rows if len(q) < n or '"w":' in l]
         for q, r in parts.items(): yield from part(q, r)
-    yield from part(pre.removeprefix("p-"), rows)
+    yield from part(pre.removeprefix("p-").removeprefix("o-"), rows)
 COMMON = {"BANCO", "BANK", "BANQUE", "GRUPO", "GROUPE", "GRUPPE", "COMPANIA", "COMPAGNIE", "GENERAL", "INTERNATIONAL", "INTERNACIONAL", "NATIONAL", "NACIONAL", "GLOBAL", "CAPITAL", "FINANCE", "FINANCIAL", "INVESTMENT", "INVESTMENTS", "INSURANCE", "ENERGY", "TECHNOLOGY", "TECHNOLOGIES", "SERVICES", "SYSTEMS", "INDUSTRIES", "PARTNERS", "TRUST", "FUND", "HOLDINGS", "MANAGEMENT", "PROPERTIES", "REAL", "ESTATE", "UNITED", "AMERICAN", "FIRST", "WITH", "PARA", "VON", "PRIVATE", "PUBLIC", "RESOURCES", "SOLUTIONS"}
 alias = {}
+if any(b.startswith("br-one-v1") for b in builds):
+    BRW = one.br_words(store.get); print("Brazil: words of people's names", BRW and {k: v if isinstance(v, int) else len(v) for k, v in BRW.items()}, flush=True)
 with ThreadPoolExecutor(16) as ex:
     for i in range(JOB, NS, JOBS):
-        also = {}   # official numbers filed under another number (the LEI of a UK company): shown on the company, and they lead to it
+        solo.clear(); also = {}   # official numbers filed under another number (the LEI of a UK company): shown on the company, and they lead to it
         for b in builds:
             p = f"src/graph/{b}/ids/{i:03d}.jl.gz"
             if p not in have: continue
@@ -174,6 +180,14 @@ with ThreadPoolExecutor(16) as ex:
                     try: obj = json.loads(line)
                     except ValueError: continue
                     if b == "ro-v1" and kind == "entities" and obj.get("status") not in (None, "Active", "Struck off"): obj.pop("status"); line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))   # status codes whose meaning is not confirmed are not shown
+                    if b == "fr-v1" and kind == "entities" and obj.get("kind") == "company" and obj.get("legal_form") == "1000": obj["one_person"] = True   # sole traders already held: their street address is often their home
+                    if kind == "entities" and obj.get("one_person"):
+                        obj = one.guard(obj, SOLOST)   # an e-mail or a telephone number written into a trading name is never shown
+                        if obj is None: continue
+                        SOLOST["served"] += 1; own = one.own_name(obj, BRW); SOLOST["the name is the owner's own"] += own; obj["legal_form"] = one.LABEL
+                        if own: obj["owner_named"] = True
+                        line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+                        solo[obj["bid"]] = {"o": 2 if own else 1, **({"t": obj.get("city") or obj["region"]} if obj.get("city") or obj.get("region") else {}), **({"x": 1} if re.search("clos|cancel|inactive|null", str(obj.get("status"))) else {})}
                     if kind == "entities":
                         keys = {obj["bid"][3:7]}; name_out(obj); q = obj["bid"]; have_ = nm.get(q)   # a small card per record (name, kind, country, birth, nationality), read when it is somebody's neighbour
                         if have_ is None or q in loose and not obj.get("alias") and obj.get("identity") != "unresolved":   # the register's own record replaces a mention of the company in somebody else's ("REVOLYUT LTD" in a Russian filing)
@@ -208,13 +222,14 @@ def name_batch(k):   # one of four processes, each with its own packs: a start a
         except BaseException as e: bad.append(sl); print("upload failed names", sl, type(e).__name__, flush=True)
     return n, m, big, bad
 SLOTS = collections.defaultdict(list)
-for fn in names: SLOTS[slot(fn[:-3].removeprefix("p-")[:3])].append(fn)
+for fn in names: SLOTS[slot(fn[:-3].removeprefix("p-").removeprefix("o-")[:3])].append(fn)
 import multiprocessing
 with multiprocessing.get_context("fork").Pool(4) as pool:
     for n_, m_, big_, f_ in pool.imap_unordered(name_batch, range(4)): nf += n_; saved += m_; fails += f_; print("name pieces", nf, "packs", m_, "largest MB", round(big_ / 1e6, 1), "failed", len(fails), flush=True)
 for x in "0123456789abcdef":
     P = {k: zipped(v) for k, v in alias.items() if k[0] == x}
     if P: gate.acquire(); save(f"{ROOT}/ids.{JOB}/{x}", P); saved += 1
+print("one-person businesses", dict(SOLOST), flush=True)
 print("aliases", sum(map(len, alias.values())), "pieces", n, "name pieces", nf, "files saved", saved, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} files failed to upload")
 import struct

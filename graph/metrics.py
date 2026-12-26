@@ -30,6 +30,7 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
             except ValueError: bad += 1; continue
             k = key(e.get("bid"))
             if k is None: bad += 1; continue
+            if e.get("one_person"): kind[k] = "one_person_business"   # counted apart: the number of companies never includes them
             kind.setdefault(k, e.get("kind")); c = cc(e)
             if e.get("identity") != "unresolved": reg.add(k)   # held in a register or list of its own, not only named in somebody else's record
             if c: ctry[k] = c
@@ -125,6 +126,6 @@ for b in builds:
     if b not in SOURCES: continue
     n, c, g = SOURCES[b]; x = src.setdefault(n, {"source": n, "countries": None if c == "*" else c.split(), "gives": g, "last_read": None}); x["last_read"] = max(x["last_read"] or "", when(b) or "") or None
 print("sources", len(src), "builds without a catalogue entry", [b for b in builds if b not in SOURCES and not b.startswith(("resolve", "exposure", "znames"))], "countries", len(rows), flush=True)
-store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "named_in_records_only": named_only, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
+store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "one_person_businesses": int(kc[kinds["one_person_business"]]) if "one_person_business" in kinds else 0, "named_in_records_only": named_only, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
     "by_country": sorted(rows, key=lambda r: -r["companies"]), "sources": sorted(src.values(), key=lambda x: (x["gives"], x["source"]))}, ensure_ascii=False).encode())
 print(json.dumps({k: v for k, v in out.items() if not isinstance(v, dict)}), flush=True)

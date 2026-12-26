@@ -1,0 +1,13 @@
+name: Graph check, personal details in one-person businesses
+on:
+  workflow_dispatch:
+    inputs:
+      builds: { description: "records per build, then builds (empty = all)", default: "100000" }
+permissions: { contents: read, id-token: write }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/check_one.py ${{ inputs.builds || '100000' }}

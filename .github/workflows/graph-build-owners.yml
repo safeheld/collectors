@@ -1,0 +1,16 @@
+name: Graph build, owners and directors from official bulletins and registers
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "cachar, seinsider, nlhold, fr_partners; ukofficers 0 4 to ukofficers 3 4 once UK officers have been read", default: '["cachar","seinsider","nlhold","fr_partners"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - run: |
+          set -- ${{ matrix.what }}; a=$1; shift; python3 graph/build_$a.py "$@"
