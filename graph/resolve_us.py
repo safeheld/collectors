@@ -33,20 +33,31 @@ def scan(t):
         if src not in SRC or b in SIDE and (e.get("one_person") or e.get("country") != "US"): continue
         at = str((src if SRC[src] in STREG else e.get("region") if b in SIDE else e.get("state")) or "").upper()[:2]; town = " ".join(norm(e.get("city"))) if e.get("city") else ""; home = at if SRC.get(src) not in STREG else str(e.get("state") or at).upper()[:2]; at = f if src == "TM" and f else at; form = FORMED.search(nm) and at in CODES
         z = re.sub(r"\D", "", e.get("postcode") or "")[:5]; bid = int(e["bid"][3:], 16); live = 0 if DEAD.search(str(e.get("status") or "")) else 1
-        out.append((h64(f"{nm}|{f}") if f else 0, h64(f"{nm}|{z}") if len(z) == 5 else 0, bid, h64(f"{nm}|@{at}") if form and (SRC[src] in STREG or src in ("FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC", "SBA", "ORG", "TM", "OWN", "FCC", "ODO")) else 0, h64(f"{nm}|{home}|{town}") if form and home in CODES and town else 0, SRC[src], live, 1 if f == src else 0))
+        out.append((h64(f"{nm}|{f}") if f else 0, h64(f"{nm}|{z}") if len(z) == 5 else 0, bid, h64(f"{nm}|@{at}") if form and (SRC[src] in STREG or src in ("FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC", "SBA", "ORG", "TM", "OWN", "FCC", "ODO")) else 0, h64(f"{nm}|{home}|{town}") if form and home in CODES and town else 0, SRC[src], live, 1 if f == src else 0, int.from_bytes(hashlib.blake2b(nm.encode(), digest_size=1).digest(), "big") % PARTS))
     if not out: return None
-    a = list(zip(*out)); return tuple(np.array(x, dtype=np.uint64) for x in a[:5]) + tuple(np.array(x, dtype=np.uint8) for x in a[5:])
+    a = list(zip(*out)); a = [np.array(x, dtype=np.uint64) for x in a[:5]] + [np.array(x, dtype=np.uint8) for x in a[5:]]
+    p = f"{TMP}/{b}-{i:03d}.npy"; q = np.zeros(len(a[0]), dtype=ROW)
+    for n, x in zip(ROW.names, a): q[n] = x
+    np.save(p, q); return p, a[2], a[5], (a[0] > 0).astype(np.int8) + (a[1] > 0) + (a[3] > 0) + (a[4] > 0)
+PARTS = 6; TMP = "/tmp/resolve-us"; ROW = np.dtype([(x, np.uint64) for x in "AZBNC"] + [(x, np.uint8) for x in "SLHP"])   # every join is on the same name, so names are worked through one sixth at a time: the whole list no longer has to stand in memory
 DRY = "count" in sys.argv   # count only, nothing written
 def main():
-    parts = []
+    os.makedirs(TMP, exist_ok=True); files, parts = [], []
     with get_context("fork").Pool(4, maxtasksperchild=16) as pool:
-        for n, r in enumerate(pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "fl-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", "nyall-v1", *SIDE) for i in range(NS)])):
-            if r: parts.append(r)
-    A, Z, B, N, C, S, L, H = (np.concatenate([p[k] for p in parts]) for k in range(8)); del parts
-    full = (A > 0).astype(np.int8) + (Z > 0) + (N > 0) + (C > 0); order = np.lexsort((-full, S, B)); first = np.ones(len(order), bool); first[1:] = (B[order][1:] != B[order][:-1]) | (S[order][1:] != S[order][:-1])   # one company named by two lists of the same kind under one number is one record: the fuller one
-    keep = np.sort(order[first]); print("same record twice", len(B) - len(keep), flush=True); A, Z, B, N, C, S, L, H = (x[keep] for x in (A, Z, B, N, C, S, L, H)); del full, order, first, keep
-    print("records", len(B), "with formation state", int((A > 0).sum()), "with ZIP", int((Z > 0).sum()), flush=True)
-    W = Writer("resolve-us-v1", ["links"]); st = collections.Counter(); seen = time.strftime("%Y-%m-%d"); done = set(); LEAD = {}
+        for r in pool.imap_unordered(scan, [(b, i) for b in ("us-v1", "fl-v1", "reg2-v1", "uk-v1", "usx-v1", "more-v1", "usfin-v1", "uscare-v1", "us2-v1", "nyall-v1", *SIDE) for i in range(NS)]):
+            if r: files.append(r[0]); parts.append(r[1:])
+    B, S, full = (np.concatenate([p[k] for p in parts]) for k in range(3)); at = np.cumsum([0] + [len(p[0]) for p in parts]); del parts
+    order = np.lexsort((-full, S, B)); first = np.ones(len(order), bool); b = B[order]; q = S[order]; first[1:] = (b[1:] != b[:-1]) | (q[1:] != q[:-1])   # one company named by two lists of the same kind under one number is one record: the fuller one
+    keep = np.zeros(len(order), bool); keep[order[first]] = True; print("same record twice", int(len(keep) - keep.sum()), flush=True); del order, first, b, q, B, S, full
+    st = collections.Counter(); W = None if DRY else Writer("resolve-us-v1", ["links"]); seen = time.strftime("%Y-%m-%d"); done = set()
+    for part in range(PARTS):
+        X = []
+        for f, a, z in zip(files, at[:-1], at[1:]): x = np.load(f); X.append(x[keep[a:z] & (x["P"] == part)])
+        X = np.concatenate(X); st["records"] += len(X); st["with formation state"] += int((X["A"] > 0).sum()); st["with ZIP"] += int((X["Z"] > 0).sum())
+        join(X, W, st, seen, done); print("part", part + 1, "of", PARTS, len(X), "links", len(done), flush=True)
+    st = {k: int(v) for k, v in st.items()}; print("us", st, flush=True); DRY or W.close(st)
+def join(X, W, st, seen, done):
+    A, Z, B, N, C, S, L, H = (np.array(X[n]) for n in "AZBNCSLH"); del X; LEAD = {}; pair = lambda x, y: int(x[3:], 16) << 64 | int(y[3:], 16)
     for K, meth, conf in ((A, "us_legal_name+formation_state", 0.93), (Z, "us_legal_name+zip", 0.88), (C, "us_legal_name+town+state", 0.88)):
         idx = np.nonzero(K)[0]; idx = idx[np.argsort(K[idx], kind="stable")]; k = K[idx]
         cut = np.nonzero(np.diff(k))[0] + 1; starts = np.concatenate([[0], cut]); ends = np.concatenate([cut, [len(k)]])
@@ -62,8 +73,8 @@ def main():
             one.sort(key=lambda j: (-int(H[j]), int(S[j]), -int(L[j]))); lead = f"co_{int(B[one[0]]):016x}"; st["groups_" + meth] += 1
             for j in one[1:]:
                 x = f"co_{int(B[j]):016x}"
-                if x == lead or (x, lead) in done: continue
-                done.add((x, lead)); st["links_" + meth] += 1; LEAD.setdefault(j, one[0])
+                if x == lead or pair(x, lead) in done: continue
+                done.add(pair(x, lead)); st["links_" + meth] += 1; LEAD.setdefault(j, one[0])
                 for q in ("XCL", "XHL", "FMC", "NPI", "EPA", "UEI", "PPP", "FDI", "WAC", "SBA", "ORG", "TM", "OWN", "FCC", "ODO"): st[f"{q} placed by {meth}"] += int(S[j]) == SRC[q]
                 l = {"from": x, "to": lead, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": conf, "method": meth, "ev": {"src": "buckingham-resolver", "seen": seen}}
                 DRY or (W.put("links", x, l), W.put("links", lead, l))
@@ -83,9 +94,8 @@ def main():
             j = xs[0]; x = f"co_{int(B[j]):016x}"; same = bool(C[j]) and C[j] == C[r]; st["both_towns"] += bool(C[j] and C[r]); st["same_town"] += same; st[f"placed {q}"] += 1
             for t in dict.fromkeys((r, LEAD.get(r, r))):   # to the state record and to the record that leads the company, so that the company shows it whichever record is opened
                 lead = f"co_{int(B[t]):016x}"
-                if x == lead or (x, lead) in done or (lead, x) in done: continue
-                done.add((x, lead)); st["links_state_register"] += 1
+                if x == lead or pair(x, lead) in done or pair(lead, x) in done: continue
+                done.add(pair(x, lead)); st["links_state_register"] += 1
                 l = {"from": x, "to": lead, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.93 if same else 0.85, "method": "us_legal_name+state_register", "ev": {"src": "buckingham-resolver", "seen": seen}}
                 if not DRY: W.put("links", x, l); W.put("links", lead, l)
-    st = {k: int(v) for k, v in st.items()}; print("us", st, flush=True); DRY or W.close(st)
 if __name__ == "__main__": main()
