@@ -102,6 +102,23 @@ def pass2():
     P.close(dict(ps))
 
 SCHEME_C = {"CA-CORP": "CA", "EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK", "RU-OGRN": "RU", "RU-INN": "RU", "BG-EIK": "BG", "KZ-BIN": "KZ", "IN-CIN": "IN"}
+def _numbered(t):   # one file of official numbers against the foreign owners and the global IDs that name the same number
+    import foreign as foreign_ids
+    fs, L, sev = collections.Counter(), [], {}; seen = time.strftime("%Y-%m-%d"); d = store.get(f"src/graph/{t[0]}/ids/{t[1]:03d}.jl.gz")
+    for line in gzip.decompress(d).decode().strip("\n").split("\n") if d else []:
+        try: r = json.loads(line)
+        except ValueError: continue
+        sch, _, v = (r.get("id") or "").partition(":"); c = SCHEME_C.get(sch)
+        if not c: continue
+        ks = foreign_ids.keys(c, foreign_ids.num(v)); cand = next((LREG[(c, k)] for k in ks if LREG.get((c, k))), None) or []; lb = cand[0][0] if len(cand) == 1 else None
+        if len(cand) > 1: sev[r["bid"]] = (c, r.get("id"), cand)
+        if lb and lb != r["bid"]:
+            fs[f"lei_joined_{c}"] += 1; l = {"from": lb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97, "method": "lei_registry_number", "ev": {"src": "buckingham-resolver", "seen": seen, "id": r.get("id")}}
+            L += [(lb, l), (r["bid"], l)]
+        for fb in {x for k in ks if len(k) >= 5 for x in FOREIGN.get((c, k), {})}:
+            fs[f"joined_{c}"] += 1; l = {"from": fb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95, "method": "country+registration_number", "ev": {"src": "buckingham-resolver", "seen": seen, "id": r.get("id")}}
+            L += [(fb, l), (r["bid"], l)]
+    return t, fs, L, sev
 def pass3():
     global reg, reg_lei, todo
     # Pass 3: foreign owners named with a registration number (in the UK and Estonian ownership registers) joined to the
@@ -123,28 +140,15 @@ def pass3():
                     if c == "CA" and not ids[1].startswith("RA000072:"): continue   # a provincial number is not a federal one
                     for n in foreign_ids.keys(c, foreign_ids.num(ra)) if foreign_ids.num(ra) else (): lei_reg.setdefault((c, n), []).append((e["bid"], e.get("name")))
                     continue
+    global FOREIGN, LREG; FOREIGN, LREG = foreign, lei_reg; import gc; gc.freeze()   # shared with the four workers, not copied
+    from multiprocessing import get_context
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-    for b in ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1", "ru-v1", "live-v1", "reg9-v1", "in-v1", *buying()):
-        for i in range(NS):
-            try: t = gzip.decompress(store.get(f"src/graph/{b}/ids/{i:03d}.jl.gz")).decode()
-            except BaseException: continue
-            for line in t.strip("\n").split("\n"):
-                try: r = json.loads(line)
-                except ValueError: continue
-                sch, _, v = (r.get("id") or "").partition(":"); c = SCHEME_C.get(sch)
-                if not c: continue
-                ks = foreign_ids.keys(c, foreign_ids.num(v)); cand = next((lei_reg[(c, k)] for k in ks if lei_reg.get((c, k))), None) or []; lb = cand[0][0] if len(cand) == 1 else None
-                if len(cand) > 1: several.setdefault((b, i), {})[r["bid"]] = (c, r.get("id"), cand)
-                if lb and lb != r["bid"]:
-                    fs[f"lei_joined_{c}"] += 1
-                    l = {"from": lb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97,
-                         "method": "lei_registry_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": r.get("id")}}
-                    F.put("links", lb, l); F.put("links", r["bid"], l)
-                for fb in {x for k in ks if len(k) >= 5 for x in foreign.get((c, k), {})}:
-                    fs[f"joined_{c}"] += 1
-                    l = {"from": fb, "to": r["bid"], "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95,
-                         "method": "country+registration_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": r.get("id")}}
-                    F.put("links", fb, l); F.put("links", r["bid"], l)
+    HOME = ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1", "ru-v1", "live-v1", "reg9-v1", "in-v1", *buying())
+    with get_context("fork").Pool(4) as pool:   # four files at a time: one after another took an hour and a half
+        for t, st, L, sev in pool.imap(_numbered, [(b, i) for b in HOME for i in range(NS)], chunksize=2):
+            fs.update(st)
+            if sev: several[t] = sev
+            for x, l in L: F.put("links", x, l)
     from resolve_keys import key as nkey
     for (b, i), M in several.items():
         for line in gzip.decompress(store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")).decode().split("\n"):

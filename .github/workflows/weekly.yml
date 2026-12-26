@@ -44,6 +44,7 @@ jobs:
       - run: python3 graph/resolve.py 3
       - run: python3 graph/resolve_us.py
       - run: python3 graph/resolve_lei.py
+      - run: python3 graph/resolve_usnum.py
       - run: python3 graph/resolve.py 4
   names:
     needs: join
@@ -54,6 +55,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 graph/resolve.py ${{ matrix.p }}
+      - if: matrix.p == '2'
+        run: pip install -q numpy && python3 graph/resolve_places.py
   match:
     needs: names
     if: ${{ !cancelled() }}
