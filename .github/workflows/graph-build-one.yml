@@ -1,0 +1,16 @@
+name: Graph build, one-person businesses and France in full
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "br 0 4 one, au one, fr_full", default: '["br 0 4 one","br 1 4 one","br 2 4 one","br 3 4 one","au one","fr_full"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - run: |
+          set -- ${{ matrix.what }}; a=$1; shift; python3 graph/build_$a.py "$@"
