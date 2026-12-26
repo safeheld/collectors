@@ -1,0 +1,12 @@
+name: Companies owned by listed groups, from their yearly reports
+on:
+  workflow_dispatch: { inputs: { parts: { default: "[0,1,2,3,4,5]" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { p: "${{ fromJSON(inputs.parts) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/esef_groups.py ${{ matrix.p }} 6
