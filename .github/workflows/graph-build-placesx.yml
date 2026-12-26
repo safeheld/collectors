@@ -1,0 +1,12 @@
+name: Graph build PLACES, all other trades
+# The rest of the open map of places, in eight parts by name (a new edition each month)
+on: { workflow_dispatch: { inputs: { parts: { default: "[0,1,2,3,4,5,6,7]" }, args: { default: "", description: "test and file numbers: a trial that writes nothing" } } }, schedule: [{ cron: "19 2 25 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[0,1,2,3,4,5,6,7]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages duckdb && python3 graph/build_placesx.py ${{ matrix.part }} ${{ inputs.args }}

@@ -5,7 +5,7 @@ A place is not a register entry: each record says so and stays `unresolved` unti
 e-mail, and any name that reads as a private person's. Closed places are left out. Prints counts only.   Usage: build_places.py [test] [numbers of the files to read]"""
 import collections, os, re, subprocess, sys, time, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
-from firmname import firm
+from firmname import firm; from placekit import LEX, FAR, key, tidy
 import duckdb
 B = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/"; st = collections.Counter()
 rel = sorted(re.findall(r"<Prefix>release/(\d{4}-\d\d-\d\d\.\d+)/", curl(B + "?list-type=2&prefix=release/&delimiter=/", 60).decode()))[-1]
@@ -38,9 +38,6 @@ for f in FILES:
             if t == 3: raise SystemExit("a file could not be read: nothing written")
     print(f[-60:], c.execute("select count(*) from p").fetchone()[0], flush=True)
 PRONE = {"Estate agency and property", "Accounting and tax", "Law and notaries", "Insurance", "Banking, lending and money services", "Art, antiques and auctions"}   # trades where the sign often carries a person's own name
-LEX = re.compile(r"REALT|REAL ESTATE|ESTATES?\b|PROPERT|HOMES?\b|IMMO|INMO|IMOB|IMOV|INMUEB|FINCAS|MAKELAAR|VASTGOED|M(A|AE)GLER|EIENDOM|FASTIGHET|NIERUCHOM|REALITN|NEKRETNIN|INGATLAN|EMLAK|GAYRIMENKUL|\bLAW\b|LEGAL|ABOGAD|ADVOGAD|AVOCAT|AVVOCAT|ADVOKAT|ADVOCA|KANZLEI|KANCELAR|HUKUK|NOTAR|\bTAX|FISCAL|STEUER|ACCOUNT|COMPTA|CONTAB|COMMERCIALIST|BOOKKEEP|BOEKHOUD|KSIEGOW|UCETN|MUHASEB|"
-                 r"BANK|BANQUE|BANCO|BANCA|SPARKASSE|CREDIT|KREDIT|CAJA|FINAN|LOAN|MORTGAGE|HYPOTHE|INSUR|ASSUR|SEGURO|ASSICURA|VERSICHER|SIGORTA|POJIST|UBEZPIECZ|VERZEKER|EXCHANGE|CAMBIO|MONEY|WESTERN UNION|REMIT|GALLER|GALER|ANTIQ|ANTIK|\bART\b|KUNST|AUCTION|INVEST|CAPITAL|WEALTH|ADVIS|CONSULT|PARTNER|OFFICE|STUDIO|BUREAU|BURO|OFICINA|AGENC|AGENZIA|AGENTUR|\d")
-FAR = re.compile(r"公司|事務所|事务所|不動産|不动产|房产|房產|地产|地產|银行|銀行|金庫|会計|會計|会计|税理|法律|保険|保险|保險|証券|证券|부동산|공인중개사|은행|법률|법무|회계|세무|보험|عقار|بنك|مصرف|محام|تأمين|صراف|недвиж|банк|агент|юрид|адвокат|нотар|страх|บริษัท|ธนาคาร|สำนักงาน|נדל|בנק|ביטוח|משרד|τραπεζ|ακινητ|μεσιτ|ασφαλ|λογιστ", re.I)
 def group(r):
     for x in reversed(r["h"] or []):
         if x in SKIP: return None
@@ -51,8 +48,6 @@ def person(nm, g, brand):   # does the sign read as a private person's name?
     w = norm(nm); s = " ".join(w)
     if len(re.findall(r"[A-Za-z]", nm)) < 3: return not FAR.search(nm)
     return not (firm(nm) or is_org(nm) or LEX.search(s)) or bool(re.match(r"(MR|MRS|MS|DR|RECHTSANWALT(IN)?|ABOGAD[OA]|AVV|MAITRE|ME|LIC|NOTAIO|NOTAIRE) ", s)) and not firm(nm)
-key = lambda n: " ".join(norm(n)) if len(re.findall(r"[A-Za-z]", n)) >= 3 else re.sub(r"\W+", "", n.casefold())
-tidy = lambda x: clean(re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]", "", x or "")).strip(" `'\"*•|-_.,;:~") 
 W = writer("places-v1"); by = collections.Counter(); land = collections.Counter()
 c.execute("create or replace table q as select *, lower(regexp_replace(n, '[^\\p{L}\\p{N}]+', ' ', 'g')) k from p"); c.execute("drop table p")
 cur = c.execute("select id,n,en,b,w,t,z,r,co,c,h,cf,ds,k from q order by co, k, t, cf desc"); H = [d[0] for d in cur.description]

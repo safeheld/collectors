@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import
 REG = {"RA000603": "US-FL", "RA000628": "US-NY", "RA000632": "US-PA", "RA000639": "US-VA", "RA000599": "US-CO", "RA000637": "US-TX-SOS", "RA000601": "US-DC", "RA000606": "US-IA", "RA000594": "US-AK", "RA000631": "US-OR", "RA000744": "US-FDIC", "RA000748": "US-RSSD"}
 BUILDS = ("us-v1", "us2-v1", "reg2-v1", "fl-v1", "nyall-v1", "usbank-v1", "usfin-v1"); DRY = "count" in sys.argv; SCH = tuple(f'"id":"{s}:' for s in REG.values())
 DULL = {"LLC", "INC", "CORP", "CORPORATION", "COMPANY", "LTD", "LIMITED", "THE", "AND", "OF", "LP", "LLP", "GROUP", "HOLDINGS", "HOLDING", "L", "C", "P", "CO", "INCORPORATED", "PARTNERSHIP", "BANK", "NATIONAL", "ASSOCIATION", "TRUST", "FUND"}
-def num(s, v): v = str(v).split("-")[0] if s == "US-OR" else str(v); return re.sub(r"[^A-Z0-9]", "", v.upper()).lstrip("0")
+def num(s, v): return re.sub(r"[^A-Z0-9]", "", str(v).upper()).lstrip("0")
 def words(n): return {w for w in norm(n) if w not in DULL and len(w) > 1} or set(norm(n))
 def rd(b, k, i): d = store.get(f"src/graph/{b}/{k}/{i:03d}.jl.gz"); return gzip.decompress(d).decode().split("\n") if d else []
 def lei(i):
