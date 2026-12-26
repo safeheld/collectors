@@ -1,0 +1,12 @@
+name: Graph build WORLD
+# Open files that name companies in countries whose own register is closed or old
+on: { workflow_dispatch: { inputs: { what: { default: '["in2","pdlorg","catm","krnps","mastr","plantown","vehmakers"]' } } }, schedule: [{ cron: "11 3 2 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { b: "${{ fromJSON(inputs.what || '[\"in2\",\"pdlorg\",\"catm\",\"krnps\",\"mastr\",\"plantown\",\"vehmakers\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages duckdb pycountry numpy && python3 graph/build_${{ matrix.b }}.py

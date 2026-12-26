@@ -20,6 +20,11 @@ SOURCES = {
     "ussbs-v1": ("Small Business Administration, United States: directory of small firms that sell to the government, their owners and officers", "US", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
     **{f"usorg-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
+    # licences: India GODL (compiled copy CC BY 4.0); People Data Labs, Climate TRACE CC BY 4.0; Canada OGL-Canada; Germany DL-DE-BY 2.0; France Licence Ouverte 2.0; South Korea no restriction; vPIC US government work
+    "in2-v1": ("Ministry of Corporate Affairs, India: every registered company, October 2026", "IN", R), "pdlorg-v1": ("People Data Labs, free company dataset: firms with staff online in countries whose register is closed (not a register)", "*", M),
+    "cnepr-v1": ("ADEME, France: register of producers, Chinese sellers with their official credit code", "CN", R), "plantown-v1": ("Climate TRACE: who owns power stations, steel, cement, refineries and mines (not a register)", "*", P),
+    "vehmakers-v1": ("National Highway Traffic Safety Administration, United States: vehicle makers of every country and the person at their head", "*", P), "catm-v1": ("Canadian Intellectual Property Office: owners of trademarks, from every country", "*", R),
+    "mastr-v1": ("Federal Network Agency, Germany: energy market register, companies with court number and VAT number", "DE", R), "krnps-v1": ("National Pension Service, South Korea: companies and their head count", "KR", R),
     "places-v1": ("Overture Maps Foundation, open map of places of business in regulated trades (not a company register)", "*", M),
     "nyall-v1": ("Department of State, New York: companies that have closed, with the day and the way they ended", "US", R),
     "fcc-v1": ("Federal Communications Commission, United States: holders of radio licences, who signed for them and their owners", "US", P),
@@ -54,4 +59,4 @@ SOURCES = {
 EVERY = {**{b: 1 for b in "notices-v1 es-v1 news-v1 cases-v1 sanctions-v1 accounts-v1 failed-v1 leifacts-v1 licences-v1 pl-v1 uk-acc-officers-v1".split()},
          **{b: 7 for b in ("uk-v1 fr-v1 ee-v1 no-v1 fi-v1 lv-v1 cz-v1 se-v1 ch-v1 sk-v1 au-v1 ca-v1 us-v1 cysi-v1 uk-hmrc-v1 br-v1-0 br-v1-1 br-v1-2 br-v1-3 sec-v1 sec-owners-v1 listings-v1 usx-v1 usfin-v1 uscare-v1 charity-v1 icij-v1 env-v1 "
                              "ecmd-v1 ny-v1 hk-v1 dk-v1 ukgone-v1 fmcsa-v1 nppes-v1 uswho-v1 usbank-v1 wacon-v1 usown-v1 fcc-v1 ussbs-v1 wdlead-v1 nyall-v1 reg2-v1 reg3-v1 reg4-v1 reg5-v1 reg8-v1 uk-trade-v1 co-trade-v1 co-imports-v1 pe-trade-v1 cfpb-v1 address-v1 labour-v1 resolve-lei-v1").split()}}
-ONE_DAY = {*(f"usorg-v1-{i}" for i in range(8)), "places-v1", "usppp-v1", "usloans-v1", "ustm-v1", "ru-v1", "in-v1", "de-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read
+ONE_DAY = {"in2-v1", "pdlorg-v1", "catm-v1", "cnepr-v1", *(f"usorg-v1-{i}" for i in range(8)), "places-v1", "usppp-v1", "usloans-v1", "ustm-v1", "ru-v1", "in-v1", "de-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read
