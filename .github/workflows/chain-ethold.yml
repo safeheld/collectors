@@ -1,0 +1,22 @@
+name: Ether payments of listed accounts
+on: { workflow_dispatch: { inputs: { years: { default: '["2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  year:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { y: "${{ fromJSON(inputs.years) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb pyarrow && python3 chain/ethold.py year ${{ matrix.y }} /tmp/ethold-${{ matrix.y }}.parquet
+      - uses: actions/upload-artifact@v4
+        with: { name: "ethold-${{ matrix.y }}", path: "/tmp/ethold-${{ matrix.y }}.parquet", retention-days: 90 }
+  store:
+    needs: year
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "ethold-*" }
+      - run: pip install -q --break-system-packages duckdb pyarrow && python3 chain/ethold.py store /tmp/in
