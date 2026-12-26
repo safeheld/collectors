@@ -28,6 +28,13 @@ def jp():
             r += [""] * 5; d = day(r[4])
             if d: nm = r[0].split("\n")[0]; out.append((nm, kind, d, hosts(r[0].split("\n")[0]) + [h for q in re.findall(r"(?:サービス名?の?名称|サービス名|サイト名)[^「]{0,8}((?:「[^」]*」[、及び]*)+)", re.split(r"なお|である。当該業者は|同一|類似", r[3].replace("\n", ""))[0]) for h in hosts(q)], re.sub(r"\s+", " ", r[3])[:250], ""))   # the second line names a person: not kept
     emit("jp", "Japan FSA list of unregistered firms warned", "JP", u + ".html", out)
+def jpcold():   # firms that telephone investors out of the blue and bodies that do not exist, in English
+    u = "https://www.fsa.go.jp/en/refer/cold/index.html"; out = []
+    for f, what in dict.fromkeys(re.findall(r'<a href="(/ordinary/cold/[\w-]+\.xlsx)"[^>]*>(.*?)</a>', get(u, text=True))):
+        for r in xlsx(get("https://www.fsa.go.jp" + f)):
+            r += [""] * 5; m = re.search(r"(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})", r[4])
+            if m and r[0].strip(): out.append((r[0].split("\n")[0], "Government body that does not exist" if "xist" in T(what) else "Unregistered firm that cold-calls investors", f"{m[2]}-{MON[m[1][:3].lower()]:02d}", hosts(r[3]), "", ""))
+    emit("jpcold", "Japan FSA alert on cold calling", "JP", u, out)
 def in_():
     u = "https://www.rbi.org.in/scripts/bs_viewcontent.aspx?Id=4235"; t = get(u, text=True); m = re.search(r"Updated as on (\w+ \d+, \d{4})", t); d = ""
     if m: a = m[1].replace(",", "").split(); d = f"{a[2]}-{MON[a[0][:3].lower()]:02d}-{int(a[1]):02d}"
@@ -49,7 +56,7 @@ def main():
     except Exception: old = []
     had = collections.defaultdict(list)
     for r in old: had[r[1]].append(r)
-    for c in sys.argv[1:] or ["au", "be", "jp", "in_"]:
+    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_"]:
         try: globals()[c]()
         except Exception as e: print("NOT READ", c, type(e).__name__, flush=True)
     for reg, R in had.items():
