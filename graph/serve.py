@@ -69,10 +69,12 @@ def save(o, pieces):   # one pack
     except BaseException as e: fails.append(o); print("upload failed", o, type(e).__name__, str(e)[:100], flush=True)
     finally: gate.release()
 import shutil; NAMEDIR = f"/tmp/names-{VER}-{JOB}"; shutil.rmtree(NAMEDIR, ignore_errors=True); os.makedirs(NAMEDIR); nbuf, nsize = {}, 0   # begun afresh: on one machine a run never picks up the names an earlier run left behind
+WORKERS = int(os.environ.get("SERVE_WORKERS") or (1 if ALL else 3)); ME = 0   # how many of this part's 32 slices are read at once, each in a process of its own (3 fit the 16 GB of the build machines)
 def flush_names():
     global nsize
+    os.makedirs(f"{NAMEDIR}/{ME}", exist_ok=True)
     for k, v in nbuf.items():
-        with open(f"{NAMEDIR}/{k}.jl", "a") as f: f.write("".join(v))
+        with open(f"{NAMEDIR}/{ME}/{k}.jl", "a") as f: f.write("".join(v))
     nbuf.clear(); nsize = 0
 NATIVE = re.compile("株式会社|有限会社|合同会社|合資会社|合名会社|股份有限公司|有限責任公司|有限责任公司|有限公司|公司$|בעמ$|ΛΙΜΙΤΕΔ|ΛΤΔ")
 def native(s):   # a name in its own script (Japanese, Chinese, Hebrew, Greek), without its legal form, as one run of characters
@@ -135,12 +137,12 @@ def name_out(e):
             if wt >= 8 and len(x) >= (3 if wt >= 50 else 4) and x not in SUF and x not in LEAD and x not in COMMON: keys.add("".join(w[n:]))
     line = json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n"; fam = "p-" if r["k"] == "person" else "o-" if me else ""   # people are kept apart, so a company search reads companies only
     for q in {(x[:3], x[:15]) for x in keys}: nbuf.setdefault(fam + q[0], []).append(q[1] + "\t" + line); nsize += len(line)
-    if nsize > 400_000_000: flush_names()
+    if nsize > 400_000_000 // WORKERS: flush_names()
 def latin(s): a = [ch for ch in str(s or "") if ch.isalpha()]; return not a or sum(ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF for ch in a) >= 0.6 * len(a)
 def show(e): return e.get("name") if latin(e.get("name")) or not e.get("name_en") else e["name_en"]
 STEPS = {3: 5, 5: 8, 8: 12, 12: 15}
 def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("SOCIEDAD", "INVERSIONES") is split again by more characters
-    rows = [x.split("\t", 1) for x in open(f"{NAMEDIR}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3o" if pre.startswith("o-") else "names3"
+    rows = [x.split("\t", 1) for w in range(WORKERS) if os.path.exists(f"{NAMEDIR}/{w}/{fn}") for x in open(f"{NAMEDIR}/{w}/{fn}").read().rstrip("\n").split("\n")]; pre = fn[:-3]; d = "names3p" if pre.startswith("p-") else "names3o" if pre.startswith("o-") else "names3"
     def part(pre, rows):
         n = STEPS.get(len(pre))
         if len(rows) < 12_000 or not n: yield f"{d}/{pre}", [l for _, l in rows]; return
@@ -154,8 +156,10 @@ COMMON = {"BANCO", "BANK", "BANQUE", "GRUPO", "GROUPE", "GRUPPE", "COMPANIA", "C
 alias = {}
 if any(b.startswith("br-one-v1") for b in builds):
     BRW = one.br_words(store.get); print("Brazil: words of people's names", BRW and {k: v if isinstance(v, int) else len(v) for k, v in BRW.items()}, flush=True)
-with ThreadPoolExecutor(16) as ex:
-    for i in range(JOB, NS, JOBS):
+def slices(mine):
+  global n, saved
+  with ThreadPoolExecutor(max(4, 16 // WORKERS)) as ex:
+    for i in mine:
         solo.clear(); also = {}   # official numbers filed under another number (the LEI of a UK company): shown on the company, and they lead to it
         for b in builds:
             p = f"src/graph/{b}/ids/{i:03d}.jl.gz"
@@ -213,7 +217,34 @@ with ThreadPoolExecutor(16) as ex:
             ks = list(cards); P = dict(zip((k[2:] for k in ks), ex.map(zipped, cards.values()))); n += len(P)
             if P: gate.acquire(); ex.submit(save, f"{ROOT}/cards/{i:02x}", P); saved += 1
         if (i // JOBS) % 8 == 7: print("shard", i, "files", n, "failed", len(fails), flush=True)
-flush_names(); names = sorted(os.listdir(NAMEDIR), key=lambda x: -os.path.getsize(f"{NAMEDIR}/{x}")); nf = 0
+def worker(k):   # one process: its slices, its names, its list of numbers and places, handed back in a file
+    global ME
+    ME = k; slices(range(JOB + k * JOBS, NS, JOBS * WORKERS)); flush_names(); import pickle, resource
+    pickle.dump((n, saved, fails, dict(alias), WHERE, dict(SOLOST)), open(f"{NAMEDIR}/back.{k}", "wb"), 5); print("process", k, "done, largest memory MB", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024, flush=True)
+if WORKERS == 1: slices(range(JOB, NS, JOBS))
+else:
+    import pickle, gc; gc.freeze(); sys.stdout.flush(); kids = {}
+    for k in range(WORKERS):
+        pid = os.fork()
+        if not pid:
+            code = 1
+            try: worker(k); code = 0
+            except BaseException as e: print("process", k, "stopped", type(e).__name__, str(e)[:200], flush=True)
+            finally: sys.stdout.flush(); os._exit(code)
+        kids[pid] = k
+    lost = []
+    while kids:
+        pid, st = os.wait(); k = kids.pop(pid, None)
+        if st and k is not None: lost.append(k)
+    if lost: raise SystemExit(f"processes that did not finish: {lost}")
+    for k in range(WORKERS):
+        n_, s_, f_, a_, w_, o_ = pickle.load(open(f"{NAMEDIR}/back.{k}", "rb")); n += n_; saved += s_; fails += f_; WHERE.extend(w_); SOLOST.update(o_)
+        for q, v in a_.items(): alias.setdefault(q, []).extend(v)
+        os.remove(f"{NAMEDIR}/back.{k}")
+flush_names(); size = collections.Counter()
+for w in range(WORKERS):
+    for x in os.listdir(f"{NAMEDIR}/{w}") if os.path.isdir(f"{NAMEDIR}/{w}") else (): size[x] += os.path.getsize(f"{NAMEDIR}/{w}/{x}")
+names = sorted(size, key=lambda x: -size[x]); nf = 0
 def name_batch(k):   # one of four processes, each with its own packs: a start and all its finer splits are in the same pack
     n = m = big = 0; bad = []
     for sl in range(k, 256, 4):

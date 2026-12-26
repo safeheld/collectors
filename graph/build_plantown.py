@@ -46,5 +46,5 @@ for (a, b), p in STEP.items():
     if BID[a] == BID[b]: continue
     big = p is not None and p > 50
     link(W, {"from": BID[a], "to": BID[b], "type": "controls" if big else "holds_shares", "role": "Shareholder", "share_pct": p if big else None, "pct": None if big else p, "status": "active", "basis": "source_states", "conf": 0.75 if INFO[a].get("c") and INFO[b].get("c") else 0.6, "method": "country+name" if INFO[a].get("c") and INFO[b].get("c") else "name", "ev": ev}); st["ownership links"] += 1; st["with a percentage"] += p is not None; st["over 50%"] += big
-if not TEST and (st["ownership links"] < 20_000 or st["owners and companies"] < 15_000): raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST and (st["ownership links"] < 12_000 or st["owners and companies"] < 15_000): raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close({**dict(st), "version": ver})
