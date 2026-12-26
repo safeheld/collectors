@@ -26,6 +26,10 @@ SOURCES = {
     "vehmakers-v1": ("National Highway Traffic Safety Administration, United States: vehicle makers of every country and the person at their head", "*", P), "catm-v1": ("Canadian Intellectual Property Office: owners of trademarks, from every country", "*", R),
     "mastr-v1": ("Federal Network Agency, Germany: energy market register, companies with court number and VAT number", "DE", R), "krnps-v1": ("National Pension Service, South Korea: companies and their head count", "KR", R),
     "lt-v1": ("Centre of Registers, Lithuania: every legal entity", "LT", R),
+    # licences: US government works; Open Government Licence v3.0; CC BY 4.0 (IVASS); Public Data License 1.0 (Japan)
+    "us5500-v1": ("Department of Labor, United States: who signs for employers with a pension or health plan", "US", P), "uksign-v1": ("Government Equalities Office and Home Office, United Kingdom: directors who sign the gender pay gap and modern slavery reports", "GB", P),
+    "itrui-v1": ("Institute for the Supervision of Insurance, Italy: insurance agencies and brokers and who answers for them", "IT", P), "jpfund-v1": ("Financial Services Agency, Japan: private fund operators and their officers", "*", P),
+    "ofacwho-v1": ("Office of Foreign Assets Control, United States: who owns, controls or leads each listed company", "*", P),
     "places-v1": ("Overture Maps Foundation, open map of places of business in regulated trades (not a company register)", "*", M),
     "nyall-v1": ("Department of State, New York: companies that have closed, with the day and the way they ended", "US", R),
     "fcc-v1": ("Federal Communications Commission, United States: holders of radio licences, who signed for them and their owners", "US", P),
