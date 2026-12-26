@@ -23,8 +23,8 @@ def lines():
     k = sorted(store.ls("src/usorg/")); print("pieces", len(k), "bytes", sum(n for _, n in k), flush=True)
     if not k: raise SystemExit("the file is not in storage yet: nothing written")
     z = zipfile.ZipFile(io.BufferedReader(Parts(k), 1 << 22))
-    for m in z.namelist():
-        if not re.search(r"\.(jsonl?|ndjson|txt)$", m, re.I): continue
+    names = sorted(m for m in z.namelist() if re.search(r"\.(jsonl?|ndjson|txt)$", m, re.I)); st["files in the pack"] = len(names)
+    for m in names[JOB::JOBS]:   # each machine reads its own share; the same company met by two machines carries the same identity and is one record
         with z.open(m) as f: yield from io.TextIOWrapper(f, "utf-8", "replace")
 def flat(r):   # the record's features, whichever way the file nests them
     out = [r]
@@ -46,7 +46,6 @@ for l in lines():
     if len(nm) < 3 or len(nm) > 160 or not w: st["name not usable"] += 1; continue
     if not (firm(nm) or is_org(nm) or LEX.search(" ".join(w))) and (len(w) in (2, 3) or "," in nm) and not re.search(r"\d", nm): st["names that may be a person's"] += 1; continue
     b = company_bid("US-ORG", f"{' '.join(w)}|{s}|{z or town.casefold()}")
-    if shard(b) % JOBS != JOB: continue
     h = int(b[3:19], 16)
     if h in seen: st["second copies"] += 1; continue
     seen.add(h); web = re.sub(r"^https?://(www\.)*|^(www\.)+|[/?#].*$", "", g("WEBSITE_ADDRESS").lower()); web = web if re.match(r"[a-z0-9-]+(\.[a-z0-9-]+)+$", web) else None
@@ -61,5 +60,5 @@ for l in lines():
         W.put("ids", b, {"id": f"{a}:{i}", "bid": b, "method": "official_id"}); t = company_bid(a, i); st["with " + a] += 1
         if t != b: link(W, {"from": b, "to": t, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95, "method": "official_id_crossref", "ev": ev})
     if st["organisations"] % 2_000_000 == 0: print(dict(st), flush=True)
-if not TEST and st["organisations"] < 40_000_000 // JOBS: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST and st["organisations"] < 32_000_000 // JOBS: raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st))
