@@ -8,33 +8,35 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import supply_sh
 from readkit import *
 from firmname import firm; from foreign import bid as foreign_bid
 from resolve_us import ST, CODES
-import duckdb, pycountry
+import duckdb, itertools, pycountry
 R = "https://huggingface.co/datasets/illeatmyhat/uspto-trademarks/resolve/main/"; st = collections.Counter(); ISO = {c.alpha_2 for c in pycountry.countries}; FULL = {v: k.title().replace(" Of ", " of ") for k, v in ST.items() if k != "WASHINGTON D C"}
 KIND = {"02": "Partnership", "03": "Corporation", "05": "Joint venture", "09": "Joint stock company", "10": "Limited liability joint stock company", "12": "Foundation", "13": "Limited partnership", "16": "Limited liability company"}
 FORMAL = {"03", "09", "10", "11", "12", "13", "16"}; PINYIN = re.compile(r"YOU\s*XIAN\s*(ZE\s*REN\s*)?GONG\s*SI", re.I); GONE = {"AN": "CW", "UK": "GB", "EL": "GR", "SU": "RU", "DD": "DE", "CS": "CZ", "YU": "RS"}
-as_of = re.search(r"current through:\*\*\s*`(\d{4}-\d\d-\d\d)", curl(R + "README.md").decode()).group(1); print("the files run to", as_of, flush=True)
+ABOUT = curl(R + "README.md").decode(); as_of = re.search(r"current through:\*\*\s*`(\d{4}-\d\d-\d\d)", ABOUT).group(1); print("the files run to", as_of, flush=True)
 if as_of < time.strftime("%Y-%m-%d", time.gmtime(time.time() - 200 * 86400)): raise SystemExit("the copy is more than 200 days old: nothing written")
 live = [r["code"] for r in csv.DictReader(io.StringIO(curl(R + "lookups/status_codes.csv").decode())) if r["live_dead_indicator"].startswith("Live")]
 if len(live) < 60: raise SystemExit("the list of statuses has changed: nothing written")
-def files(t):
-    out = []
+def files(t):   # an older copy can leave a part behind: the parts whose rows add up to the number the page states are the ones to read
+    out, want = [], int(re.search(rf"\| {t} \| ([\d,]+) \|", ABOUT).group(1).replace(",", ""))
     for i in range(12):
-        f = f"/tmp/tm_{t}_{i}.parquet"; ok = subprocess.run(["curl", "-sSL", "--fail", "--retry", "5", "--retry-delay", "20", "-A", UA, "-o", f, f"{R}data/{t}/data_{i}.parquet"], capture_output=True).returncode == 0
-        if not ok: break
-        out.append(f)
-        if TEST and i: break
-    print(t, len(out), "files", sum(os.path.getsize(f) for f in out) >> 20, "MB", flush=True); return out
-O, C = files("owner"), files("case_file")
-if not TEST and (len(O) < 3 or len(C) < 3): raise SystemExit("part of the files is missing: nothing written")
-c = duckdb.connect(); c.execute("SET memory_limit='9GB'; SET temp_directory='/tmp/duck'; SET preserve_insertion_order=false")
-c.execute(f"create table cf as select serial_no s, filing_dt d, mark_id_char m, status_cd in ({','.join(repr(x) for x in live)}) l from read_parquet({C})")
-c.execute(f"""create table ow as select own_name n, own_altn_name a, own_entity_cd e, upper(coalesce(own_nalty_country_cd,'')) nc, upper(coalesce(own_nalty_state_cd,'')) ns, upper(coalesce(own_addr_country_cd,'')) ac,
-  upper(coalesce(own_addr_state_cd,'')) sa, own_addr_city t, own_addr_postal z, serial_no s, try_cast(own_type_cd as int) = max(try_cast(own_type_cd as int)) over (partition by serial_no) now from read_parquet({O}) where own_name is not null""")
+        f = f"/tmp/tm_{t}_{i}.parquet"
+        if not (TEST and os.path.exists(f)) and subprocess.run(["curl", "-sSL", "--fail", "--retry", "5", "--retry-delay", "20", "-A", UA, "-o", f, f"{R}data/{t}/data_{i}.parquet"], capture_output=True).returncode: break
+        out.append((f, duckdb.connect().execute(f"select count(*) from read_parquet('{f}')").fetchone()[0]))
+    for k in range(len(out), 0, -1):
+        for pick in itertools.combinations(out, k):
+            if sum(n for _, n in pick) == want: print(t, "files", len(pick), "of", len(out), "rows", want, flush=True); return [f for f, _ in pick]
+    raise SystemExit(f"{t}: the parts {[n for _, n in out]} do not add up to the {want} rows stated: nothing written")
+O, C = files("owner"), files("case_file"); SOME = "and serial_no like '%37'" if TEST else ""
+c = duckdb.connect(); c.execute(f"SET memory_limit='{2 if TEST else 10}GB'; SET temp_directory='/tmp/duck'; SET preserve_insertion_order=false")
+c.execute(f"create table cf as select serial_no s, filing_dt d, mark_id_char m, status_cd in ({','.join(repr(x) for x in live)}) l from read_parquet({C}) where true {SOME}")
+c.execute(f"create table mx as select serial_no s, max(try_cast(own_type_cd as int)) t from read_parquet({O}) where true {SOME} group by 1")
+c.execute(f"""create table ow as select o.own_name n, o.own_altn_name a, o.own_entity_cd e, upper(coalesce(o.own_nalty_country_cd,'')) nc, upper(coalesce(o.own_nalty_state_cd,'')) ns, upper(coalesce(o.own_addr_country_cd,'')) ac, upper(coalesce(o.own_addr_state_cd,'')) sa,
+  o.own_addr_city t, o.own_addr_postal z, o.serial_no s, coalesce(try_cast(o.own_type_cd as int) = mx.t, false) now from read_parquet({O}) o join mx on mx.s = o.serial_no where o.own_name is not null and o.own_entity_cd not in ('01','04','08','17','18','19') {SOME}"""); c.execute("drop table mx")
 st["marks"], st["owner rows"] = c.execute("select count(*) from cf").fetchone()[0], c.execute("select count(*) from ow").fetchone()[0]; print(dict(st), flush=True)
 c.execute("""create table g as select trim(regexp_replace(upper(strip_accents(ow.n)), '[^A-Z0-9]+', ' ', 'g')) k, nc, ns, arg_max(ow.n, cf.d) n, arg_max(ow.a, cf.d) a, arg_max(ow.e, cf.d) e,
   arg_max(ac, cf.d) ac, arg_max(sa, cf.d) sa, arg_max(t, cf.d) t, arg_max(z, cf.d) z, arg_max(ow.s, cf.d) s, count(distinct ow.s) marks, count(distinct ow.s) filter (now and cf.l) live, min(cf.d) d0, max(cf.d) d1,
   list(distinct cf.m order by cf.m) filter (now and cf.l and cf.m is not null and length(cf.m) < 60 and cf.d > current_date - interval 12 year) b
-  from ow join cf on cf.s = ow.s where e not in ('01','04','08','17','18','19') group by 1,2,3""")
+  from ow join cf on cf.s = ow.s group by 1,2,3""")
 print("names with a place", c.execute("select count(*) from g").fetchone()[0], flush=True)
 def place(r):   # country, state of formation
     nc, ns, ac, sa = (GONE.get(r[x], r[x]) if x in ("nc", "ac") else r[x] for x in ("nc", "ns", "ac", "sa"))
