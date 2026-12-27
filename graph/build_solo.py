@@ -39,13 +39,16 @@ def cz():
     for r in csv.DictReader(open("/tmp/res.csv", encoding="utf-8")):
         if r["FORMA"] in solo: put("CZ", "CZ-ICO", r["ICO"].strip().zfill(8), r["FIRMA"], "cz-csu-res", "https://csu.gov.cz/registr-ekonomickych-subjektu", r["DDATVZN"], r["DDATZAN"], bool(r["DDATZAN"]), legal_form="Farmer" if r["FORMA"] in ("103", "104") else "Individual entrepreneur", city=clean(r["OBEC_TEXT"]) or None, activity_code=(r.get("NACE2025") or r["NACE"]).strip() or None)
 def sk():
-    import ijson; keys = [k for k, _ in store.ls("src/reg/")]; day = sorted({k.split("/")[2] for k in keys if k.split("/")[3] == "sk"})[-1]; files = sorted({k.rsplit(".part", 1)[0] for k in keys if k.startswith(f"src/reg/{day}/sk/")})
+    import ijson; B = "https://frkqbrydxwdp.compat.objectstorage.eu-frankfurt-1.oraclecloud.com/susr-rpo"   # the statistics office's own public store
+    K = re.findall(r"<Key>(batch-init/init_(\d{4}-\d\d-\d\d)_\d+\.json\.gz)</Key>", curl(B + "?prefix=batch-init/init_", 300).decode()); day = max(d for _, d in K); files = sorted(k for k, d in K if d == day); print("register of", day, len(files), "files", flush=True)
     cur = lambda l: [x for x in (l or []) if not x.get("validTo")]; last = lambda l: (lambda c: c[-1] if c else {})(cur(l) or (l or []))
     for f in files:
-        for r in ijson.items(gzip.GzipFile(fileobj=io.BytesIO(b"".join(store.get(p) for p in sorted(k for k in keys if k.startswith(f + ".part"))))), "results.item"):
+        curl(f"{B}/{f}", 1800, "/tmp/sk.gz")
+        for r in ijson.items(gzip.open("/tmp/sk.gz"), "results.item"):
             form = last(r.get("legalForms")).get("value") or {}
             if form.get("code") not in ("001", "101", "102", "103", "104", "105", "106", "107", "108"): continue
             put("SK", "SK-ICO", str(last(r.get("identifiers")).get("value") or "").strip().zfill(8).replace("00000000", ""), last(r.get("fullNames")).get("value"), "sk-rpo", "https://rpo.statistics.sk", r.get("establishment"), r.get("termination"), bool(r.get("termination")), day, legal_form="Individual entrepreneur", city=(last(r.get("addresses")).get("municipality") or {}).get("value"))
+        print(f, dict(st), flush=True)
 def dk():
     n = [(q, i) for q in range(5) for i in range(json.loads(store.get(f"src/reg/dk-cvr/{q}.meta.json") or b'{"files": 0}')["files"])]; day = store.stored(f"src/reg/dk-cvr/{n[0][0]}-{n[0][1]:03d}.jl.gz")
     for q, i in n:
