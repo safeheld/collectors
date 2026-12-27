@@ -196,7 +196,7 @@ def _abroad(t):
         at = {SCHEME_C.get(x) or x[:2] if x != "SEC-CIK" else "US" for x in s}
         if c in at: continue
         k = key(c, e.get("name"))
-        if k: out.append((k, e["bid"], _place(e), t[0], _full(e.get("name"))))
+        if k: out.append((k, e["bid"], _place(e), t[0], _full(e.get("name")), (re.search(r"filing (\d{4}-\d\d-\d\d)", str(e.get("status") or "")) or [None, None])[1]))
     return out
 def _home(t):
     out = []
@@ -204,7 +204,7 @@ def _home(t):
         for line in _read(*t):
             if '"alias":"en"' not in line: continue
             e = json.loads(line); k = key(str(e.get("country") or "")[:2].upper(), e.get("name"))
-            if k in NEED: out.append((k, e["bid"], None, True, ""))
+            if k in NEED: out.append((k, e["bid"], None, True, "", None))
         return out
     for line in _read(*t):
         if '"kind":"company"' not in line or '"unresolved"' in line: continue
@@ -214,27 +214,30 @@ def _home(t):
             k = key(c, nm)
             if k in NEED:
                 p = _pc(c, e.get("postcode")) or (lambda m: m and m.group(1).replace(" ", ""))(re.search(r"\b([A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2})\b", _place(e)) if c == "GB" else None)
-                out.append((k, e["bid"], p, not re.search(r"dissol|closed|ceased|struck|removed|no longer|inactive", str(e.get("status") or ""), re.I), _full(e.get("name")) if any(SCHEME_C.get(str(x).split(":")[0]) == c for x in e.get("ids") or []) else ""))
+                out.append((k, e["bid"], p, not re.search(r"dissol|closed|ceased|struck|removed|no longer|inactive", str(e.get("status") or ""), re.I), _full(e.get("name")) if any(SCHEME_C.get(str(x).split(":")[0]) == c for x in e.get("ids") or []) else "", str(e.get("founded") or "")[:10]))
     return out
 def pass4():
     from multiprocessing import get_context
     import groups
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]; canon = groups.load(skip=("resolve-abroad-v1",)); lead = lambda b: canon.get(b, b)
-    HB = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "reg5-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
+    HB = ["uk-v1", "ukgone-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "reg5-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3"]
     todo, homes, st = [], collections.defaultdict(dict), collections.Counter()
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_abroad, tasks(HB + ["sec-v1", "more-v1", "es-v1", "mx-v1"]), chunksize=4): todo += r
+        for r in pool.imap_unordered(_abroad, tasks(HB + ["sec-v1", "usfin-v1", "more-v1", "es-v1", "mx-v1"]), chunksize=4): todo += r
     global NEED; NEED = {x[0] for x in todo}; print("registered abroad", len(todo), collections.Counter(x[3] for x in todo).most_common(12), "names", len(NEED), flush=True)
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_home, tasks(HB + ["znames-v1"]), chunksize=4):
-            for k, b, p, live, full in r: o = homes[k].get(lead(b), (b, None, False, "")); homes[k][lead(b)] = (b if p or not o[1] else o[0], p or o[1], live or o[2], full or o[3])   # full: its name in its own national register, empty when only a global ID is held
+            for k, b, p, live, full, born in r: o = homes[k].get(lead(b), (b, None, False, "", "")); homes[k][lead(b)] = (b if p or not o[1] else o[0], p or o[1], live or o[2], full or o[3], born or o[4])   # full: its name in its own national register, empty when only a global ID is held
     W = Writer("resolve-abroad-v1", ["links"])
-    for k, bid, place, src, full in todo:
+    for k, bid, place, src, full, filed in todo:
         H = homes.get(k)
         if not H: st["no_home_company_of_that_name"] += 1; continue
         flat = place.replace(" ", ""); L = [h for h in H.values() if h[1] and (h[1] in flat if any(x.isalpha() for x in h[1]) else f" {h[1]} " in place or f"{h[1][:3]} {h[1][3:]}" in place)]
         if len(L) > 1: L = [h for h in L if h[2]]
         meth, conf = "country+exact_legal_name+postcode", 0.95
+        if not L and src in ("sec-v1", "usfin-v1") and k[:2] == "GB" and re.search(r" (?:LTD|PLC|LLP)$", " " + full):   # two companies cannot stand on the British register under one name (Companies Act 2006, section 66), so the full name written with its legal form is one company at any one time: the live one if it was formed before the filing, or the only closed one
+            h = [x for x in H.values() if x[3] == full and (not filed or not x[4] or x[4] <= filed)]; now = [x for x in h if x[2]]
+            if len(now) == 1 or not now and len(h) == 1: L = now or h; meth, conf = "country+full_name_unique_on_the_uk_register", 0.9
         if not L and src == "sec-v1" and len(H) == 1 and len(k[3:].split()) >= 2:   # one company of that name at home: the same postal area, or a name of three words or more
             h = next(iter(H.values())); area = bool(h[1]) and re.search(rf" {re.escape(h[1][:3])}\d*( \d+)? ", place)
             if h[2] and (area or len(k[3:].split()) >= 3): L = [h]; meth, conf = "country+exact_legal_name_unique" + ("+postal_area" if area else ""), 0.9
