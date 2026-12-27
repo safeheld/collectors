@@ -3,7 +3,7 @@
  ca  Office of the Superintendent of Financial Institutions, Canada: banks, insurers, trust and loan companies, with the principal representative. Open Government Licence Canada
  nl  Authority for the Financial Markets, Netherlands: licence registers (copying allowed with the AFM named)
  us  National Credit Union Administration, United States: every insured credit union (US government work)
- hk  Hong Kong Monetary Authority, open data service: banks, deposit takers, representative offices and stored value (e-wallet) licensees (data.gov.hk terms: commercial use allowed, source named)"""
+ hk  Hong Kong Monetary Authority, open data service: banks, deposit takers, representative offices and stored value (e-wallet) licensees, money brokers (on DATA.GOV.HK, whose terms allow commercial use with the source named; the Authority's own terms for its interface say the same)"""
 import collections, datetime, html, sys, time, urllib.parse
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from weblib import *; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "obliged_entities")); import store
 COLS = ["key", "register", "name", "country", "state", "licence_type", "reference", "status", "address", "source_url", "detail"]
@@ -103,6 +103,7 @@ def hk():
         rows.append(row(f"HK-HKMA:{x['name'].lower()}", "Hong Kong Monetary Authority", nm, "HK", x["type"] + " (HKMA)", "", "Representative office only: may not take deposits" if lro else "Authorised", W + "register-of-ais-and-lros/", address=(x.get("local_address") or "").replace(";", ""), head_office=(x.get("principle_address") or "").replace(";", "") or None))
     for seg, kind in (("SVFLic", "Stored value facility licensee (HKMA)"), ("LBIssuingSVF", "Licensed bank issuing stored value facilities (HKMA)")):
         for x in J(f"register-svf-licensees?lang=en&segment={seg}"): rows.append(row(f"HK-SVF:{x['licence_no']}", "Hong Kong Monetary Authority", x["name"], "HK", kind, x["licence_no"], "Licensed", W + "register-of-svf-licensees/", address=x.get("local_address") or "", since=x.get("effective_date")))
+    for x in J("register-ambs?lang=en&segment=en&pagesize=1000"): nm = x["name"].replace("\ufeff", "").strip(); rows.append(row(f"HK-AMB:{nm.lower()}", "Hong Kong Monetary Authority", nm, "HK", "Approved money broker (HKMA)", "", "Approved", W + "register-of-ambs/"))
     save("hk_hkma", rows, 150)
 if __name__ == "__main__":
     for c in sys.argv[1:] or ["jp", "ca", "nl", "us", "hk"]:
