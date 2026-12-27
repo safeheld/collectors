@@ -23,6 +23,21 @@ for g in sorted(GU, key=lambda x: x["d"]):
         o = F.setdefault(n, {}); o.update({k: r[k] for k in ("head", "date", "town", "cap", "ccy") if r.get(k)}); o["g"] = g["c"]; o["u"], o["d"] = g["u"], g["d"]
 CODE = {n: v.most_common(1)[0][0] for n, v in C.items() if len(v) == 1 or v.most_common(2)[0][1] >= 3 * v.most_common(2)[1][1]}; back = collections.Counter(CODE.values()); CODE = {n: c for n, c in CODE.items() if back[c] == 1}
 st["names with a credit code"] = len(CODE)
+# the global identifier's record of a Chinese company carries its Chinese name and its credit code: a second way from a name to its code
+G = collections.defaultdict(set); EN = {}
+for i in range(NS if not TEST else 40):
+    d = store.get(f"src/graph/uk-v1/entities/{i:03d}.jl.gz")
+    for l in gzip.decompress(d).decode().split("\n") if d else []:
+        if '"src":"gleif"' not in l or '"country":"CN' not in l: continue
+        e = json.loads(l); v = next((x.partition(":")[2].upper() for x in e.get("ids") or [] if re.fullmatch(r"9[1-3][0-9A-Z]{16}", x.partition(":")[2].upper())), None)
+        for w in (e.get("name"), e.get("name_local")):
+            if v and w and HAN.search(w): G[nm(w)].add(v)
+        w = next((x for x in (e.get("name_en"), e.get("name")) if x and not HAN.search(x)), None)
+        if v and w: EN[v] = w
+have_ = set(CODE.values())
+for n, v in G.items():
+    if len(v) == 1 and n not in CODE and next(iter(v)) not in have_: CODE[n] = next(iter(v)); st["codes from the global identifier"] += 1
+print(dict(st), "English names", len(EN), flush=True)
 LAND = {"香港": "HK", "澳门": "MO", "台湾": "TW", "新加坡": "SG", "美国": "US", "德国": "DE", "日本": "JP", "越南": "VN", "泰国": "TH", "印度尼西亚": "ID", "印尼": "ID", "印度": "IN", "马来西亚": "MY", "墨西哥": "MX", "英国": "GB", "法国": "FR", "韩国": "KR", "荷兰": "NL", "意大利": "IT", "西班牙": "ES", "波兰": "PL", "匈牙利": "HU", "捷克": "CZ", "罗马尼亚": "RO", "俄罗斯": "RU", "巴西": "BR", "加拿大": "CA",
         "澳大利亚": "AU", "澳洲": "AU", "新西兰": "NZ", "土耳其": "TR", "阿联酋": "AE", "迪拜": "AE", "沙特": "SA", "埃及": "EG", "南非": "ZA", "肯尼亚": "KE", "尼日利亚": "NG", "坦桑尼亚": "TZ", "柬埔寨": "KH", "缅甸": "MM", "老挝": "LA", "菲律宾": "PH", "孟加拉": "BD", "巴基斯坦": "PK", "哈萨克": "KZ", "乌兹别克": "UZ", "蒙古国": "MN", "瑞士": "CH", "瑞典": "SE", "丹麦": "DK", "芬兰": "FI", "挪威": "NO", "比利时": "BE", "卢森堡": "LU", "奥地利": "AT",
         "葡萄牙": "PT", "希腊": "GR", "以色列": "IL", "智利": "CL", "秘鲁": "PE", "阿根廷": "AR", "哥伦比亚": "CO", "开曼": "KY", "英属维尔京": "VG", "维尔京": "VG", "BVI": "VG", "塞舌尔": "SC", "毛里求斯": "MU", "百慕大": "BM", "爱尔兰": "IE", "塞尔维亚": "RS", "保加利亚": "BG", "斯洛伐克": "SK", "斯洛文尼亚": "SI", "摩洛哥": "MA", "刚果": "CD", "赞比亚": "ZM", "几内亚": "GN", "加纳": "GH", "埃塞俄比亚": "ET", "厄瓜多尔": "EC", "巴拿马": "PA"}
@@ -42,6 +57,7 @@ def firm(n, place=None, **kw):
     else: b, m = foreign.bid(c, None, n); cf = 0.7
     if b not in made: made[b] = {"bid": b, "kind": "company", "name": n, "country": c, **({"ids": [f"CN-USCC:{code}"]} if code else {}), **({"identity": "unresolved"} if not HAN.search(n) else {})}
     e = made[b]
+    if code and EN.get(code): kw = {**kw, "name_en": kw.get("name_en") or EN[code]}
     for k, v in kw.items():
         if v not in (None, "", []) and not e.get(k): e[k] = v
     return b, m, cf
