@@ -116,6 +116,19 @@ def korea():   # does the Korean government's own download site answer this mach
         r = subprocess.run(["curl", "-sSL", "-m", "60", "-A", UA["User-Agent"], "-w", "\n%{http_code} %{size_download} %{url_effective}", u], capture_output=True); t = r.stdout.decode("utf-8", "replace"); print(u, "curl", r.returncode, r.stderr[-120:].decode("utf-8", "replace"), t.rsplit("\n", 1)[-1])
         if u.endswith("robots.txt"): print(t[:600] if "<html" not in t.lower() else "a page, no robots file")
         else: print(sorted(set(re.findall(r"""(?:href|action|src)=["']([^"']*(?:down|file|csv|xls)[^"']*)["']""", t, re.I)))[:20], re.findall(r"""(?:fetch|location\.href|open)\(["'`]([^"'`]+)""", t)[:10])
+def heads():   # Slovenia: the names of the columns only, never a line of the list
+    U = "https://www.fu.gov.si/e_storitve/seznami_davcnih_zavezancev"; h = page(U)
+    for x in sorted(set(re.findall(r"""href=["']([^"']+zavezanci_(?:PO|DEJ|FO)[^"']*csv\.zip)["']""", h, re.I))):
+        z = zipfile.ZipFile(fetch(urllib.parse.urljoin(U, x), "si.zip")); os.unlink(f"{T}/si.zip")
+        for m in z.infolist():
+            c = collections.Counter(); n = 0
+            for i, l in enumerate(z.open(m)):
+                l = l.decode("utf-8-sig", "replace").strip()
+                if i == 0: print(m.filename, m.file_size, "columns:", l if not re.search(r"\d{3}", l) else "no heading"); continue
+                n += 1; c[l.count(";") + 1] += 1
+                if i in (2, 3): print("   form", shape(l))
+            print("   lines", n, "fields", c.most_common(3))
+if __name__ == "__main__" and sys.argv[1] == "heads": heads()
 if __name__ == "__main__" and sys.argv[1] == "korea": korea()
 if __name__ == "__main__" and sys.argv[1] == "portal": portal()
 if __name__ == "__main__" and sys.argv[1] == "shapes": shapes(sys.argv[2])
