@@ -4,7 +4,7 @@ ownership (its terms: Creative Commons Attribution 4.0, https://climatetrace.org
 Links: owner -> owned company with the stated share (over 50% "controls", else "holds_shares"); chains are cut into their single steps, and a step whose share is not given keeps none. The plants themselves are listed on the company that holds them, not as companies.
 Every company up the chain also carries its footprint: what its share of all its plants emitted in the last full year, by kind of plant (coal power, coal mining, oil and gas, steel, cement...).
 Left out: "unknown", "natural person(s)", "member/employee owned" and small shareholders in a lump. The file names no private person. Prints counts only.   Usage: build_plantown.py [test] [folder with the *_ownership_*.csv files]"""
-import os, sys, collections, re, io, csv
+import os, sys, collections, re, io, csv, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 from foreign import bid as foreign_bid
 import glob, pycountry, shutil, zipfile
@@ -79,3 +79,13 @@ for (a, b), p in STEP.items():
     link(W, {"from": BID[a], "to": BID[b], "type": "controls" if big else "holds_shares", "role": "Shareholder", "share_pct": p if big else None, "pct": None if big else p, "status": "active", "basis": "source_states", "conf": 0.75 if INFO[a].get("c") and INFO[b].get("c") else 0.6, "method": "country+name" if INFO[a].get("c") and INFO[b].get("c") else "name", "ev": ev}); st["ownership links"] += 1; st["with a percentage"] += p is not None; st["over 50%"] += big
 if not TEST and (st["ownership links"] < 12_000 or st["owners and companies"] < 15_000): raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close({**dict(st), "version": ver})
+# the same footprints in small files the service reads at once, under this record and under the company's leading record
+if not TEST:
+    import groups
+    canon = groups.load(skip=("plantown-v1",)); SH = collections.defaultdict(dict); rank = lambda f: (f.get("tonnes") or 0, f["plants"])
+    for k, f in F2.items():
+        if not f: continue
+        for b in {BID[k], canon.get(BID[k], BID[k])}:
+            if b not in SH[b[3:5]] or rank(f) > rank(SH[b[3:5]][b]): SH[b[3:5]][b] = f
+    for h in range(256): store.put(f"src/serve/esg/plants/{h:02x}.json", json.dumps({"ev": ev, "firms": SH.get(f"{h:02x}", {})}, ensure_ascii=False).encode())
+    print("small files written, companies", sum(len(x) for x in SH.values()), flush=True)
