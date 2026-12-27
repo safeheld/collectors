@@ -33,8 +33,14 @@ def by_isin():
         if l: VIA.setdefault(qid(g(b, "i")), l)
     st["of them matched to an LEI by the security"] = len(VIA); print(dict(st), flush=True)
 by_isin()
-def both(s_):   # the same question for the companies known by their LEI and for those known by a security
-    return q(s_.replace("@W", "?i wdt:P1278 ?l .")) + [{**b, "l": {"value": VIA[qid(g(b, "i"))]}} for b in q(s_.replace("@W", "?i wdt:P946 ?sec . FILTER NOT EXISTS { ?i wdt:P1278 ?l2 }").replace("SELECT ?i ?l", "SELECT DISTINCT ?i")) if qid(g(b, "i")) in VIA]
+try: KNOWN = {k: v for k, v in json.loads(store.get("src/graph/known_lei.json")).items() if k not in VIA}   # companies with neither number there, matched by build_known.py to the one LEI holder of their name and country
+except Exception: KNOWN = {}
+st["matched by name"] = len(KNOWN); KQ = sorted(KNOWN)[:1000 if TEST else None]
+def both(s_):   # the same question for the companies known by their LEI, for those known by a security, and for those matched by name
+    out = q(s_.replace("@W", "?i wdt:P1278 ?l .")) + [{**b, "l": {"value": VIA[qid(g(b, "i"))]}} for b in q(s_.replace("@W", "?i wdt:P946 ?sec . FILTER NOT EXISTS { ?i wdt:P1278 ?l2 }").replace("SELECT ?i ?l", "SELECT DISTINCT ?i")) if qid(g(b, "i")) in VIA]
+    for k in range(0, len(KQ), 500):
+        out += [{**b, "l": {"value": KNOWN[qid(g(b, "i"))]}} for b in q(s_.replace("@W", "VALUES ?i { " + " ".join("wd:" + x for x in KQ[k:k + 500]) + " }").replace("SELECT ?i ?l", "SELECT DISTINCT ?i")) if qid(g(b, "i")) in KNOWN]
+    return out
 W = writer("wdlead-v1"); seen = set(); done = set(); ev = lambda l, i: {"src": "wikidata", "seen": DAY, "url": f"https://www.wikidata.org/wiki/{i}"}; LEI = re.compile(r"[A-Z0-9]{18}\d\d")
 for p, role in PEOPLE:
     B = both(f'SELECT ?i ?l ?p ?n ?a ?z WHERE {{ @W ?i p:{p} ?s . ?s ps:{p} ?p . ?p wdt:P31 wd:Q5 . ?p rdfs:label ?n . FILTER(lang(?n) IN ("en","mul")) OPTIONAL {{ ?s pq:P580 ?a }} OPTIONAL {{ ?s pq:P582 ?z }} }}'); st[role + " rows"] = len(B)

@@ -63,6 +63,7 @@ for j in range(NS):
             for i in WANT.get(legal_key(str(e.get("country") or "")[:2].upper(), nm), ()): HIT[i].add(l)
 for i, L in HIT.items():
     if len(L) == 1: MORE[i]["l"] = list(L); ORGS[i] = MORE[i]
+if not TEST: store.put("src/graph/known_lei.json", json.dumps({i: list(L)[0] for i, L in HIT.items() if len(L) == 1}).encode())   # read by build_wdlead.py: whose leaders and owners it may also ask for
 st["of them matched by name"] = sum(1 for L in HIT.values() if len(L) == 1); st["of them with several of the name"] = sum(1 for L in HIT.values() if len(L) > 1); print(dict(st), flush=True)
 UK = {}
 for i in range(NS):   # LEI holders that are filed under a national number
