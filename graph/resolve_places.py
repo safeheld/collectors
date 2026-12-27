@@ -6,22 +6,22 @@ import numpy as np
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *
 from resolve_keys import key, skey, abroad, SUF
-from firmname import ENDS
+from legalname import legal
 DRY = "count" in sys.argv; h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big") >> 1
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdr[ae]w|merged|cancel|delinq|revok|void|expired|struck|removed|closed|ceased|liquidat|radi[eé]|deleted|bankrupt|wound", re.I)
 OUT = ("places", "resolve-", "br-one-", "au-one-", "ru-one-", "ua-one-", "cz-one-", "sk-one-", "ro-one-", "dk-one-", "usppp-", "usloans-", "ustm-", "usorg-", "usown-", "fcc-", "ocds-", "contracts-", "news-", "address-", "failed-", "icij-", "wdlead-", "uk-trade-", "co-trade-", "co-imports-", "pe-trade-", "ar-trade-", "epaorgs-", "cfpb-", "labour-", "sanctions-", "pep-", "accounts-", "exposure-")
 SHOPS = ("krshops-", "mxshops-", "ukfood-"); OUT += (*SHOPS, "krsell-", "krins-", "usshops-", "ecruc-", "coshops-", "fsq-")   # official lists of shops: a map place that no company claims is joined to the one shop of that name in that postcode or town, so the same shop counts once
 zipkey = lambda c, z: re.sub(r"\W", "", str(z or "").upper())[:5 if c == "US" else 12]
-def keys(e):   # name with postcode, name with town, name alone where the sign carries a company form
+def keys(e):   # 0 name and legal form with postcode, 1 name with postcode, 2 name and form with town, 3 name with town, 4 name and form alone: "Hartmann GmbH" and "Hartmann GmbH & Co. KG" stay two
     c = str(e.get("country") or "")[:2].upper(); out = []
     for nm in {e.get("name"), e.get("name_local"), e.get("name_en")} - {None}:
         k = key(c, nm) or skey(c, nm)
         if not k: continue
-        body = k.split("|", 1)[1]; z = zipkey(c, e.get("postcode")); t = " ".join(norm(e.get("city") or "")); w = norm(nm)
+        body = k.split("|", 1)[1]; z = zipkey(c, e.get("postcode")); t = " ".join(norm(e.get("city") or "")); f = legal(c, nm)[1]
         two = " " in body or "|=" in k
-        if len(z) > 2 and (two or len(body) > 6): out.append((h64(f"{k}|z{z}"), 0))
-        if len(t) > 2 and two: out.append((h64(f"{k}|t{t}"), 1))
-        if two and (len(w) > 1 and any(x in ENDS or x in SUF - {"S", "A", "DE", "THE", "CO", "SE", "AS"} for x in w[1:]) or "|=" in k): out.append((h64(f"{k}|n"), 2))
+        if len(z) > 2 and (two or len(body) > 6): out += [(h64(f"{k}|{f}|z{z}"), 0)] * bool(f) + [(h64(f"{k}|z{z}"), 1)]
+        if len(t) > 2 and two: out += [(h64(f"{k}|{f}|t{t}"), 2)] * bool(f) + [(h64(f"{k}|t{t}"), 3)]
+        if two and (f or "|=" in k): out.append((h64(f"{k}|{f}|n"), 4))
     return c, set(out)
 def places(t):
     d = store.get(f"src/graph/{t[0]}/entities/{t[1]:03d}.jl.gz"); out = []
@@ -57,7 +57,7 @@ def main():
                 if r is not None: R.append(r)
                 if n % 5000 == 0: print("read", n, "of", len(builds_) * NS, "hits", sum(len(x) for x in R), flush=True)
         if not R: continue
-        R = np.concatenate(R); R = R[np.argsort(R[:, 0], kind="stable")]; print("register hits", len(R), flush=True); P = ALL if what == "company" else ALL[ALL[:, 2] < 2]
+        R = np.concatenate(R); R = R[np.argsort(R[:, 0], kind="stable")]; print("register hits", len(R), flush=True); P = ALL if what == "company" else ALL[ALL[:, 2] < 4]
         a, b = np.searchsorted(R[:, 0], P[:, 0], "left"), np.searchsorted(R[:, 0], P[:, 0], "right")
         m = a < b; P, a, b = P[m], a[m], b[m]; print("places with a", what, "of that name nearby", len(np.unique(P[:, 1])), flush=True)   # the others have nothing to join
         for (k, x, how, land), s, e in zip(P.tolist(), a.tolist(), b.tolist()):
@@ -68,7 +68,7 @@ def main():
             best[x] = (c.pop(), how); st["joined to a " + what] += 1
     W = Writer("resolve-places-v1", ["links"]); seen = time.strftime("%Y-%m-%d")
     for x, (y, how) in best.items():
-        l = {"from": f"co_{x:016x}", "to": f"co_{y:016x}", "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": (0.9, 0.85, 0.8)[how], "method": ("place_name+postcode", "place_name+town", "place_full_legal_name")[how], "ev": {"src": "buckingham-resolver", "seen": seen}}
+        l = {"from": f"co_{x:016x}", "to": f"co_{y:016x}", "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": (0.93, 0.9, 0.88, 0.85, 0.8)[how], "method": ("place_name+postcode", "place_name+postcode", "place_name+town", "place_name+town", "place_full_legal_name")[how], "ev": {"src": "buckingham-resolver", "seen": seen}}
         if x == y: continue
         st[l["method"]] += 1; DRY or (W.put("links", l["from"], l), W.put("links", l["to"], l))
     st["places joined to a company"] = len(best); print(dict(st), flush=True); DRY or W.close({k: int(v) for k, v in st.items()})
