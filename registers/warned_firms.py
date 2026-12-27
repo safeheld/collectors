@@ -51,12 +51,22 @@ def be():
             for n in names: out.append((n, kind, d, hosts(n), ti, "https://www.fsma.be" + a[1] if a else ""))
             for h in ws: out.append((h, kind, d, [h], ti, "https://www.fsma.be" + a[1] if a else ""))
     print("   pages", p); emit("be", "FSMA Belgium warnings", "BE", u, out)
+def hkma():   # websites, messages and accounts that copy a bank. The Authority's own open data service: its terms allow commercial use of the interface with the source named, and the list stands on DATA.GOV.HK
+    B = "https://api.hkma.gov.hk/public/bank-svf-info/fraudulent-bank-scams?lang=en&pagesize=1000&offset="; out = []; k0 = 0
+    while k0 < 20000:
+        R = json.loads(get(B + str(k0)))["result"]["records"]
+        for x in R:
+            h = [host(y) for y in re.split(r"[\s,;]+", re.sub(r"\[([.\-/@:])\]", r"\1", (x.get("fraud_website_address") or "")).replace("hxxp", "http")) if y]
+            if x.get("alleged_name"): out.append((x["alleged_name"], "Imposter of a genuine bank" + (f": {x['scam_type'].lower()}" if x.get("scam_type") else ""), x.get("issue_date") or "", h, "", x.get("pr_url") or ""))
+        k0 += len(R)
+        if len(R) < 1000: break
+    emit("hkma", "HKMA Hong Kong list of fake bank websites", "HK", "https://www.hkma.gov.hk/eng/smart-consumers/beware-of-fraudsters/", out)
 def main():
     try: old = [json.loads(l) for l in gzip.decompress(store.get("src/watchlists/warnings_more.jl.gz")).decode().split("\n") if l]
     except Exception: old = []
     had = collections.defaultdict(list)
     for r in old: had[r[1]].append(r)
-    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_"]:
+    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma"]:
         try: globals()[c]()
         except Exception as e: print("NOT READ", c, type(e).__name__, flush=True)
     for reg, R in had.items():
