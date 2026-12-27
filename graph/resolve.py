@@ -119,7 +119,7 @@ def pass2():
     P.close(dict(ps))
 
 SCHEME_C = {"CA-CORP": "CA", "EE-REG": "EE", "NO-ORG": "NO", "FI-YTUNNUS": "FI", "LV-REG": "LV", "GB-CH": "GB", "FR-SIREN": "FR", "CZ-ICO": "CZ", "AU-ACN": "AU", "SE-ORGNR": "SE", "CH-UID": "CH", "SK-ICO": "SK", "AU-ABN": "AU", "BR-CNPJ": "BR", "JP-CN": "JP", "SG-UEN": "SG", "TW-BAN": "TW", "IE-CRO": "IE", "IL-RC": "IL", "PE-RUC": "PE", "CL-RUT": "CL", "AR-CUIT": "AR", "RO-CUI": "RO", "RO-ONRC": "RO", "CO-NIT": "CO", "PL-KRS": "PL", "CY-HE": "CY", "SI-MAT": "SI", "UA-EDR": "UA", "EC-RUC": "EC", "EC-EXP": "EC", "MD-IDNO": "MD", "DO-RNC": "DO", "MN-REG": "MN", "PY-RUC": "PY", "HK-CR": "HK", "HK-BR": "HK", "DK-CVR": "DK", "RU-OGRN": "RU", "RU-INN": "RU", "BG-EIK": "BG", "KZ-BIN": "KZ", "IN-CIN": "IN", "LT-REG": "LT", "GE-ID": "GE", "KR-BRN": "KR",
-            "AT-FN": "AT", "NL-KVK": "NL", "BE-KBO": "BE", "LU-RCS": "LU", "PT-NIF": "PT", "HR-OIB": "HR"}   # countries whose register is not held: their companies stand in purchasing and grant records under the same number the LEI record gives
+            "AT-FN": "AT", "NL-KVK": "NL", "BE-KBO": "BE", "LU-RCS": "LU", "PT-NIF": "PT", "HR-OIB": "HR", "CN-USCC": "CN"}   # countries whose register is not held: their companies stand in purchasing and grant records under the same number the LEI record gives
 def _numbered(t):   # one file of official numbers against the foreign owners and the global IDs that name the same number
     import foreign as foreign_ids
     fs, L, sev = collections.Counter(), [], {}; seen = time.strftime("%Y-%m-%d"); d = store.get(f"src/graph/{t[0]}/ids/{t[1]:03d}.jl.gz")
