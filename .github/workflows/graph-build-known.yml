@@ -4,7 +4,7 @@ permissions: { contents: read, id-token: write }
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q --break-system-packages numpy && python3 graph/build_known.py

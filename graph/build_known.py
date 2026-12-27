@@ -33,6 +33,37 @@ for L in LANGS[:1] if TEST else LANGS:
             i, n = g(b, "i").rsplit("/", 1)[-1], clean(g(b, "n"))
             if i in ORGS and 2 <= len(n) <= 90: ORGS[i]["n"].setdefault(flat(n), n); ORGS[i].setdefault("label", n) if prop == "rdfs:label" and "en" in L else None; st["names read"] += 1
     print(L, dict(st), flush=True)
+# well-known companies that carry no LEI there (Pemex, SABIC, Codelco): found by a business directory number or a security's number, and matched to the one LEI holder that bears one of their names in their own country
+MORE = {}
+for prop in ("P2088", "P946", "P4264"):
+    for b in q(f'SELECT ?i ?s ?c WHERE {{ ?i wdt:{prop} ?x ; wikibase:sitelinks ?s ; wdt:P17/wdt:P297 ?c . FILTER(?s >= 8) FILTER NOT EXISTS {{ ?i wdt:P1278 ?l }} }}', True):
+        i = g(b, "i").rsplit("/", 1)[-1]; o = MORE.setdefault(i, {"l": [], "s": int(g(b, "s") or 0), "c": set(), "n": {}, "end": False, "via": prop}); o["c"].add(g(b, "c"))
+st["organisations without an LEI there"] = len(MORE); print(dict(st), flush=True)
+for prop in ("P2088", "P946", "P4264"):
+    for L in [LANGS[0], LANGS[1], LANGS[2], LANGS[3] + LANGS[4], LANGS[5], LANGS[6] + LANGS[7]][:1 if TEST else 9]:
+        for lab in ("rdfs:label", "skos:altLabel|wdt:P1448"):
+            for b in q(f'SELECT ?i ?n WHERE {{ ?i wdt:{prop} ?x ; wikibase:sitelinks ?s ; {lab} ?n . FILTER(?s >= 8) FILTER NOT EXISTS {{ ?i wdt:P1278 ?l }} FILTER(lang(?n) IN ({", ".join(chr(34) + x + chr(34) for x in L)})) }}', True):
+                i, n = g(b, "i").rsplit("/", 1)[-1], clean(g(b, "n"))
+                if i in MORE and 2 <= len(n) <= 90: MORE[i]["n"].setdefault(flat(n), n); MORE[i].setdefault("label", n) if lab == "rdfs:label" and "en" in L else None
+    print(prop, "asked", flush=True)
+from resolve_keys import key as legal_key
+WANT = {}
+for i, o in MORE.items():
+    for n in o["n"].values():
+        for c in o["c"]:
+            k = legal_key(c, n)
+            if k and len(k) > 7: WANT.setdefault(k, set()).add(i)
+HIT = collections.defaultdict(set)
+for j in range(NS):
+    d = store.get(f"src/graph/uk-v1/entities/{j:03d}.jl.gz")
+    for x in __import__("gzip").decompress(d).decode().split("\n") if d else []:
+        if '"LEI:' not in x: continue
+        e = json.loads(x); l = next((y[4:] for y in e.get("ids") or [] if str(y).startswith("LEI:")), None)
+        for nm in {e.get("name"), re.sub(r"\s*\([^)]*\)\s*$", "", str(e.get("name") or ""))} if l and e.get("kind") == "company" else ():
+            for i in WANT.get(legal_key(str(e.get("country") or "")[:2].upper(), nm), ()): HIT[i].add(l)
+for i, L in HIT.items():
+    if len(L) == 1: MORE[i]["l"] = list(L); ORGS[i] = MORE[i]
+st["of them matched by name"] = sum(1 for L in HIT.values() if len(L) == 1); st["of them with several of the name"] = sum(1 for L in HIT.values() if len(L) > 1); print(dict(st), flush=True)
 UK = {}
 for i in range(NS):   # LEI holders that are filed under a national number
     d = store.get(f"src/graph/uk-v1/ids/{i:03d}.jl.gz")
