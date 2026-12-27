@@ -12,4 +12,5 @@ jobs:
       - if: inputs.step == 'urls'
         run: pip install -q --break-system-packages duckdb && python3 registers/asia_urls.py ${{ matrix.j }} 3
       - if: inputs.step == 'read'
-        run: python3 registers/asia_fetch.py ${{ matrix.j }}
+        run: |
+          set -- ${{ matrix.j }}; c=$1; shift; while [ $# -gt 0 ]; do python3 registers/asia_fetch.py $c $1 $2 2>&1 | sed "s/^/[$1] /" & shift; [ $# -gt 0 ] && shift; done; wait

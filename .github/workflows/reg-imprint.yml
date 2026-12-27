@@ -9,4 +9,6 @@ jobs:
     strategy: { fail-fast: false, matrix: { p: "${{ fromJSON(inputs.parts) }}" } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 registers/imprint_fetch.py ${{ matrix.p }}
+      - name: four readers side by side, two parts each
+        run: |
+          set -- ${{ matrix.p }}; while [ $# -gt 0 ]; do python3 registers/imprint_fetch.py $1 $2 2>&1 | sed "s/^/[$1] /" & shift; [ $# -gt 0 ] && shift; done; wait

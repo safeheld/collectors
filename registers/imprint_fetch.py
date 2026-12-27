@@ -20,10 +20,10 @@ for part in sys.argv[1:]:
     def save():
         global n, out
         if out: store.put(f"{U}read/{part}/{n:04d}.jl.gz", gzip.compress("\n".join(json.dumps(x, ensure_ascii=False) for x in out).encode())); n += 1; out = []
-    with ThreadPoolExecutor(96) as ex:
+    with ThreadPoolExecutor(int(os.environ.get("THREADS") or 48)) as ex:
         it = iter(todo); live = set(); last = time.time()
         while True:
-            while len(live) < 240 and time.time() < END:
+            while len(live) < 120 and time.time() < END:
                 x = next(it, None)
                 if x is None: break
                 live.add(ex.submit(one, x))
