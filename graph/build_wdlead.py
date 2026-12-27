@@ -18,9 +18,26 @@ for i in range(0 if TEST else NS):   # LEI holders that are filed under a nation
     for x in gzip.decompress(d).decode().split("\n") if d else []:
         if '"LEI:' in x: r = json.loads(x); BID[r["id"][4:]] = r["bid"]
 of = lambda lei: BID.get(lei) or company_bid("LEI", lei)
+# listed companies that carry a security's number (ISIN) there and no LEI: the Global Legal Entity Identifier Foundation publishes which LEI issued which security (CC0, daily)
+ISIN = {}
+def securities(want):
+    import csv, io, zipfile
+    u = json.loads(curl("https://isinmapping.gleif.org/api/v2/isin-lei", 120))["data"][0]["attributes"]["downloadLink"]; curl(u, 1800, "/tmp/isin.zip"); z = zipfile.ZipFile("/tmp/isin.zip")
+    for r in csv.reader(io.TextIOWrapper(z.open(z.namelist()[0]), "utf-8", errors="replace")):
+        if len(r) >= 2 and r[1] in want: ISIN[r[1]] = r[0]
+VIA = {}
+def by_isin():
+    B = q('SELECT ?i ?s WHERE { ?i wdt:P946 ?s . FILTER NOT EXISTS { ?i wdt:P1278 ?l } }'); want = {g(b, "s") for b in B}; securities(want); st["organisations with a security and no LEI"] = len({g(b, "i") for b in B})
+    for b in B:
+        l = ISIN.get(g(b, "s"))
+        if l: VIA.setdefault(qid(g(b, "i")), l)
+    st["of them matched to an LEI by the security"] = len(VIA); print(dict(st), flush=True)
+by_isin()
+def both(s_):   # the same question for the companies known by their LEI and for those known by a security
+    return q(s_.replace("@W", "?i wdt:P1278 ?l .")) + [{**b, "l": {"value": VIA[qid(g(b, "i"))]}} for b in q(s_.replace("@W", "?i wdt:P946 ?sec . FILTER NOT EXISTS { ?i wdt:P1278 ?l2 }").replace("SELECT ?i ?l", "SELECT DISTINCT ?i")) if qid(g(b, "i")) in VIA]
 W = writer("wdlead-v1"); seen = set(); done = set(); ev = lambda l, i: {"src": "wikidata", "seen": DAY, "url": f"https://www.wikidata.org/wiki/{i}"}; LEI = re.compile(r"[A-Z0-9]{18}\d\d")
 for p, role in PEOPLE:
-    B = q(f'SELECT ?i ?l ?p ?n ?a ?z WHERE {{ ?i wdt:P1278 ?l . ?i p:{p} ?s . ?s ps:{p} ?p . ?p wdt:P31 wd:Q5 . ?p rdfs:label ?n . FILTER(lang(?n) IN ("en","mul")) OPTIONAL {{ ?s pq:P580 ?a }} OPTIONAL {{ ?s pq:P582 ?z }} }}'); st[role + " rows"] = len(B)
+    B = both(f'SELECT ?i ?l ?p ?n ?a ?z WHERE {{ @W ?i p:{p} ?s . ?s ps:{p} ?p . ?p wdt:P31 wd:Q5 . ?p rdfs:label ?n . FILTER(lang(?n) IN ("en","mul")) OPTIONAL {{ ?s pq:P580 ?a }} OPTIONAL {{ ?s pq:P582 ?z }} }}'); st[role + " rows"] = len(B)
     for b in B:
         l, who, n = g(b, "l"), qid(g(b, "p")), clean(g(b, "n")); a, z = ((g(b, k) or "")[:10] or None for k in ("a", "z"))
         if not LEI.fullmatch(l or "") or not n or len(norm(n)) < 1 or (l, who, p) in done: continue
@@ -28,7 +45,7 @@ for p, role in PEOPLE:
         if x not in seen: seen.add(x); W.put("entities", x, {"bid": x, "kind": "person", "name": n, "method": "wikidata", "ev": ev(l, who)})
         link(W, {"from": x, "to": c, "type": "officer_of", "role": role, "from_date": a, "to_date": z, "status": "ended" if z and z <= DAY else "active", "basis": "source_states", "conf": 0.6, "method": "official_id", "ev": ev(l, qid(g(b, "i")))}); st[role] += 1
 for p, role in OWN:
-    B = q(f'SELECT ?i ?l ?p ?n ?m ?h ?sh ?a ?z WHERE {{ ?i wdt:P1278 ?l . ?i p:{p} ?s . ?s ps:{p} ?p . ?p rdfs:label ?n . FILTER(lang(?n) IN ("en","mul")) OPTIONAL {{ ?p wdt:P1278 ?m }} OPTIONAL {{ ?p wdt:P31 wd:Q5 . BIND(1 AS ?h) }} OPTIONAL {{ ?s pq:P1107 ?sh }} OPTIONAL {{ ?s pq:P580 ?a }} OPTIONAL {{ ?s pq:P582 ?z }} }}'); st[role + " rows"] = len(B)
+    B = both(f'SELECT ?i ?l ?p ?n ?m ?h ?sh ?a ?z WHERE {{ @W ?i p:{p} ?s . ?s ps:{p} ?p . ?p rdfs:label ?n . FILTER(lang(?n) IN ("en","mul")) OPTIONAL {{ ?p wdt:P1278 ?m }} OPTIONAL {{ ?p wdt:P31 wd:Q5 . BIND(1 AS ?h) }} OPTIONAL {{ ?s pq:P1107 ?sh }} OPTIONAL {{ ?s pq:P580 ?a }} OPTIONAL {{ ?s pq:P582 ?z }} }}'); st[role + " rows"] = len(B)
     for b in B:
         l, who, n, m = g(b, "l"), qid(g(b, "p")), clean(g(b, "n")), g(b, "m"); a, z = ((g(b, k) or "")[:10] or None for k in ("a", "z"))
         if not LEI.fullmatch(l or "") or not n or m == l or (l, who, p) in done: continue
