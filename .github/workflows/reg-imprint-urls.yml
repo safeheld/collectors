@@ -1,6 +1,6 @@
 name: Websites, addresses of legal notices
 # where German, Austrian and Swiss companies show the legal notice the law asks of them; addresses only, from the open index of the web
-on: { workflow_dispatch: { inputs: { crawls: { default: "8" }, jobs: { default: '[0,1,2,3,4,5]' } } } }
+on: { workflow_dispatch: { inputs: { crawls: { default: "8" }, mode: { default: "home" }, own: { default: "" }, jobs: { default: '[0,1,2,3,4,5]' } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   index:
@@ -10,8 +10,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q --break-system-packages duckdb && python3 registers/imprint_urls.py ${{ matrix.j }} 6
-        env: { CRAWLS: "${{ inputs.crawls }}" }
+        env: { CRAWLS: "${{ inputs.crawls }}", MODE: "${{ inputs.mode }}" }
   own:
+    if: inputs.own != ''
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
