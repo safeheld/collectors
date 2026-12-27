@@ -3,8 +3,17 @@ Only a signpost for the search: no fact about a company is taken from it. Writes
 import collections, json, os, re, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import groups
 UA = "BuckinghamIntelligence/1.0 (https://www.buckinghamcapitalconsulting.com; harry@buckinghamcapitalconsulting.co.uk)"; last = [0]; st = collections.Counter(); g = lambda b, k: b[k]["value"] if k in b else None; LEI = re.compile(r"[A-Z0-9]{18}\d\d")
+PRE = "PREFIX wdt: <http://www.wikidata.org/prop/direct/> PREFIX wd: <http://www.wikidata.org/entity/> PREFIX wikibase: <http://wikiba.se/ontology#> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX skos: <http://www.w3.org/2004/02/skos/core#> "
+def fast(s):   # the University of Freiburg keeps a copy of the same data that answers large questions in seconds; where it is busy the Wikimedia service is asked, one question a minute
+    for t in range(3):
+        try: time.sleep(3 + 20 * t); r = json.loads(urllib.request.urlopen(urllib.request.Request("https://qlever.dev/api/wikidata?" + urllib.parse.urlencode({"query": PRE + s, "send": "5000000"}), headers={"User-Agent": UA, "Accept": "application/sparql-results+json"}), timeout=200).read())["results"]["bindings"]; st["answered fast"] += 1; return r
+        except Exception as e: err = f"{type(e).__name__} {getattr(e, 'code', '')}"
+    st["fast copy did not answer: " + err] += 1; return None
 def q(s, may_fail=False):
-    for t in range(5):
+    if st["answered fast"] or sum(v for k, v in st.items() if k.startswith("fast copy did not")) < 2:
+        r = fast(s)
+        if r is not None: return r
+    for t in range(2 if may_fail else 5):
         time.sleep(max(0, last[0] + 63 - time.time())); last[0] = time.time()
         try: return json.loads(urllib.request.urlopen(urllib.request.Request("https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(s), headers={"User-Agent": UA, "Accept": "application/json"}), timeout=150).read())["results"]["bindings"]
         except urllib.error.HTTPError as e: w = int(e.headers.get("Retry-After") or 0); print("refused", e.code, "wait", w, flush=True); time.sleep(min(w, 1200))
