@@ -1,0 +1,15 @@
+name: Websites, what Japanese and Korean companies state about themselves
+# company, official number and representative director, read from the company's own site, robots.txt respected
+on: { workflow_dispatch: { inputs: { step: { default: "urls" }, jobs: { default: '["0","1","2"]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy: { fail-fast: false, matrix: { j: "${{ fromJSON(inputs.jobs) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - if: inputs.step == 'urls'
+        run: pip install -q --break-system-packages duckdb && python3 registers/asia_urls.py ${{ matrix.j }} 3
+      - if: inputs.step == 'read'
+        run: python3 registers/asia_fetch.py ${{ matrix.j }}
