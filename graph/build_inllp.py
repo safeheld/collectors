@@ -15,7 +15,7 @@ for r in sorted(R, key=lambda r: "New" not in r["name"]):   # the newer file fir
         for k, v in (("name", nm), ("founded", iso(x.get("incorporation_date") or x.get("registration_date") or "")), ("region", (x.get("state_name") or x.get("state") or "").title()), ("status", x.get("llp_status")), ("partners", x.get("total_partners")), ("activity", act)):
             if v and v.upper() not in ("NA", "N/A", "NAN") and k not in e: e[k] = v
 for n, e in G.items():
-    b = company_bid("IN-LLPIN", n); s = (e.get("status") or "").capitalize(); q = re.match(r"\d+", str(e.get("partners") or ""))
+    b = company_bid("IN-LLPIN", n); s = (e.get("status") or "").capitalize(); s = "" if s == "Not available" else s; q = re.match(r"\d+", str(e.get("partners") or ""))
     W.put("entities", b, no({"bid": b, "kind": "company", "name": e["name"], "ids": [f"IN-LLPIN:{n}"], "country": "IN", "region": e.get("region"), "legal_form": "Limited liability partnership", "status": s or None, "founded": e.get("founded"), "partners": int(q[0]) if q and 0 < int(q[0]) < 1000 else None, "activity": e.get("activity", "").capitalize()[:120] or None, "ev": {"src": "in-mca-llp", "seen": e["day"], "url": URL}}))
     W.put("ids", b, {"id": f"IN-LLPIN:{n}", "bid": b, "method": "official_id"}); st["partnerships"] += 1; st["state " + (s or "not given")] += 1; st["formed " + str(e.get("founded"))[:4]] += 1
 print(dict(st), forms.most_common(6), flush=True)
