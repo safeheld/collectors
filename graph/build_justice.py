@@ -3,6 +3,7 @@
 import collections, datetime, gzip, json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
 from justice_rules import parties, uk_case, uk_agency, money, KIND
+OVERVIEW = re.compile(r"^(?:Justice Department|Department of Justice|DOJ).{0,3} (?:Investigation|Efforts?|Work|Initiative) in(?:to|volving)?\b.*\bResults? in\b|\b(?:Year in Review|Fact Sheet|Year-End Review|Annual Report)\b", re.I)   # a look back over many cases: its total is nobody's own penalty
 st = collections.Counter(); K = {}; RANK = list(KIND.values())
 def add(r, authority, n, how, amt, date=None, title=None, cur="USD", among=1):
     d = date or r["date"]; w = (datetime.date.fromisoformat(d) - datetime.date(1970, 1, 1)).days // 7; key = re.sub(r"\W", "", n.lower()); old = next((K[(key, x)] for x in (w, w - 1, w + 1) if (key, x) in K), None)
@@ -16,7 +17,7 @@ for k, _ in sorted(store.ls("src/notices/us_doj/")):
     if not re.search(r"/\d{4}\.jl\.gz$", k): continue
     for line in gzip.decompress(store.get(k)).decode().split("\n"):
         if not line: continue
-        r = json.loads(line); st["releases"] += 1; P = parties(r["title"], r["text"])
+        r = json.loads(line); st["releases"] += 1; P = parties(r["title"], r["text"]) if not OVERVIEW.search(r["title"]) else []
         if P: amt = money(r["title"]) or money(r["text"][:900])
         for n, how in P: add(r, "US Department of Justice", n, how, amt, among=len({re.sub(r"[^a-z]", "", x[0].lower())[:9] for x in P}))
 for line in gzip.decompress(store.get("src/notices/uk_gov/enforcement.jl.gz") or gzip.compress(b"")).decode().split("\n"):
