@@ -1,0 +1,11 @@
+name: Graph headline count
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy && python3 graph/count.py
+        env: { ONLY_LIVE: "1" }
