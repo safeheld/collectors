@@ -330,6 +330,15 @@ for a, b, how, n in NOTICE:
     A, B = company_bid("SANCTION", "OFAC-SDN:" + a), company_bid("SANCTION", "OFAC-SDN:" + b); nr += 1
     rec = {"from": A, "to": B, "type": "listed_link", "role": how, "basis": "source_states", "conf": 1.0, "method": "notice_states", "ev": {"src": "ofac-notice", "url": "https://home.treasury.gov/news/press-releases/" + n, "uid": a, "seen": time.strftime("%Y-%m-%d")}}
     W.put("links", A, rec); W.put("links", B, rec)
+# the UK, the EU, the UN and Switzerland print accounts inside their published reasons, not in a field of their own: each must pass its network's own check digits
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "chain")); import published_more as pm; found_ = collections.Counter()
+for (l_, u_), T_ in SAID.items():
+    for a in set(re.findall(r"(?<![0-9A-Za-z])(0x[0-9a-fA-F]{40}|T[1-9A-HJ-NP-Za-km-z]{33}|bc1[02-9ac-hj-np-z]{25,62}|[13][1-9A-HJ-NP-Za-km-z]{25,34})(?![0-9A-Za-z])", " ".join(T_))):
+        n_ = "ethereum" if a.startswith("0x") else "tron" if a[0] == "T" else "bitcoin"
+        try: ok_ = pm.check(n_, a)
+        except Exception: ok_ = None
+        if ok_: WALLETS.setdefault((l_, u_), set()).add(({"ethereum": "ETH", "tron": "TRX", "bitcoin": "XBT"}[n_], a)); found_[l_] += 1
+print("accounts printed in published reasons", dict(found_), flush=True)
 wal = [{"a": a, "c": c, "b": company_bid("SANCTION", f"{k[0]}:{k[1]}"), "l": k[0], "u": k[1], "n": KNOWN[k]["name"], "t": KNOWN[k]["type"], "p": KNOWN[k]["programs"], "d": KNOWN[k].get("listed")} for k, v in WALLETS.items() if k in KNOWN for c, a in sorted(v)]
 if len(wal) > 300: store.put("src/serve/sanctions/wallets.json", json.dumps({"as_of": time.strftime("%Y-%m-%d"), "wallets": wal}, ensure_ascii=False).encode())
 print("links between listed parties", nr, "wallet addresses", len(wal), flush=True)
