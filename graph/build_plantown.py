@@ -89,3 +89,17 @@ if not TEST:
             if b not in SH[b[3:5]] or rank(f) > rank(SH[b[3:5]][b]): SH[b[3:5]][b] = f
     for h in range(256): store.put(f"src/serve/esg/plants/{h:02x}.json", json.dumps({"ev": ev, "firms": SH.get(f"{h:02x}", {})}, ensure_ascii=False).encode())
     print("small files written, companies", sum(len(x) for x in SH.values()), flush=True)
+    import unicodedata   # and by whole name and country, for companies the file gives no LEI for (PacifiCorp): used only for a company that has an LEI or a stock exchange filing of its own
+    def whole(n):
+        n = n.upper()
+        for x, y in ((r"\bLTD\b\.?", "LIMITED"), (r"\bINC\b\.?", "INCORPORATED"), (r"\bCORP\b\.?", "CORPORATION"), (r"\bCO\b\.?", "COMPANY"), (r"\bPUBLIC LIMITED COMPANY\b", "PLC")): n = re.sub(x, y, n)
+        return re.sub(r"[^A-Z0-9]", "", re.sub(r"^THE ", "", unicodedata.normalize("NFKD", n).encode("ascii", "ignore").decode()))
+    NS_ = collections.defaultdict(dict); twice = set()
+    for k, f in F2.items():
+        c, w = INFO[k].get("c"), whole(INFO[k]["n"]); q = f"{c}|{w}"; h = sum(map(ord, q)) % 64
+        if not f or not c or len(w) < 6: continue
+        if q in NS_[h]: twice.add((h, q))
+        NS_[h][q] = f
+    for h, q in twice: NS_[h].pop(q, None)
+    for h in range(64): store.put(f"src/serve/esg/plantnames/{h:02x}.json", json.dumps({"ev": ev, "firms": NS_.get(h, {})}, ensure_ascii=False).encode())
+    print("by name", sum(len(x) for x in NS_.values()), flush=True)
