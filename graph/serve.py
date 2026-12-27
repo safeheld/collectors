@@ -54,6 +54,7 @@ if ALL:   # each job in its own process, a few at a time; every one must finish
             pid, st = os.wait(); j = on.pop(pid); print("part", j, "finished" if not st else f"FAILED {st}", flush=True); bad += [j] if st else []; continue
         break
     else: raise SystemExit(f"parts that failed: {bad}" if bad else 0)
+SECOND = re.compile(r"(public-contract-awards|eu-kohesio|climate-trace-ownership|se-fi-insider|overture-places|wikidata|us-nhtsa-vpic|eu-ted-owner)$")   # a name as an award notice, a plant list or a map writes it never stands before the register's own (the engine keeps the same list)
 def rank(e): return int(WELL.get(canon.get(e["bid"], e["bid"]), 0) + (200 if e.get("tickers") else 0))
 TITLES = {"MR", "MRS", "MS", "MISS", "DR", "SIR", "LORD", "LADY", "DAME", "PROF", "PROFESSOR", "REV", "BARONESS"}
 SUF = {"LTD", "LIMITED", "INC", "LLC", "SA", "S", "A", "AG", "PLC", "NV", "BV", "AB", "ASA", "AS", "OY", "OYJ", "SE", "SPA", "CORP", "CORPORATION", "CO", "COMPANY", "GROUP", "HOLDINGS", "HOLDING", "GMBH", "MBH", "KG", "SL", "SLU", "SAU", "SRL", "SARL", "SAS", "SASU", "LTDA", "PTY", "PTE", "SAB", "CV", "KK", "BVBA", "SPRL", "APS", "DOO", "SRO", "AD", "EOOD", "OU", "UAB", "SIA", "KFT", "SCA", "EIRL", "SPZOO", "OOO", "TOV", "LP", "LLP", "PLLC", "PC", "DAC", "PUBL", "INCORPORATED"}
@@ -205,9 +206,9 @@ def slices(mine):
                                 v_ = re.sub(r"[^A-Z0-9]", "", v_.upper()); v_ = v_.removeprefix("FN") if s_ == "RA000017" else v_
                                 if len(re.sub(r"\D", "", v_)) >= 4: h = h16(f"NR-{obj['country'][:2]}:{v_}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {obj['bid']}")
                     if kind == "entities":
-                        keys = {obj["bid"][3:7]}; name_out(obj); q = obj["bid"]; have_ = nm.get(q)   # a small card per record (name, kind, country, birth, nationality), read when it is somebody's neighbour
-                        if have_ is None or q in loose and not obj.get("alias") and obj.get("identity") != "unresolved":   # the register's own record replaces a mention of the company in somebody else's ("REVOLYUT LTD" in a Russian filing)
-                            if not obj.get("alias"): (loose.add if obj.get("identity") == "unresolved" else loose.discard)(q); nm[q] = [show(obj), obj.get("kind") or "", (obj.get("country") or "")[:2], str(obj.get("birth") or "")[:7], obj.get("nationality") or ""]
+                        keys = {obj["bid"][3:7]}; name_out(obj); q = obj["bid"]; have_ = nm.get(q); weak = obj.get("identity") == "unresolved" or bool(SECOND.match((obj.get("ev") or {}).get("src") or ""))   # a small card per record (name, kind, country, birth, nationality), read when it is somebody's neighbour
+                        if have_ is None or q in loose and not obj.get("alias") and not weak:   # the register's own record replaces a mention of the company in somebody else's ("REVOLYUT LTD" in a Russian filing)
+                            if not obj.get("alias"): (loose.add if weak else loose.discard)(q); nm[q] = [show(obj), obj.get("kind") or "", (obj.get("country") or "")[:2], str(obj.get("birth") or "")[:7], obj.get("nationality") or ""]
                         elif obj.get("alias") == "en" and not latin(have_[0]): have_[0] = obj["name"]
                         more = [x for x in also.get(obj["bid"], ()) if x not in (obj.get("ids") or ())] if obj.get("ids") else None
                         if more: obj["ids"] = obj["ids"] + more[:8]; line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
