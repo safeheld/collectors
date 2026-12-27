@@ -1,0 +1,20 @@
+name: Graph, companies with a person named
+on: { workflow_dispatch: { inputs: { live: { default: "1", description: "1 counts the live version only, empty counts everything built" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: { fail-fast: false, max-parallel: 16, matrix: { j: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo fallocate -l 20G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; pip install -q --break-system-packages numpy && python3 graph/named.py part ${{ matrix.j }} 16
+        env: { ONLY_LIVE: "${{ inputs.live }}" }
+  sum:
+    needs: part
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo fallocate -l 30G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; pip install -q --break-system-packages numpy && python3 graph/named.py sum 16
+        env: { ONLY_LIVE: "${{ inputs.live }}" }
