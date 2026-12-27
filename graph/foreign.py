@@ -78,6 +78,7 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "RU" and re.match(r"\d{10}$", n): return "RU-INN:" + n
     if c == "BG" and re.match(r"\d{9}(\d{4})?$", n): return "BG-EIK:" + n[:9]
     if c == "KZ" and re.match(r"\d{12}$", n): return "KZ-BIN:" + n
+    if c == "HK" and re.match(r"0{1,4}\d{4,7}$", n) and n.startswith("000"): return "HK-CR:" + n.lstrip("0").zfill(7)   # the companies registry's own number, filled up with noughts
     if c == "HK" and re.match(r"\d{8}(000\d{8}|000)?$", n): return "HK-BR:" + n[:8]   # the business registration number, with or without its branch part
-    if c == "HK" and re.match(r"(CR)?\d{4,7}$", n): return "HK-CR:" + re.sub(r"^CR", "", n)
+    if c == "HK" and re.match(r"(CR)?\d{4,7}$", n): return "HK-CR:" + re.sub(r"^CR", "", n).zfill(7)
     return None
