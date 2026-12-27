@@ -280,15 +280,23 @@ def fca():
             for x in N: R[(day, "UK FCA", re.sub(r"\W", "", x.lower()))] = [day, "UK FCA", x, "fined", "Financial services", round(float(m[1].replace(",", "")) * (1e6 if m[2] else 1)), urllib.parse.urljoin("https://www.fca.org.uk", a[1]) if a else f"https://www.fca.org.uk/news/news-stories/{y}-fines", why[:220], "GBP", len(N), "GB"]; st["UK FCA"] += 1
 def paid_after(b):
     """What the firm itself pays: the figure after every reduction, and all its fines of the notice together. "\u00a3577,125 (this figure reflects a starting point of \u00a3950,000 ...)", "\u00a31,700,000, adjusted ... to \u00a31,130,500; and ... \u00a3350,000, adjusted ... to \u00a3193,375"."""
-    k = re.search(r"(?i)financial (?:sanctions?|penalt(?:y|ies))|regulatory penalty|\bfined?\b", b)
+    MON = r"\u00a3\s?[\d,.]*\d\s?(?:million|m\b)?"
+    k = re.search(r"(?i)(?:financial (?:sanctions?|penalt(?:y|ies))|regulatory penalty|\bfined?\b)(?:(?!\u00a3|\. )[^.]){0,130}" + MON, b)
     if not k: return None
-    w = re.split(r"\b(?:Mr|Ms|Mrs|Dr|Non-[Ff]inancial|[Pp]ublished statement|[Ss]evere [Rr]eprimand|[Ss]everely)\b", b[k.start():k.start() + 1200])[0]; M = list(re.finditer(r"\u00a3\s?[\d,.]*\d\s?(?:million|m\b)?", w)); tot, i = 0, 0
-    while i < len(M):
-        a = CUR(M[i][0], "\u00a3"); gap = w[M[i].end():M[i + 1].start()] if i + 1 < len(M) else ""
-        if i + 1 < len(M) and re.search(r"(?:starting point of|(?:discounted|reduced) from)\s*$", gap): i += 1
-        elif i + 1 < len(M) and re.search(r"(?i)adjust|discount|reduc", gap) and re.search(r"\bto\s*$", gap) and len(gap) < 260: a = CUR(M[i + 1][0], "\u00a3"); i += 1
-        tot += a or 0; i += 1
-    return round(tot) or None
+    w = re.split(r"\b(?:Mr|Ms|Mrs|Dr|Non-[Ff]inancial|[Pp]ublished statement|[Ss]evere [Rr]eprimand|[Ss]everely|In addition|towards|[Cc]osts|[Dd]eclaration)\b", b[k.start():k.start() + 1200])[0]
+    t = re.search(r"total financial (?:sanction|penalty)[^\u00a3.]{0,30}(" + MON + ")", w)
+    if t: return round(CUR(t[1], "\u00a3"))
+    M = list(re.finditer(MON, w)); tot, cur = 0, None
+    for i, m in enumerate(M):
+        v = CUR(m[0], "\u00a3"); gap = w[M[i - 1].end():m.start()] if i else ""; nxt = w[m.end():m.end() + 60]
+        if cur is not None:
+            if re.search(r"(?:starting point of|(?:discounted|reduced|adjusted)(?: down)? from)\s*$", gap): continue   # what it would have been
+            if re.search(r"(?i)adjust|discount|reduc", gap) and re.search(r"\b(?:to|is|payable(?: is)?)\s*$", gap): cur = v; continue
+            if re.match(r"\s*and\s*$", gap) and re.match(r"\s*respectively", nxt): break
+            if re.match(r"\s*(?:for|on) the (?:[Aa]udit )?[Ee]ngagement [Pp]artner", nxt): break
+            tot += cur
+        cur = v
+    return round(tot + (cur or 0)) or None
 def frc():
     """Financial Reporting Council, UK: audit firms sanctioned over their work. Named partners and unnamed accountants are left out."""
     WHO = {"KPMG": "KPMG LLP", "PwC": "PricewaterhouseCoopers LLP", "Ernst and Young (EY)": "Ernst & Young LLP", "Deloitte": "Deloitte LLP", "Grant Thornton": "Grant Thornton UK LLP", "BDO": "BDO LLP", "Forvis Mazars": "Forvis Mazars LLP", "Crowe UK": "Crowe U.K. LLP", "Baker Tilly": "Baker Tilly UK Audit LLP", "Moore Stephens": "Moore Stephens LLP", "UHY Hacker Young": "UHY Hacker Young LLP", "Saffrey Champness": "Saffery LLP", "Haysmacintyre": "haysmacintyre LLP"}
