@@ -16,6 +16,7 @@ def why(e, o):
 SAVES, MOST = [0], int(os.environ.get("MAX_SAVES") or 5000)   # every file saved costs money: a job that would save more than this many stops itself
 def put(o, data):
     if HOME: return own_put(o, data)
+    if len(data) > PART + 10_000_000 and isinstance(data, (bytes, bytearray)): return put_parts(o, data)
     SAVES[0] += 1
     if SAVES[0] > MOST: print(f"STOPPED: this job tried to save more than {MOST} files", flush=True); os._exit(3)
     for t in range(9):
@@ -31,6 +32,26 @@ def put(o, data):
             why(e, f"put {o} {len(data)} bytes"); time.sleep(5 * (t + 1))
         except Exception as e: why(e, f"put {o} {len(data)} bytes"); time.sleep(5 * (t + 1))
     raise SystemExit("storage unavailable")
+PART = 60_000_000   # one call may carry 100 MB at most: a larger file goes up in parts and exists only when the last step has put them together
+def put_parts(o, data):
+    q = f"{STORE}/gh/put?o={urllib.parse.quote(o)}"
+    def step(what, body, method):
+        for t in range(9):
+            SAVES[0] += 1
+            if SAVES[0] > MOST: print(f"STOPPED: this job tried to save more than {MOST} files", flush=True); os._exit(3)
+            slip, no = next_save()
+            try:
+                r = urllib.request.Request(q + what, data=body, method=method, headers={"Authorization": "Bearer " + token(), "User-Agent": "curl/8.5.0", "x-save-slip": slip, "x-save-number": str(no)})
+                return urllib.request.urlopen(r, timeout=300).read()
+            except urllib.error.HTTPError as e:
+                if e.code == 423:
+                    with _slip["lock"]: _slip["left"] = 0
+                    continue
+                why(e, f"put {o} {what[:8]} {len(body or b'')} bytes"); time.sleep(5 * (t + 1))
+            except Exception as e: why(e, f"put {o} {what[:8]} {len(body or b'')} bytes"); time.sleep(5 * (t + 1))
+        raise SystemExit("storage unavailable")
+    i = "&id=" + urllib.parse.quote(json.loads(step("&mp=new", b"", "PUT"))["id"], safe=""); L = [json.loads(step(f"&mp={n + 1}{i}", bytes(data[a:a + PART]), "PUT")) for n, a in enumerate(range(0, len(data), PART))]
+    step("&mp=end" + i, json.dumps(L).encode(), "PUT")
 _slip = {"lock": threading.RLock(), "left": 0, "slip": "", "n": 0, "pid": 0}
 def next_save():   # every attempt to save uses one number of a slip; a slip is asked for in small lots, so what is left over at the end is little
     with _slip["lock"]:

@@ -1,0 +1,10 @@
+name: Try saving a file in parts
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 obliged_entities/try_parts.py
