@@ -1,6 +1,6 @@
-"""Four national registers into the graph, each read from the authority's own open file: Ecuador (Superintendency of Companies: status,
-capital, legal representative), Moldova (Public Services Agency: directors, founders and their shares), Dominican Republic and Paraguay
-(tax authority registers of legal entities). Sole traders and natural persons are left out. Prints counts only."""
+"""Three national registers into the graph, each read from the authority's own open file: Ecuador (Superintendency of Companies: status,
+capital, legal representative), Moldova (Public Services Agency: directors, founders and their shares), and Paraguay
+(tax authority register of legal entities). Sole traders and natural persons are left out. Prints counts only."""
 import collections, os, re, subprocess, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import foreign, openpyxl
@@ -87,14 +87,7 @@ for r in rows("/tmp/md.xlsx") if D else ():
         if x == b: continue
         v = float(pc.group(1).replace(",", ".")) if pc else None; link({"from": x, "to": b, "type": "controls", "share_pct": v if v and v <= 100 else None, "control": ["founder or shareholder"], "status": live, "basis": "source_states", "conf": c, "method": m, "ev": ev}); st["MD_founders"] += 1; st["MD_founders_with_share"] += bool(v)
 
-# Dominican Republic: numbers of nine digits are legal entities; those that begin with 5 are foreign individuals
-D = held("do.zip", "https://dgii.gov.do/app/WebApps/Consultas/RNC/DGII_RNC.zip", "/tmp/do.zip"); z = zipfile.ZipFile("/tmp/do.zip") if D else None; ST = {"ACTIVO": "Active", "SUSPENDIDO": "Suspended", "DADO DE BAJA": "Deregistered", "CESE TEMPORAL": "Temporarily ceased", "ANULADO": "Annulled", "RECHAZADO": "Rejected"}
-for line in z.open(z.namelist()[0]).read().decode("latin-1").split("\n") if D else ():
-    x = [" ".join(v.split()) for v in line.strip("\r").split("|")]
-    if len(x) != 11 or not re.match(r"\d{9}$", x[0]): st["DO_individuals_left_out"] += 1; continue
-    if x[0][0] == "5" or len(x[1]) < 2: st["DO_foreign_individuals_left_out"] += 1; continue
-    seen["DO first digit"][x[0][0]] += 1; seen["DO status"][x[9]] += 1; company("DO-RNC", x[0], "DO", "do-dgii", D, name=x[1], trading_name=x[2] if x[2] != x[1] else None, status=ST.get(x[9].upper(), x[9].capitalize()), founded=day(x[8]), activity=x[3].capitalize())
-
+# The Dominican Republic has a build of its own (build_do.py): this machine-made reader was refused the file and the country stood empty until 27 December 2026
 # Paraguay: numbers from 80000000 are legal entities
 p = dl("https://www.dnit.gov.py/web/portal-institucional/listado-de-ruc-con-sus-equivalencias"); PS = {"ACTIVO": "Active", "CANCELADO": "Cancelled", "SUSPENSION TEMPORAL": "Temporarily suspended", "BLOQUEADO": "Blocked by the tax authority", "CANCELADO DEFINITIVO": "Cancelled"}
 F = sorted(set(re.findall(r'href="([^"]*/ruc\d\.zip[^"]*)"', p))); print("PY files", len(F))

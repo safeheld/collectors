@@ -8,7 +8,7 @@ from resolve_keys import key, other_script
 from legalname import legal
 import groups
 canon = groups.load(skip=("resolve-lei-v1", "resolve-v1"))   # never treat our own last output as already joined
-BUILDS = {"GB": "uk-v1", "FR": "fr-v1", "EE": "ee-v1", "NO": "no-v1", "FI": "fi-v1", "LV": "lv-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "IN": "in2-v1", "LT": "lt-v1", "GE": "ge-v1", "KR": "krins-v1", "EC": "ecmd-v1", "MX": "mx-v1", "JP": "jp-v1", "PL": "pl-v1", "RO": "ro-v1", "DK": "dk-v1", "UA": "ua-v1", "CO": "co-v1", "HK": "hk-v1", "DE": "de-v1", "ES": "es-v1", "RU": "ru-v1", "TW": "reg4-v1", "AR": "reg5-v1", "CL": "reg8-v1"}
+BUILDS = {"GB": "uk-v1", "FR": "fr-v1", "EE": "ee-v1", "NO": "no-v1", "FI": "fi-v1", "LV": "lv-v1", "CZ": "cz-v1", "SE": "se-v1", "CH": "ch-v1", "SK": "sk-v1", "AU": "au-v1", "IN": "in2-v1", "LT": "lt-v1", "GE": "ge-v1", "KR": "krins-v1", "EC": "ecmd-v1", "DO": "do-v1", "MX": "mx-v1", "JP": "jp-v1", "PL": "pl-v1", "RO": "ro-v1", "DK": "dk-v1", "UA": "ua-v1", "CO": "co-v1", "HK": "hk-v1", "DE": "de-v1", "ES": "es-v1", "RU": "ru-v1", "TW": "reg4-v1", "AR": "reg5-v1", "CL": "reg8-v1"}
 NUMBERED = {"GB", "FR", "MX", "CO", "DE", "ES", "HK", "TW", "AR", "CL", "IN", "LT", "GE", "KR", "EC"}   # here the number on the LEI record is a regulator's, a court's or written another way: a record that has one can still be waiting for its register
 def full(c, n):   # the whole name, legal form included; names in another script are compared as written
     if c == "KR" and other_script(n): x = re.sub(r"[\s・.,()]", "", re.sub(r"\(주\)|㈜|주식회사|\(유\)|유한회사|유한책임회사", "", unicodedata.normalize("NFKC", str(n)))).upper(); return f"KR={x}" if len(x) >= 4 else None

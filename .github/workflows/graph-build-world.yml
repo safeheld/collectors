@@ -1,13 +1,13 @@
 name: Graph build WORLD
 # in2 (India) and lt (Lithuania) are read from openly licensed copies, as the owner approved on 26 December 2026
 # Open files that name companies in countries whose own register is closed or old
-on: { workflow_dispatch: { inputs: { what: { default: '["in2","lt","pdlorg","catm","krnps","mastr","plantown","vehmakers","krshops","krsell","mxshops","ge","usshops","krins","ukfood","ecruc","inllp"]' } } }, schedule: [{ cron: "11 3 2 * *" }] }
+on: { workflow_dispatch: { inputs: { what: { default: '["in2","lt","pdlorg","catm","krnps","mastr","plantown","vehmakers","krshops","krsell","mxshops","ge","usshops","krins","ukfood","ecruc","inllp","do"]' } } }, schedule: [{ cron: "11 3 2 * *" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    strategy: { fail-fast: false, matrix: { b: "${{ fromJSON(inputs.what || '[\"in2\",\"lt\",\"pdlorg\",\"catm\",\"krnps\",\"mastr\",\"plantown\",\"vehmakers\",\"krshops\",\"krsell\",\"mxshops\",\"ge\",\"usshops\",\"krins\",\"ukfood\",\"ecruc\",\"inllp\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { b: "${{ fromJSON(inputs.what || '[\"in2\",\"lt\",\"pdlorg\",\"catm\",\"krnps\",\"mastr\",\"plantown\",\"vehmakers\",\"krshops\",\"krsell\",\"mxshops\",\"ge\",\"usshops\",\"krins\",\"ukfood\",\"ecruc\",\"inllp\",\"do\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages duckdb pycountry numpy && python3 graph/build_${{ matrix.b }}.py
