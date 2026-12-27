@@ -6,19 +6,25 @@ import collections, os, re, sys
 import xml.etree.ElementTree as ET
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]; from readkit import *
 st = collections.Counter(); FILES = [a for a in ARGS if a.lower().endswith(".xml")]; URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/"
-W = writer("ofacwho-v1"); seen = set(); KIND, NAME, SUB, REL, TIES = {}, {}, {}, {}, []
+W = writer("ofacwho-v1"); seen = set(); KIND, NAME, SUB, REL, TIES, PART = {}, {}, {}, {}, [], {}
 def read(path, lst):
     root = None
     for ev, e in ET.iterparse(path, events=("start", "end")):
         if ev == "start": root = e if root is None else root; continue
         t = e.tag.split("}")[-1]
         if t == "RelationType": REL[e.get("ID")] = (e.text or "").strip().lower()
+        elif t == "NamePartType": PART[e.get("ID")] = (e.text or "").strip().lower()
         elif t == "PartyType": SUB["t" + e.get("ID")] = (e.text or "").strip()
         elif t == "PartySubType": SUB[e.get("ID")] = e.get("PartyTypeID")
         elif t == "DistinctParty":
             p = next(x for x in e if x.tag.endswith("Profile")); i = p.get("ID"); k = SUB.get("t" + str(SUB.get(p.get("PartySubTypeID")))); st["listed " + str(k).lower()] += 1
             a = next((a for a in p.iter() if a.tag.split("}")[-1] == "Alias" and a.get("Primary") == "true"), None)   # primary name, its parts in the order written
-            n = clean(" ".join(x.text or "" for x in a.iter() if x.tag.split("}")[-1] == "NamePartValue")) if a is not None else ""
+            n = ""
+            if a is not None:   # the first way the name is written, in Latin letters; a person's given names before the family name
+                T = {g.get("ID"): PART.get(g.get("NamePartTypeID"), "") for g in p.iter() if g.tag.split("}")[-1] == "NamePartGroup"}; dn = next((x for x in a.iter() if x.tag.split("}")[-1] == "DocumentedName"), a)
+                V = [(T.get(x.get("NamePartGroupID"), ""), clean(x.text)) for x in dn.iter() if x.tag.split("}")[-1] == "NamePartValue" and x.text]; L = [v for v in V if re.search(r"[A-Za-z]", v[1])] or V
+                if k == "Individual" and any(t.startswith("last") for t, _ in L): L = sorted(L, key=lambda v: 2 if v[0].startswith("suffix") else 1 if re.match("last|patronymic|matronymic", v[0]) else 0)
+                n = clean(" ".join(v for _, v in L)); n = n.title() if k == "Individual" and n.isupper() else n
             KIND[i] = (lst, k); NAME[i] = n; e.clear()
         elif t == "ProfileRelationship":
             if e.get("Former") == "true": st["former ties, left out"] += 1
