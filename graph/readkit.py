@@ -21,7 +21,7 @@ class Trial:
     def close(self, meta):
         print("TRIAL", self.root, "nothing written. counts:", dict(self.counts)); print(json.dumps(meta, ensure_ascii=False))
         for k in sorted(self.keep):
-            for r in self.keep[k]: r = dict(r); r.update({"name": " ".join(w[:1] + "***" for w in str(r["name"]).split())} if r.get("kind") == "person" else {}); print("  row", k, json.dumps(r, ensure_ascii=False)[:420])
+            for r in self.keep[k]: r = dict(r); r.update({k: " ".join(w[:1] + "***" for w in str(r[k]).split()) for k in ("name", "name_local", "name_en", "names") if r.get(k)} if r.get("kind") == "person" or r.get("one_person") else {}); print("  row", k, json.dumps(r, ensure_ascii=False)[:420])
 def writer(root): return (Trial if TEST else core.Writer)(root, ["entities", "ids", "links"])
 def link(W, l):   # kept under both ends
     l = no(l); W.put("links", l["to"], l)
