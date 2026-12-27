@@ -1,0 +1,10 @@
+name: Leaders, companies with a website and nobody named
+on: { workflow_dispatch: { inputs: { countries: { default: "" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo fallocate -l 24G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; pip install -q --break-system-packages numpy && python3 registers/leaders_own.py ${{ inputs.countries }}
