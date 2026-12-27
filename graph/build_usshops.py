@@ -20,7 +20,7 @@ def add(k, owner, trade, town, state, a, z, act):   # one person's one trade nam
     q = (k, o, t, key(town)); e = B.get(q)
     if e is None: B[q] = [owner, trade, clean(town).title(), state, a, z, act, 1]
     else: e[4] = min(filter(None, (e[4], a)), default=None); e[5] = None if not z or not e[5] else max(z, e[5]); e[6] = e[6] or act; e[7] += 1
-WHAT = [a for a in ARGS if a in SRC] or list(SRC)
+WHAT = [a for a in ARGS if a in SRC] or [x for x in SRC if x != "chicago"]   # Chicago waits: the terms of its data portal ask for a notice on our site and an undertaking, which is the owner's decision
 if "texas" in WHAT:
     for r in rows("texas", ["tp_name", "loc_name", "loc_city", "loc_state", "naics", "permit_date", "first_sale_date", "out_of_business_date"], "org_type='IS'"): add("texas", r["tp_name"], r["loc_name"], r["loc_city"], r["loc_state"] or "TX", iso(r["first_sale_date"]) or iso(r["permit_date"]), iso(r["out_of_business_date"]), r["naics"])
 if "la" in WHAT:
@@ -36,5 +36,5 @@ for (k, o, t, c), (owner, trade, town, state, a, z, act, n) in B.items():
     W.put("entities", x, {"bid": x, "kind": "person", "name": owner.title() if owner.isupper() else owner, "country": "US", "method": "unresolved_local"}); link(W, {"type": "officer_of", "from": x, "to": b, "role": "Owner (one-person business)", "status": "active" if live else "ended", "to_date": z, "basis": "source_states", "conf": 0.9, "method": "unresolved_local", "ev": ev})
     st["businesses with their owner"] += 1; st[f"{k}: businesses"] += 1; st["trading"] += live
 print(dict(st), flush=True)
-if not TEST and (len(WHAT) < 4 or st["businesses with their owner"] < 500_000): raise SystemExit("too few, or a trial of some lists: nothing written")
+if not TEST and (len(WHAT) < 3 or st["businesses with their owner"] < 500_000): raise SystemExit("too few, or a trial of some lists: nothing written")
 W.close(dict(st))

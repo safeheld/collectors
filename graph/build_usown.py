@@ -127,8 +127,8 @@ def cities():
 URL = {"us-nyc-hpd": "https://data.cityofnewyork.us/d/feu5-w2e2", "us-ny-dol-contractors": "https://data.ny.gov/d/i4jv-zkey", "us-nyc-dob": "https://data.cityofnewyork.us/d/ipu4-2q9a", "us-chicago": "https://data.cityofchicago.org/d/ezma-pppn", "us-ny-dmv": "https://data.ny.gov/d/nhjr-rpi2", "us-ny-agm": "https://data.ny.gov/d/d6dy-3h7r", "us-co-sos-charities": "https://data.colorado.gov/d/37wu-kn3g", "us-tx-tdlr": "https://data.texas.gov/d/7358-krk7", "us-tx-tabc": "https://data.texas.gov/d/7hf9-qc9f",
        "us-los-angeles": "https://data.lacity.org/d/6rrh-rzua", "us-san-francisco": "https://data.sf.gov/d/g8m3-pdis", "us-seattle": "https://data.seattle.gov/d/wnbq-64tb", "us-orlando": "https://data.cityoforlando.net/d/7388-4re5", "us-new-orleans": "https://data.nola.gov/d/hjcd-grvu", "us-norfolk": "https://data.norfolk.gov/d/dpi6-sct5", "us-baton-rouge": "https://data.brla.gov/d/xw6s-bcqm", "us-or-dcbs": "https://data.oregon.gov/d/q9zj-c8r2", "us-delaware-revenue": "https://data.delaware.gov/d/5zy2-grhr"}
 LISTS = {"nyc_homes": nyc_homes, "nyc": nyc, "chicago": chicago, "ny_state": ny_state, "colorado": colorado, "texas": texas, "cities": cities}
-for n, f in LISTS.items():
-    if not ARGS or n in ARGS: f(); print(n, len(CO), "companies", len(P), "people and firms behind them", flush=True)
+for n, f in LISTS.items():   # Chicago waits: its data portal asks for a notice on our site and an undertaking, which is the owner's decision
+    if n in ARGS or not ARGS and n != "chicago": f(); print(n, len(CO), "companies", len(P), "people and firms behind them", flush=True)
 W = writer("usown-v1"); ev = lambda s, d: no({"src": s, "as_of": d, "seen": DAY, "url": URL[s]}); B = {}; OLD = f"{int(DAY[:4]) - 8}"
 for k, o in CO.items():
     b = B[k] = company_bid("US-LOCAL-RECORD", f"{k[0]}|{k[1]}"); at = o["seen"].most_common(1); town, z = at[0][0] if at else (None, None); old = bool(o["b"]) and o["b"] < OLD
