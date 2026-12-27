@@ -80,4 +80,29 @@ def look(k):
                 if n < 4: print("shape", shape(l))
                 p = re.split(r"\|", l) if "|" in l else l.split('","'); c[len(re.sub(r"\D", "", p[0]))] += 1; s[tuple(x.strip(' "')[:22] for x in p[-2:])] += 1
             print("do rows", n, c.most_common(6), s.most_common(15))
+def shapes(k):   # two more tax offices, Pakistan and Slovenia. Letters and figures are masked before anything is printed: only the form of a line and the counts are seen
+    U = {"pk": "https://www.fbr.gov.pk/download-atl/132041", "si": "https://www.fu.gov.si/e_storitve/seznami_davcnih_zavezancev"}[k]; h = page(U)
+    L = [urllib.parse.urljoin(U, x.replace("&amp;", "&")) for x in sorted(set(re.findall(r"""href=["']([^"']+\.(?:zip|xlsx|csv|rar)[^"']*)["']""", h, re.I)))]; print(k, "files linked on the page", len(L), [u.rsplit("/", 1)[-1][:60] for u in L][:20], flush=True)
+    for i, u in enumerate(L[:5]):
+        try: p = fetch(u, f"{k}{i}")
+        except SystemExit: print("not given", i); continue
+        print("file", i, os.path.getsize(p), "zip" if zipfile.is_zipfile(p) else "plain")
+        if not zipfile.is_zipfile(p): continue
+        z = zipfile.ZipFile(p)
+        for m in z.infolist()[:4]:
+            c = collections.Counter(); w = collections.Counter(); n = 0
+            if m.filename.lower().endswith((".csv", ".txt")):
+                for l in z.open(m):
+                    l = l.decode("utf-8", "replace").rstrip("\r\n"); n += 1; c[len(re.sub(r"\D", "", re.split(r"[,;|\t]", l)[0]))] += 1; w[len(re.split(r"[,;|\t]", l))] += 1
+                    if n in (5, 6): print("   form", shape(l))
+            elif m.filename.lower().endswith(".xlsx") or m.filename.startswith("xl/"): 
+                if m.filename.startswith("xl/"): continue
+                import openpyxl; b = openpyxl.load_workbook(io.BytesIO(z.read(m)), read_only=True)
+                for s_ in b.worksheets:
+                    s_.reset_dimensions()
+                    for r in s_.iter_rows(values_only=True):
+                        r = [str(x or "").strip() for x in r]; n += 1; c[tuple(len(re.sub(r"\D", "", x)) for x in r[:2])] += 1; w[sum(bool(x) for x in r)] += 1
+                        if n in (5, 6): print("   form", [shape(x)[:60] for x in r[:8]])
+            print("  lines", n, "figures in the first field", c.most_common(6), "fields", w.most_common(4), flush=True)
+if __name__ == "__main__" and sys.argv[1] == "shapes": shapes(sys.argv[2])
 if __name__ == "__main__" and sys.argv[1] == "look": look(sys.argv[2])
