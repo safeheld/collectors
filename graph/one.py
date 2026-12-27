@@ -1,7 +1,7 @@
 """One-person businesses: which builds hold them, when the register's name is the owner's own name, and the check that no personal detail is ever served.
 Used by serve.py (at serving) and by check_one.py (the sample check before a build is served)."""
 import collections, gzip, json, re, unicodedata
-SOLO = re.compile(r"^(br-one-v1(-\d+)?|au-one-v1|fr-full-v1)$")   # fr-full-v1 also holds closed companies: only its records marked one_person are one-person businesses
+SOLO = re.compile(r"^(br-one-v1(-\d+)?|au-one-v1|ru-one-v1|fr-full-v1)$")   # fr-full-v1 also holds closed companies: only its records marked one_person are one-person businesses
 LABEL = "One-person business"
 # ---- personal details that must never be shown. Read over the words of a record (names, trading name, town), never over its official number
 SEP = r"[ .\-/()*]{0,2}"
@@ -65,7 +65,7 @@ def own_name(e, br=None):
     Brazil: the register has one name field, so it is judged by its words, and any doubt means no."""
     c, src = e.get("country"), (e.get("ev") or {}).get("src")
     if not e.get("one_person"): return False
-    if c == "FR" and src in ("fr-insee-sirene", "fr-recherche-entreprises") or c == "AU" and src == "au-abr": return True
+    if c == "FR" and src in ("fr-insee-sirene", "fr-recherche-entreprises") or c == "AU" and src == "au-abr" or c == "RU" and src == "ru-egrip": return True
     if c != "BR" or not br: return False
     n = flat(e.get("name")).upper()
     if re.search(r"[^A-Z .'\-]", n): return False
