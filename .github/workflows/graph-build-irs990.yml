@@ -1,0 +1,14 @@
+name: Graph build, American charities' returns
+on: { workflow_dispatch: {}, schedule: [{ cron: "17 9 19 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          D=/; [ -d /mnt ] && [ $(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9) -gt 20 ] && D=/mnt
+          sudo fallocate -l 12G $D/more.swap && sudo chmod 600 $D/more.swap && sudo mkswap $D/more.swap >/dev/null && sudo swapon $D/more.swap || true
+          python3 graph/build_irs990.py
