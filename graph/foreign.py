@@ -12,6 +12,7 @@ def bid(c, reg, name):
     return company_bid("FOREIGN-NAME", f"{c or 'ZZ'}|{' '.join(norm(name))}"), "country+name"
 def keys(c, n):   # how one number may be written on either side
     out = {n}
+    if c in ("AT", "NL") and re.match(r"(FN|KVK)0*\d", n): out.add(re.sub(r"^(FN|KVK)0*", "", n))   # "FN 88212 z", "KvK 24168970"
     if c == "BR" and len(n) >= 12: out.add(n.zfill(14)[:8].lstrip("0"))      # branch number -> company root
     if c == "JP" and len(n) == 13: out.add(n[1:].lstrip("0"))                # 13-digit corporate number = check digit + registry number
     if c == "IN" and re.fullmatch(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}", n): out.add("IN" + n[6:12] + n[15:])   # an Indian number changes its first letters when a company lists, changes trade or class: state, year and running number stay
