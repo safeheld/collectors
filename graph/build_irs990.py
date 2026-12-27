@@ -86,3 +86,4 @@ for e, (b, y, live, L) in sorted(GIVE.items(), key=lambda x: -sum(s[0] for s in 
 st["given, millions of dollars"] = round(st["given, millions of dollars"]); print(dict(st), flush=True)
 if not TEST and st["people in office"] < 4_000_000: raise SystemExit("too few: nothing written")
 W.close(dict(st))
+if not TEST: store.put("src/reg/irs990/covered.gz", gzip.compress("\n".join(sorted(NAMES)).encode()))   # usx-v1 leaves the older copy of these organisations' officers out

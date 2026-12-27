@@ -61,13 +61,16 @@ for y in (yr - 1, yr - 2):
             if p: e["plan_participants"] = max(p, e.get("plan_participants") or 0)
         print(f, y, "fields missing" if nm_ not in (d.fieldnames or []) or ein not in d.fieldnames else "", st["plan_sponsors"], flush=True)
 B = {i: put("US-EIN", i, region="EIN", **{k: v for k, v in e.items() if v is not None}) for i, e in E.items()}
+NEWER = set(gzip.decompress(store.get("src/reg/irs990/covered.gz") or gzip.compress(b"")).decode().split("\n")); print("officers read afresh by irs990-v1 for", len(NEWER), flush=True)
 for h in range(json.loads(store.get("src/fin/layers/people-more/done.json"))["parts"]):
     t = tarfile.open(fileobj=io.BytesIO(store.get(f"src/fin/layers/people-more/p{h:03d}.tar")))
     for m in t:
         for k, ps in json.loads(gzip.decompress(t.extractfile(m).read())).items():
             i = k[3:]
             if k[:3] != "US:" or not re.match(r"\d{9}$", i) or i not in B: continue
-            for p in ps[:25]: officer(B[i], f"US-EIN-LOCAL:{i}", p[0], (p[1] or "Officer")[:1].upper() + (p[1] or "Officer")[1:60], "us-irs-990" if "plan sponsor" not in p[1] else "us-dol-5500")
+            for p in ps[:25]:
+                if i in NEWER and "plan sponsor" not in p[1]: continue
+                officer(B[i], f"US-EIN-LOCAL:{i}", p[0], (p[1] or "Officer")[:1].upper() + (p[1] or "Officer")[1:60], "us-irs-990" if "plan sponsor" not in p[1] else "us-dol-5500")
 t = tarfile.open(fileobj=io.BytesIO(store.get("src/fin/layers/ein/p000.tar")))
 for m in t:   # the SEC states the employer number of its filers
     for i, x in json.loads(gzip.decompress(t.extractfile(m).read())).items():
