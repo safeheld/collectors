@@ -3,8 +3,8 @@ Open Data Commons Attribution License. Two files: everything up to early 2024 wi
 import collections, csv, io, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 U = "https://ckandev.indiadataportal.com/api/3/action/package_show?id=company-registrations"; URL = "https://ckandev.indiadataportal.com/dataset/company-registrations"; st = collections.Counter(); forms = collections.Counter(); T = os.environ.get("RUNNER_TEMP") or "/tmp"
-R = [r for r in json.loads(curl(U, 200))["result"]["resources"] if "LLP" in (r.get("name") or "")]
-if len(R) != 2 or any("Attribution" not in str(r.get("license") or r.get("licence")) for r in R): raise SystemExit("the files or the licence line have changed: nothing written")
+P = json.loads(curl(U, 200))["result"]; R = [r for r in P["resources"] if "LLP" in (r.get("name") or "") and str(r.get("url")).lower().endswith(".csv")]; print("files", len(R), [str(r.get("license") or P.get("license_title")) for r in R], flush=True)
+if len(R) != 2 or any("Attribution" not in str(r.get("license") or P.get("license_title")) for r in R): raise SystemExit("the files or the licence line have changed: nothing written")
 W = writer("inllp-v1"); G = {}
 for r in sorted(R, key=lambda r: "New" not in r["name"]):   # the newer file first: the older one adds the state of the partnership and its partners
     p = f"{T}/llp.csv"; curl(r["url"], 1800, p); day = str(r.get("last_modified"))[:10]
