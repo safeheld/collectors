@@ -4,6 +4,7 @@ A stake of 50% or more, or none stated in a list of subsidiaries, is written as 
 import collections, gzip, json, os, re, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from legalname import legal
 LONG = {"GMBHCOKG": "GMBH CO KG", "AGCOKG": "AG CO KG", "SECOKG": "SE CO KG", "UGCOKG": "UG CO KG", "PTYLTD": "PTY LTD", "SPZOOSPK": "SPZOO SPK"}   # a register that writes the form out in full ("spółka z ograniczoną odpowiedzialnością") is read as the short form the reports use
 st = collections.Counter(); FORM = {"LIMITED": "LTD", "INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO", "AKTIENGESELLSCHAFT": "AG", "AKTIEBOLAG": "AB", "AKTIEBOLAGET": "AB", "OSAKEYHTIO": "OY", "AKTIESELSKAB": "AS", "ANPARTSSELSKAB": "APS"}
@@ -59,7 +60,7 @@ def scan(i):
                     if n in WANT: out[(n, (e.get("country") or "")[:2], e["bid"])] = 1
     return list(out)
 HIT = collections.defaultdict(lambda: collections.defaultdict(set))
-with ProcessPoolExecutor(4) as ex:
+with ProcessPoolExecutor(4, mp_context=get_context("fork")) as ex:
     for L in ex.map(scan, range(NS)):
         for n, c, b in L: HIT[n][c].add(b)
 import groups

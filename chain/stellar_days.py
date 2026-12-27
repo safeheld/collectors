@@ -63,7 +63,7 @@ if __name__ == "__main__":
         ks = keys(d)[:LIM]
         if not ks: print("stellar", d, "no files", flush=True); continue
         P = collections.defaultdict(lambda: [0.0, 0, 9e18, 0])
-        with ProcessPoolExecutor(4) as ex:
+        with ProcessPoolExecutor(4, mp_context=__import__("multiprocessing").get_context("fork")) as ex:
             for R in ex.map(batch, [ks[j:j + 400] for j in range(0, len(ks), 400)]):
                 for k, x in R.items(): p = P[k]; p[0] += x[0]; p[1] += x[1]; p[2] = min(p[2], x[2]); p[3] = max(p[3], x[3])
         I = list(P.items()); ts = lambda j: pa.array([x[1][j] * 1000 for x in I], pa.int64()).cast(pa.timestamp("ms")).cast(pa.timestamp("us"))

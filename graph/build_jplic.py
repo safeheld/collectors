@@ -26,7 +26,7 @@ def scan(i):
         if n in want: out.append((n, e.get("region") or "", town(e.get("city")), e["bid"]))
     return out
 AT, PR = collections.defaultdict(set), collections.defaultdict(set)
-with ProcessPoolExecutor(4) as ex:
+with ProcessPoolExecutor(4, mp_context=__import__("multiprocessing").get_context("fork")) as ex:
     for L in ex.map(scan, range(NS)):
         for n, p, c, b in L: AT[(n, p, c)].add(b); PR[(n, p)].add(b)
 W = writer("jplic-v1"); seen = set(); WHAT = {"con": "Construction licence", "re": "Real-estate broker licence"}; both = set()

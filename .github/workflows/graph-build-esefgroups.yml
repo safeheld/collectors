@@ -1,0 +1,11 @@
+name: Graph build, companies owned by listed groups
+# from the parts reg-esef-groups.yml has read
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_esefgroups.py
