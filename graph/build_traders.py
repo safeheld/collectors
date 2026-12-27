@@ -36,7 +36,7 @@ def ar():
             if GROUP.match(nm) or len(nm) < 3: st["owners' associations of buildings and estates, left out"] += 1; continue
             b = company_bid("AR-CUIT", n)
             if b in seen: continue
-            seen.add(b); W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "ids": [f"AR-CUIT:{n}"], "country": "AR", "status": "Active: registered with the tax authority today", "employer": emp == "S" or None, "ev": {"src": "ar-arca", "seen": day, "url": U}})); W.put("ids", b, {"id": f"AR-CUIT:{n}", "bid": b, "method": "official_id"}); st["companies"] += 1; continue
+            seen.add(b); W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "ids": [f"AR-CUIT:{n}"], "country": "AR", "status": "Active", "employer": emp == "S" or None, "ev": {"src": "ar-arca", "seen": day, "url": U}})); W.put("ids", b, {"id": f"AR-CUIT:{n}", "bid": b, "method": "official_id"}); st["companies"] += 1; continue
         small = len(mono) == 1 and "A" <= mono <= "K"
         if not small and iva not in ("AC", "EX"): st["cooperative members, social schemes and people registered for income only, left out"] += 1; continue
         if GROUP.match(nm): st["owners' associations of buildings and estates, left out"] += 1; continue
