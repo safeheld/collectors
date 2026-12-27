@@ -4,6 +4,7 @@ Prints counts only. Writes src/graph/metrics.json."""
 import gzip, json, os, re, sys, collections, time
 from multiprocessing import get_context
 import numpy as np
+import one as ONE
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
 if os.environ.get("ONLY_LIVE"):   # count what the live version holds, not what has been built since
@@ -26,7 +27,7 @@ def read(b, kind, i):
         if line: yield line
 LISTED = ("usorg-", "places", "pdlorg-", "krnps-", "catm-", "ustm-", "krshops-", "mxshops-", "ukfood-", "krins-", "fsq-", "udyam-", "coshops-")   # businesses that have a record of their own in a published list which is not a company register: counted on a line of their own
 def ents(i):   # one shard over every build: an entity always lives in the shard of its ID
-    kind, ctry, reg, lst, bad = {}, {}, set(), set(), 0
+    kind, ctry, reg, lst, bad, own_n = {}, {}, set(), set(), 0, set()
     for b in builds:
         own = b.startswith(LISTED)
         for line in read(b, "entities", i):
@@ -34,14 +35,16 @@ def ents(i):   # one shard over every build: an entity always lives in the shard
             except ValueError: bad += 1; continue
             k = key(e.get("bid"))
             if k is None: bad += 1; continue
-            if e.get("one_person"): kind[k] = "one_person_business"   # counted apart: the number of companies never includes them
+            if e.get("one_person"):
+                kind[k] = "one_person_business"   # counted apart: the number of companies never includes them
+                if ONE.own_name(e, BRW): own_n.add(k)   # trades under his own name: a named person as well as a business
             kind.setdefault(k, e.get("kind")); c = cc(e)
             if e.get("identity") != "unresolved" and not e.get("historic"): reg.add(k)   # held in a register or list of its own today, not only named in somebody else's record or known from one old file
             elif own and not e.get("historic"): lst.add(k)
             if c: ctry[k] = c
     ks = np.fromiter(kind.keys(), dtype=np.uint64, count=len(kind)); o = np.argsort(ks); ks = ks[o]
     kn = sorted({str(x) for x in kind.values()}); cn = sorted(set(ctry.values())); ki = {x: n for n, x in enumerate(kn)}; ci = {x: n + 1 for n, x in enumerate(cn)}
-    return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad, np.array([2 if int(x) in reg else 1 if int(x) in lst else 0 for x in ks], dtype=np.uint8))
+    return (i, ks, kn, np.array([ki[str(kind[int(x)])] for x in ks], dtype=np.uint16), cn, np.array([ci.get(ctry.get(int(x)), 0) for x in ks], dtype=np.uint16), bad, np.array([2 if int(x) in reg else 1 if int(x) in lst else 0 for x in ks], dtype=np.uint8), len(own_n))
 DIM = {"controls": (1, "to"), "holds_shares": (1, "to"), "beneficial_owner_of": (1, "to"), "officer_of": (2, "to"), "holds_licence": (4, "from"), "supervised_by": (4, "from"),
        "buys_from": (8, "both"), "government_contract": (8, "from"), "shipped_to": (8, "both"), "goods_trade": (8, "from"), "parent_of": (32, "to"), "ultimate_parent_of": (32, "to"), "branch_parent_of": (32, "from"),
        "event": (16, "from"), "consumer_complaints": (16, "from"), "sanctioned_as": (16, "from"), "sanctions_exposure_via_ownership": (16, "from"), "accounts": (64, "from"), "shares_people_with_failed": (16, "from"), "political_exposure": (16, "from"), "emissions": (128, "from")}
@@ -83,9 +86,11 @@ def links(t):
     return b, m, types, xt, xp, mk
 ctx = get_context("fork"); W = 4
 print("builds", builds, flush=True)
-parts = [None] * NS; bad = 0; kinds, ctrys = {}, {}
+parts = [None] * NS; bad = 0; OWN_NAMED = 0; BRW = ONE.br_words(store.get)
+print("words of people's names in Brazil", bool(BRW), flush=True); kinds, ctrys = {}, {}
 with ctx.Pool(W, maxtasksperchild=8) as pool:
-    for i, ks, kn, kc, cn, cc_, bd, rg in pool.imap_unordered(ents, range(NS)):
+    for i, ks, kn, kc, cn, cc_, bd, rg, on in pool.imap_unordered(ents, range(NS)):
+        OWN_NAMED += on
         km = np.array([kinds.setdefault(x, len(kinds)) for x in kn] or [0], dtype=np.uint8); cm = np.array([0] + [ctrys.setdefault(x, len(ctrys) + 1) for x in cn], dtype=np.uint16)
         parts[i] = (ks, km[kc] if len(ks) else np.zeros(0, np.uint8), cm[cc_], rg); bad += bd
 KEYS = np.concatenate([p[0] for p in parts]); KD = np.concatenate([p[1] for p in parts]); CT = np.concatenate([p[2] for p in parts]); LS = np.concatenate([p[3] for p in parts]); RG = LS == 2; LS = LS > 0; del parts
@@ -103,11 +108,11 @@ canon = groups.load(); K_, L_ = canon.arrays("co_"); m_ = K_ != L_; low = np.uin
 a, b = pos(K_[m_] & low), pos(L_[m_] & low); del K_, L_, m_; ok = (a >= 0) & (b >= 0); a, b = a[ok], b[ok]
 np.bitwise_or.at(depth, b, depth[a])   # what every record of a company knows counts for the one company
 np.logical_or.at(RG, b, RG[a]); np.logical_or.at(LS, b, LS[a]); named = co & ~LS; named[a] = False; named_only = int(named.sum())   # firms known only because another record names them: kept apart from the count of companies
-first = co & RG; first[a] = False; unique = int(first.sum()); known = co & LS; known[a] = False; listed = int(known.sum()) - unique; one = int((KD == kinds.get("one_person_business", 255)).sum()); print("HEADLINE companies in registers", unique, "+ businesses on other lists", listed, "+ one-person businesses", one, "=", unique + listed + one, "| people", int((KD == kinds.get("person", 255)).sum()), flush=True); nz = depth[first]; has = lambda k: int(((nz & k) > 0).sum())
+first = co & RG; first[a] = False; unique = int(first.sum()); known = co & LS; known[a] = False; listed = int(known.sum()) - unique; one = int((KD == kinds.get("one_person_business", 255)).sum()); print("HEADLINE companies in registers", unique, "+ businesses on other lists", listed, "+ one-person businesses", one, "=", unique + listed + one, "| people", int((KD == kinds.get("person", 255)).sum()), "| sole traders under their own name", OWN_NAMED, flush=True); nz = depth[first]; has = lambda k: int(((nz & k) > 0).sum())
 cnt = np.zeros(len(nz), dtype=np.uint8)
 for k in range(8): cnt += (nz >> k) & 1
 print("records", total, "unique companies", unique, "named only", named_only, flush=True)
-D = {"companies": total, "unique_companies": unique, "businesses_on_lists": listed, "companies_and_businesses": unique + listed + one, "named_only": named_only, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
+D = {"companies": total, "unique_companies": unique, "businesses_on_lists": listed, "companies_and_businesses": unique + listed + one, "sole_traders_named": OWN_NAMED, "named_only": named_only, "with_any": int((cnt > 0).sum()), "with_ownership": has(1), "with_officers": has(2), "with_licence_or_supervision": has(4), "with_trade": has(8),
      "with_news_events_or_sanctions": has(16), "with_group_structure": has(32), "with_accounts": has(64), "with_emissions": has(128), "with_two_or_more": int((cnt >= 2).sum()), "with_three_or_more": int((cnt >= 3).sum())}
 print("depth", D, flush=True)
 kc = np.bincount(KD, minlength=len(kinds)); cc_n = np.bincount(CT[co], minlength=len(ctrys) + 1)
@@ -138,6 +143,6 @@ for b in builds:
     if b in EVERY: x["read_every_days"] = min(EVERY[b], x.get("read_every_days") or 999); x["built"] = max(x.get("built") or "", (json.loads(store.get(f"src/graph/{b}/meta.json") or b"{}").get("built") or "")[:10])
     if b in ONE_DAY: x["one_day_copy"] = True
 print("sources", len(src), "builds without a catalogue entry", [b for b in builds if b not in SOURCES and not b.startswith(("resolve", "exposure", "znames"))], "countries", len(rows), flush=True)
-store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "one_person_businesses": int(kc[kinds["one_person_business"]]) if "one_person_business" in kinds else 0, "businesses_on_lists": listed, "companies_and_businesses": unique + listed + one, "named_in_records_only": named_only, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
+store.put("src/graph/coverage.json", json.dumps({"as_of": out["built"][:10], "companies": unique, "one_person_businesses": int(kc[kinds["one_person_business"]]) if "one_person_business" in kinds else 0, "businesses_on_lists": listed, "companies_and_businesses": unique + listed + one, "sole_traders_named": OWN_NAMED, "named_in_records_only": named_only, "company_records": total, "people": int(kc[kinds["person"]]), "relationships": m["links"], "cross_border_relationships": m["cross_border_links"], "countries": len([r for r in rows if r["companies"] >= 1000]),
     "by_country": sorted(rows, key=lambda r: -r["companies"]), "sources": sorted(src.values(), key=lambda x: (x["gives"], x["source"]))}, ensure_ascii=False).encode())
 print(json.dumps({k: v for k, v in out.items() if not isinstance(v, dict)}), flush=True)
