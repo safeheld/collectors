@@ -17,8 +17,8 @@ if os.environ.get("BK_READ") == "live":   # the read route our own test service 
 else:
     from core import store; get = store.get
 A = [a for a in sys.argv[1:]]; WANT = int(A.pop(0)) if A and A[0].isdigit() else 25000
-B = A or [f"br-one-v1-{i}" for i in range(4)] + ["au-one-v1", "fr-full-v1", "us2-v1"]
-IDS = {"BR-CNPJ": r"\d{8}", "AU-ABN": r"\d{11}", "FR-SIREN": r"\d{9}", "US-IA": r"\d{1,8}"}
+B = A or [f"br-one-v1-{i}" for i in range(4)] + ["au-one-v1", "ru-one-v1", "ua-one-v1", "cz-one-v1", "dk-one-v1", "sk-one-v1", "ro-one-v1", "coshops-v1", "fr-full-v1", "us2-v1"]
+IDS = {"BR-CNPJ": r"\d{8}", "AU-ABN": r"\d{11}", "FR-SIREN": r"\d{9}", "US-IA": r"\d{1,8}", "RU-OGRNIP": r"\d{15}", "UA-FOP": r"\d{1,9}", "CZ-ICO": r"\d{8}", "DK-CVR": r"\d{8}", "SK-ICO": r"\d{8}", "RO-ONRC": r"F\d{1,2}/\d+/\d{4}", "CO-MAT": r"\d{1,2}-\d+"}
 FILES = 8   # the sample is spread over eight files, more where a build is small; a file is chosen by a scrambled number, so any stretch of it is a fair part of the build
 bad = 0
 for b in B:
@@ -36,11 +36,11 @@ for b in B:
             for x in e.get("ids") or []:
                 p, _, v = str(x).partition(":"); wrong += not re.fullmatch(IDS.get(p, r"$^"), v)
             for k, v in e.items():
-                if k in ("bid", "ids", "ev", "founded", "ended", "country", "kind", "status") or not isinstance(v, str): continue
+                if k in ("bid", "ids", "ev", "founded", "ended", "dissolved", "country", "kind", "status") or not isinstance(v, str): continue
                 for x in one.private(v): st[f"{x} in {k}"] += 1
             if e.get("one_person"):
                 g = one.guard(json.loads(line), after)
-                if g and any(one.private(v) for k, v in g.items() if isinstance(v, str) and k not in ("bid", "founded", "ended")): bad += 1
+                if g and any(one.private(v) for k, v in g.items() if isinstance(v, str) and k not in ("bid", "founded", "ended", "dissolved")): bad += 1
     print(f"{b}: {n} records read, {solo} one-person. Fields: {' '.join(sorted(keys))}")
     print("   found:", dict(st) or "none", "| numbers in a wrong form:", wrong); print("   taken out when served:", dict(after) or "nothing", flush=True)
     if n < 20000: print("   NOTE: fewer than 20,000 read")
