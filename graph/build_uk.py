@@ -2,7 +2,7 @@
 and parent links into the graph. Official numbers are the keys; GLEIF adds LEIs and parents, never replaces the UK number."""
 import collections, gzip, json, sys, os, re
 sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreign as foreign_ids
-import pycountry
+import pycountry; from resolve_keys import SUF
 ISO_FIX = {"ENGLAND": "GB", "WALES": "GB", "SCOTLAND": "GB", "NORTHERN IRELAND": "GB", "ENGLAND AND WALES": "GB", "UNITED KINGDOM": "GB", "UK": "GB", "GREAT BRITAIN": "GB",
   "USA": "US", "UNITED STATES": "US", "DELAWARE": "US", "NEW YORK": "US", "CALIFORNIA": "US", "BRITISH VIRGIN ISLANDS": "VG", "BVI": "VG", "JERSEY": "JE", "GUERNSEY": "GG",
   "ISLE OF MAN": "IM", "HOLLAND": "NL", "THE NETHERLANDS": "NL", "UAE": "AE", "DUBAI": "AE", "RUSSIA": "RU", "HONG KONG": "HK", "SOUTH KOREA": "KR", "TURKEY": "TR"}
@@ -30,19 +30,41 @@ def records(keys):
 W = Writer("uk-v1", ["entities", "ids", "links"])
 # 1. Companies House
 ch_stamp, ch_keys = latest("src/uk-ch/")
-nums = set(); n = 0; byname = {}
+nums = set(); n = 0; byname = {}; called = {}   # called: number -> every name the register gives it, today and before
 for k, r in records(ch_keys):
     num = (r.get("num") or "").strip().upper()
     if not num: continue
     nums.add(num); b = company_bid("GB-CH", num)
     _k = " ".join(norm(r.get("name")))
     if _k: byname[_k] = None if _k in byname else num   # None marks a name shared by several companies
+    called[num] = "|".join([_k] + [" ".join(norm(x.get("name") if isinstance(x, dict) else x)) for x in (r.get("prev") or [])])
     W.put("entities", b, {"bid": b, "kind": "company", "name": r.get("name"), "ids": [f"GB-CH:{num}"], "country": "GB",
                           "status": r.get("status"), "legal_form": r.get("cat"), "activity": r.get("sic"), "founded": r.get("inc"),
                           "dissolved": r.get("diss"), "postcode": r.get("pc"), "address": r.get("a1"), "city": r.get("town"),
                           "former_names": r.get("prev"), "ev": {"src": "uk-companies-house", "file": k, "as_of": ch_stamp}})
     W.put("ids", b, {"id": f"GB-CH:{num}", "bid": b, "method": "official_id"}); n += 1
 print("UK companies", n, flush=True)
+# The number of a corporate owner is typed by hand: "16080891" for 16080981 makes a letting company the owner of an audit firm. A number is believed when the register's own name for it, today's or an earlier one,
+# shares a word that tells companies apart with the name typed beside it; if not, the company of exactly the name typed is taken, or the number with one slip of the finger that bears that name
+def same(a, num):
+    A = {w for w in a.split() if w not in SUF and len(w) > 1}; N = called.get(num, "")
+    if not A or not N: return True
+    if any(A & set(x.split()) for x in N.split("|")): return True
+    j = a.replace(" ", ""); return any(x.replace(" ", "")[:5] == j[:5] or j in x.replace(" ", "") for x in N.split("|"))   # "BIG CO" and "BIGCO"
+def slips(n):
+    for i in range(len(n) - 1):
+        if n[i] != n[i + 1]: yield n[:i] + n[i + 1] + n[i] + n[i + 2:]
+    if n.isdigit():
+        for i in range(len(n)):
+            for d in "0123456789":
+                if d != n[i]: yield n[:i] + d + n[i + 1:]
+def number_of(reg, name):   # -> number, how it was settled
+    a = " ".join(norm(name))
+    if same(a, reg): return reg, None
+    if byname.get(a): return byname[a], "name"
+    hit = {x for x in slips(reg) if x in called and a in called[x].split("|")}
+    return (next(iter(hit)), "digit") if len(hit) == 1 else (reg, "differs")
+num_st = collections.Counter()
 # 2. PSC controllers
 BAND = re.compile(r"ownership-of-shares-(\d+)-to-(\d+)-percent|ownership-of-shares-(more-than-25|75-to-100)")
 psc_stamp, psc_keys = latest("src/uk-psc/"); pl = 0; foreign = collections.defaultdict(dict)
@@ -57,8 +79,9 @@ for k, r in records(psc_keys):
         reg = re.sub(r"\s+", "", (r.get("reg_no") or "")).upper()
         uk = (r.get("reg_country") or "").lower() in ("england and wales", "england & wales", "united kingdom", "england", "wales", "scotland", "northern ireland", "uk", "")
         if reg and uk and (reg in nums or reg.zfill(8) in nums):
-            reg = reg if reg in nums else reg.zfill(8)
-            rec.update({"from": company_bid("GB-CH", reg), "conf": 1.0, "method": "official_id"})
+            reg = reg if reg in nums else reg.zfill(8); real, how = number_of(reg, r.get("name")); num_st[how or "number and name agree"] += 1
+            rec.update({"from": company_bid("GB-CH", real), "conf": 1.0, "method": "official_id"} if not how else {"from": company_bid("GB-CH", real), "conf": 0.8 if how == "differs" else 0.9, "method": "official_id_name_differs" if how == "differs" else "name_exact_unique", "stated_name": r.get("name"), "stated_reg_no": r.get("reg_no"),
+                "note": "The filing gives this company number under another name; the owner may have been typed wrongly." if how == "differs" else f"The filing gives the number {r.get('reg_no')}, which belongs to another company. The owner is taken by its name.", **({} if how == "differs" else {"identity_basis": "buckingham_infers"})})
         elif uk and byname.get(" ".join(norm(r.get("name")))):
             # UK owner given without a usable number: matched only when exactly one UK company has that exact name
             rec.update({"from": company_bid("GB-CH", byname[" ".join(norm(r.get("name")))]), "conf": 0.9, "method": "name_exact_unique", "identity_basis": "buckingham_infers"})
@@ -89,7 +112,7 @@ for k, r in records(psc_keys):
     W.put("links", cb, rec)
     if rec.get("from"): W.put("links", rec["from"], rec)
     pl += 1
-print("PSC links", pl, flush=True)
+print("PSC links", pl, "| corporate owners' numbers", dict(num_st), flush=True)
 # 3. GLEIF entities and parents
 g_stamp = latest("src/gleif/")[0]
 lei_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/lei/")]; rr_keys = [k for k, _ in store.ls(f"src/gleif/{g_stamp}/rr/")]
