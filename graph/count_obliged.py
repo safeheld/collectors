@@ -22,7 +22,7 @@ def trade(e):
         m = re.match(r"(?:NAICS )?([A-U]?)(\d[\d.]*)", t); code = m[2].replace(".", "") if m else ""
         # older editions of the same codes mean other trades (45.11 was demolition, 92 culture, 64.1 the post): a code is read only where its form shows the present edition
         raw = m[2].rstrip(".") if m else ""
-        if c == "GB" and code and len(code) != 5 or c == "FR" and code and not re.match(r"\d\d\.\d\d", raw) or c == "CO" and code and m[1] or c == "FR" and re.match(r"66\.19A|68\.32B", t): continue
+        if c == "GB" and code and len(code) != 5 or c == "FR" and code and not re.match(r"\d\d\.\d\d[A-Z]", t) or c == "CO" and code and m[1] or c == "FR" and re.match(r"66\.19A|68\.32B", t): continue
         if c == "RU" and re.match(r"64\.?1|92|45\.?11", raw) and str(e.get("dissolved") or e.get("ended") or "2030") < "2017": continue
         if len(code) >= 3:
             L = NAICS if t.startswith("NAICS") or c in NORTH and len(code) == 6 else None if c in ("JP", "TW", "AU", "CN", "US", "CA", "KR") else ISIC
