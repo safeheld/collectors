@@ -47,7 +47,7 @@ for k in (1, 2, 3, 4):
         if len(i) != 9 or i in E or len(nm) < 2: continue
         ru = r.get("RULING") or ""
         E[i] = {"name": nm, "src": "us-irs-exempt", "legal_form": f"Tax-exempt organisation, {SUB.get(r['SUBSECTION'], 'section 501(c)(%s)' % (r['SUBSECTION'] or '').lstrip('0'))}", "status": "Tax-exempt status in force", "founded": None, "exempt_since": ru[:4] if ru[:4] > "1900" else None, "address": clean(r["STREET"]) or None, "city": clean(r["CITY"]), "state": r["STATE"], "postcode": r["ZIP"],
-                "assets_usd": int(r["ASSET_AMT"]) if (r.get("ASSET_AMT") or "").isdigit() and int(r["ASSET_AMT"]) else None, "revenue_usd": int(r["REVENUE_AMT"]) if (r.get("REVENUE_AMT") or "").isdigit() and int(r["REVENUE_AMT"]) else None}; st["exempt_organisations"] += 1
+                "assets_usd": int(r["ASSET_AMT"]) if (r.get("ASSET_AMT") or "").isdigit() and int(r["ASSET_AMT"]) else None, "revenue_usd": int(r["REVENUE_AMT"]) if (r.get("REVENUE_AMT") or "").isdigit() and int(r["REVENUE_AMT"]) else None, "_year": r.get("TAX_PERIOD")}; st["exempt_organisations"] += 1
 print("exempt organisations", st["exempt_organisations"], flush=True)
 yr = int(DAY[:4])
 for y in (yr - 1, yr - 2):
@@ -60,7 +60,12 @@ for y in (yr - 1, yr - 2):
             if not e: e = E[i] = {"name": nm, "src": "us-dol-5500", "status": f"Benefit plan sponsor, {y} filing", "address": clean(r.get(pre + "ADDRESS1")) or None, "city": clean(r.get(pre + "CITY")) or None, "state": r.get(pre + "STATE"), "postcode": r.get(pre + "ZIP")}; st["plan_sponsors"] += 1
             if p: e["plan_participants"] = max(p, e.get("plan_participants") or 0)
         print(f, y, "fields missing" if nm_ not in (d.fieldnames or []) or ein not in d.fieldnames else "", st["plan_sponsors"], flush=True)
-B = {i: put("US-EIN", i, region="EIN", **{k: v for k, v in e.items() if v is not None}) for i, e in E.items()}
+B = {i: put("US-EIN", i, region="EIN", **{k: v for k, v in e.items() if v is not None and k != "_year"}) for i, e in E.items()}
+import calendar   # the figures of its last return, as the tax authority publishes them: assets and revenue, with the month its year ended
+for i, e in E.items():
+    y = e.get("_year") or ""; f = {k: v for k, v in (("total_assets", e.get("assets_usd")), ("turnover", e.get("revenue_usd"))) if v}
+    if not f or not re.fullmatch(r"(19|20)\d\d(0[1-9]|1[0-2])", y): continue
+    W.put("links", B[i], {"from": B[i], "to": B[i], "type": "accounts", "status": "filed", "to_date": f"{y[:4]}-{y[4:]}-{calendar.monthrange(int(y[:4]), int(y[4:]))[1]:02d}", "currency": "USD", "standing": "not_graded", "figures": f, "basis": "source_states", "ev": {"src": "us-irs-exempt", "seen": DAY, "url": f"https://apps.irs.gov/app/eos/details/?ein={i}"}}); st["with assets or revenue"] += 1
 for h in range(json.loads(store.get("src/fin/layers/people-more/done.json"))["parts"]):
     t = tarfile.open(fileobj=io.BytesIO(store.get(f"src/fin/layers/people-more/p{h:03d}.tar")))
     for m in t:
