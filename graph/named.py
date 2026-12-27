@@ -6,7 +6,7 @@ assert s.count(cut) == 1, "metrics.py has changed: bring this file into line"
 s = s[:s.index(cut)]; assert s.count("len(own_n))") == 1; s = s.replace("len(own_n))", "own_n)")   # which one-person businesses trade under their own name, not only how many
 exec(compile(s, H + "/metrics.py", "exec"), globals())
 OUT = "src/graph/named/" + ("live" if os.environ.get("ONLY_LIVE") else "all"); OWN = {"controls", "holds_shares", "beneficial_owner_of"}
-TODAY = time.strftime("%Y-%m-%d", time.gmtime())   # marks: 1 owner is a person, 2 officer is a person, 4 any owner, 8 any officer, 16 owner with the share
+TODAY = time.strftime("%Y-%m-%d", time.gmtime())   # marks: 1 owner is a person, 2 officer is a person, 4 any owner, 8 any officer, 16 owner with the share, 32 a person in the past, 128 a registered agent at the company's own address (measured: an owner or officer in 88 of 100)
 def one(i):
     n_, ks, kn, kc, cn, cc_, bd, rg, on = ents(i); d = np.zeros(len(ks), dtype=np.uint8); acc = collections.defaultdict(list); L = collections.Counter()
     for b in builds:
@@ -20,7 +20,7 @@ def one(i):
                 if shard(to) != i: continue
             except ValueError: continue
             if l.get("status") in ("ended", "ceased", "former", "historic") or l.get("ended") or (l.get("to_date") and str(l["to_date"])[:10] <= TODAY): L[ty + "_past"] += 1; f.startswith("pe_") and acc[32].append(key(to)); continue
-            L[ty] += 1; k = key(to); p = f.startswith("pe_"); v = (4 | (1 if p else 0) | (16 if any(l.get(x) is not None for x in ("share_pct", "share_band", "pct", "share_from")) else 0)) if own else 8 | (2 if p else 0)
+            L[ty] += 1; k = key(to); p = f.startswith("pe_"); v = (4 | (1 if p else 0) | (16 if any(l.get(x) is not None for x in ("share_pct", "share_band", "pct", "share_from")) else 0)) if own else 8 | (128 if l.get("agent") else 2 if p else 0)
             acc[v].append(k)
     for v, a in acc.items():
         a = np.unique(np.array(a, dtype=np.uint64)); q = np.searchsorted(ks, a); q[q == len(ks)] = 0; q = q[ks[q] == a] if len(ks) else q[:0]; d[q] |= v
@@ -37,13 +37,13 @@ else:
     KEYS = np.concatenate([p["k"] for p in P]); CT = np.concatenate([p["c"] for p in P]); KD = np.concatenate([p["o"] for p in P]); RG = (np.concatenate([p["r"] for p in P]) == 2) & (KD == 1); D = np.concatenate([p["d"] for p in P]); P.clear(); assert (KEYS[1:] > KEYS[:-1]).all()
     import groups
     canon = groups.load(); K_, L_ = canon.arrays("co_"); m_ = K_ != L_; low = np.uint64(0xFFFFFFFFFFFFFFFC); a, b = pos(K_[m_] & low), pos(L_[m_] & low); ok = (a >= 0) & (b >= 0); a, b = a[ok], b[ok]
-    np.bitwise_or.at(D, b, D[a]); np.logical_or.at(RG, b, RG[a]); first = RG.copy(); first[a] = False; other = (KD == 1) & ~RG; other[a] = False; ones = KD > 1; per = (D & 3) > 0; B = {"registered": (int(first.sum()), int((first & per).sum())), "on other lists": (int(other.sum()), int((other & per).sum())), "one person": (int(ones.sum()), int((ones & (per | (KD == 3))).sum()))}; B["all"] = tuple(map(sum, zip(*B.values())))
+    np.bitwise_or.at(D, b, D[a]); np.logical_or.at(RG, b, RG[a]); first = RG.copy(); first[a] = False; other = (KD == 1) & ~RG; other[a] = False; ones = KD > 1; per = (D & 131) > 0; weak = per & ((D & 3) == 0) & (KD != 3); B = {"registered": (int(first.sum()), int((first & per).sum())), "on other lists": (int(other.sum()), int((other & per).sum())), "one person": (int(ones.sum()), int((ones & (per | (KD == 3))).sum()))}; B["all"] = tuple(map(sum, zip(*B.values())))
     for k, (x, y) in B.items(): print(f"BEHIND {k}: {y} of {x} businesses have a named person = {100 * y / max(1, x):.1f}%", flush=True)
-    who = per | (KD == 3); every = first | other | ones; U, inv = np.unique(CT[every], return_inverse=True); N, A = np.bincount(inv), np.bincount(inv, weights=who[every]).astype(int)
+    print("BEHIND of these, by the registered agent alone:", int((weak & (first | other | ones)).sum()), flush=True); who = per | (KD == 3); every = first | other | ones; U, inv = np.unique(CT[every], return_inverse=True); N, A = np.bincount(inv), np.bincount(inv, weights=who[every]).astype(int)
     for x in np.argsort(-N)[:120]: print("ALLCOUNTRY", U[x].decode() or "none", N[x], "person", A[x], flush=True)
     d, c = D[first], CT[first].astype("U2"); tot = len(d); print("links, current ones", dict(T), flush=True)
-    rows = {"companies": np.ones(tot, bool), "a person named, owner or director": (d & 3) > 0, "owner is a named person": (d & 1) > 0, "director or officer is a named person": (d & 2) > 0, "any owner, person or company": (d & 4) > 0, "any owner or director at all": (d & 15) > 0, "a person named, today or while it lived": (d & 35) > 0, "owner with the share stated": (d & 16) > 0}
+    rows = {"companies": np.ones(tot, bool), "a person named, owner or director": (d & 3) > 0, "a person named, registered agents at the company's own address included": (d & 131) > 0, "owner is a named person": (d & 1) > 0, "director or officer is a named person": (d & 2) > 0, "any owner, person or company": (d & 4) > 0, "any owner or director at all": (d & 15) > 0, "a person named, today or while it lived": (d & 35) > 0, "owner with the share stated": (d & 16) > 0}
     for k, v in rows.items(): print(f"NAMED {k}: {int(v.sum())} = {100 * v.sum() / tot:.1f}%", flush=True)
-    U, inv = np.unique(c, return_inverse=True); N = np.bincount(inv); A = np.bincount(inv, weights=(d & 3) > 0).astype(int); E = np.bincount(inv, weights=(d & 35) > 0).astype(int); O = np.bincount(inv, weights=(d & 1) > 0).astype(int); Q = np.bincount(inv, weights=(d & 4) > 0).astype(int); o = np.argsort(-N)
+    U, inv = np.unique(c, return_inverse=True); N = np.bincount(inv); A = np.bincount(inv, weights=(d & 131) > 0).astype(int); E = np.bincount(inv, weights=(d & 163) > 0).astype(int); O = np.bincount(inv, weights=(d & 1) > 0).astype(int); Q = np.bincount(inv, weights=(d & 4) > 0).astype(int); o = np.argsort(-N)
     for x in o[:90]: print("COUNTRY", U[x] or "none", N[x], "person", A[x], "ever", E[x], "owner person", O[x], "any owner", Q[x], flush=True)
     store.put(f"{OUT}/result.json", json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "links": T, "behind": B, "world": {k: int(v.sum()) for k, v in rows.items()}, "by_country": {str(U[x]) or "none": [int(N[x]), int(A[x]), int(O[x]), int(Q[x]), int(E[x])] for x in o}}).encode())
