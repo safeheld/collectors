@@ -49,6 +49,7 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "CH" and re.match(r"(CHE)?\d{9}$", n): return "CH-UID:CHE" + n[-9:]
     if c == "IE" and re.match(r"\d{5,6}$", n): return "IE-CRO:" + n
     if c == "IN" and re.fullmatch(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}", n): return "IN-CIN:" + n
+    if c == "IN" and re.fullmatch(r"[A-Z]{3}-?\d{4}", n): return f"IN-LLPIN:{n[:3]}-{n[-4:]}"   # a limited liability partnership
     if c == "AU" and re.match(r"\d{11}$", n): return "AU-ABN:" + n
     if c == "RO" and re.match(r"\d{4,10}$", n): return "RO-CUI:" + n.lstrip("0")
     if c == "PL" and re.match(r"0000\d{6}$", n): return "PL-KRS:" + n
