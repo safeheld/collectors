@@ -33,6 +33,7 @@ SOURCES = {
     "torlobby-v1": ("City of Toronto: lobbyist register, businesses and their senior officers", "CA", P), "bclobby-v1": ("Office of the Registrar of Lobbyists, British Columbia: organisations and their most senior officers", "CA", P),
     "jpnotice-v1": ("Company profiles on Japanese companies' own websites: representative directors of today and the web address", "JP", P), "krnotice-v1": ("Notices Korean companies must show on their own websites: representative, business number and web address", "KR", P),
     "trnotice-v1": ("Notices larger Turkish companies must publish on their own websites: trade name, registration number and board", "TR", P),
+    "usfunds-v1": ("Securities and Exchange Commission, United States, Form ADV: private funds of every country, their adviser, general partner and directors", "*", P),
     "cnlisted-v1": ("China: yearly reports and notices that listed companies file on the regulator's disclosure site: directors, owners, final controllers and companies of the group", "CN", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
     **{f"usorg-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
