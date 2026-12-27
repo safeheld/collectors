@@ -5,6 +5,7 @@ in the same country (shown as a Buckingham match); otherwise it stands as its ow
 import csv, gzip, io, json, os, re, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, abroad
+from legalname import Names, stems, wanted
 import groups
 canon = groups.load(); lead = lambda b: canon.get(b, b)   # records already joined as one company count once
 rows = list(csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/snapshot.csv.gz")).decode()))); SEEN = store.stored("src/lic/snapshot.csv.gz")   # the day the registers were read, for each file of them
@@ -19,8 +20,8 @@ for k, _ in store.ls("src/lic/extra/"):   # further registers collected by regis
         rows += extra; print("extra", k.split("/")[-1], len(extra), flush=True)
 INTERNAL = ("VARA",)   # read for our own analysis only until the regulator permits republication: never enters the product
 held = len(rows); rows = [r for r in rows if not (r.get("register") or "").startswith(INTERNAL)]; print("licences", len(rows), "kept internal", held - len(rows), flush=True)
-need = {x for x in (key((r.get("country") or "")[:2].upper(), r.get("name")) for r in rows) if x}
-lei_bid, names, names_lei, names_us, lei_num = {}, {}, {}, {}, {}
+need = {w[0] for r in rows for w in wanted((r.get("country") or "")[:2].upper(), r.get("name"))}
+lei_bid, names, names_lei, names_us, lei_num = {}, Names(), Names(), {}, {}
 # registers whose reference is the company's own registration number: join on the number itself
 NUM = {"SK": "SK-ICO", "CZ": "CZ-ICO", "EE": "EE-REG", "LV": "LV-REG", "NO": "NO-ORG", "FI": "FI-YTUNNUS", "FR": "FR-SIREN", "BR": "BR-CNPJ"}
 def number_bids(r):
@@ -54,9 +55,9 @@ def scan(t):   # one shard of one register: what it says about the names and num
         for nm in {r.get("name"), r.get("name_en")} - {None}:
             k = key(c, nm)
             if gl and not ab and len(r["ids"]) > 1: out.append(("G", num(c, r["ids"][1].partition(":")[2]), r["bid"], k))   # LEI holders by their own national number, kept with the name as a cross-check
-            if not (k and k in need): continue
-            if b in ("us-v1", "reg2-v1"): out.append(("U", (k, r.get("region")), r["bid"], not DEAD.search(str(r.get("status") or ""))))   # a US name only counts inside its own state: the same name can be another firm elsewhere
-            else: out.append(("E" if gl else "R", k, r["bid"]))
+            if b in ("us-v1", "reg2-v1"):
+                if k and k in need: out.append(("U", (k, r.get("region")), r["bid"], not DEAD.search(str(r.get("status") or ""))))   # a US name only counts inside its own state: the same name can be another firm elsewhere
+            else: out += [("E" if gl else "R", x, r["bid"]) for x in stems(c, nm) if x[0] in need]
     return out
 from multiprocessing import get_context
 with get_context("fork").Pool(int(os.environ.get("POOL") or 4), maxtasksperchild=64) as pool:
@@ -70,9 +71,8 @@ with get_context("fork").Pool(int(os.environ.get("POOL") or 4), maxtasksperchild
                 if old is None or live and not old[1]: names_us[ks] = (b2, live)               # a live company takes the name from a dissolved one
                 elif live == old[1] and old[0] != b2: names_us[ks] = (None, live)              # two equal claimants: no match
             else:
-                d = names_lei if x[0] == "E" else names; b2 = lead(x[2])                        # national register first, LEI record only as fallback
-                d[x[1]] = None if (x[1] in d and d[x[1]] != b2) else b2
-print("index: LEIs", len(lei_bid), "names", len(names), "US names", len(names_us), "numbers", len(have_num), flush=True)
+                (names_lei if x[0] == "E" else names).load(*x[1], lead(x[2]))                   # national register first, LEI record only as fallback
+print("index: LEIs", len(lei_bid), "names", len(names.d), "US names", len(names_us), "numbers", len(have_num), flush=True)
 LEI = re.compile(r"\b([A-Z0-9]{18}[0-9]{2})\b")
 W = Writer("licences-v1", ["entities", "ids", "links"]); st = collections.Counter(); regs = set()
 for r in rows:
@@ -86,10 +86,11 @@ for r in rows:
     elif any(b in have_num for b in number_bids(r)): holder, method, conf = next(b for b in number_bids(r) if b in have_num), "registration_number", 1.0
     else:
         k = key(c, r.get("name")); t = names_us.get((k, US.get((r.get("state") or "").upper(), (r.get("state") or "").upper())), (None,))[0] if c == "US" and k else None
+        nat = names.find(c, r.get("name")); nat = nat if nat is None or nat is False else nat[0]   # the one company of this name and form in its national register; False: the name is there, for more than one
         if t: holder, method, conf = t, "state+exact_legal_name_unique", 0.85
-        x = (lei_num.get(num(c, det["company_number"])) if det.get("company_number") else None) or lei_num.get(num(c, ref)) if (ref or det.get("company_number")) and not t and not (k and names.get(k)) else None   # same number and same leading name word as an LEI holder
+        x = (lei_num.get(num(c, det["company_number"])) if det.get("company_number") else None) or lei_num.get(num(c, ref)) if (ref or det.get("company_number")) and not t and not nat else None   # same number and same leading name word as an LEI holder
         if x and x[1] and k and x[1].split("|")[1].split()[0] == k.split("|")[1].split()[0]: holder, method, conf, t = x[0], "lei_registry_number", 0.97, x[0]
-        t = t or (names.get(k) if k in names else names_lei.get(k)) if k else None
+        lg = names_lei.find(c, r.get("name")) if nat is None else None; t = t or nat or (lg[0] if lg else None)
         if t and not holder: holder, method, conf = t, "country+exact_legal_name_unique", 0.8
     if holder: st["joined_" + method] += 1
     else:
