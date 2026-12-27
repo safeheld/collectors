@@ -1,5 +1,5 @@
 name: Which American open tables name businesses
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { what: { default: "ussweep.py" } } } }
 permissions: { contents: read }
 jobs:
   look:
@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: python3 registers/ussweep.py
+      - run: python3 registers/${{ inputs.what || 'ussweep.py' }}
