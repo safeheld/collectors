@@ -16,9 +16,11 @@ def page(n):
         except Exception as e: err = type(e).__name__; time.sleep(3 * (t + 1))
     return None, err
 total = None
+HAVE = set() if OUT or os.environ.get('KZ_AFRESH') else {k for k, _ in store.ls('src/reg/kz/')}
 for b in range(A, B + 1):
     name = f"{b:03d}.jl.gz"; f = os.path.join(OUT, name) if OUT else None
     if f and os.path.exists(f): continue
+    if not OUT and f'src/reg/kz/{name}' in HAVE: print('block', b, 'held already', flush=True); continue   # a run that was stopped goes on where it was; to read all afresh, set KZ_AFRESH=1
     P = [p for p in range(b * 250 + 1, b * 250 + 251) if total is None or p <= total]
     if not P: break
     with ThreadPoolExecutor(N) as ex: R = list(ex.map(page, P))
