@@ -1,0 +1,12 @@
+name: Register, yearly returns of American tax-exempt organisations
+# who runs them, whom they own, whom they give money to; the newest return of each. Public domain
+on: { workflow_dispatch: { inputs: { years: { default: '["2026","2025","2024","2023","2022","2021","2020","2019"]' } } }, schedule: [{ cron: "17 2 19 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { y: "${{ fromJSON(inputs.years || '[\"2026\",\"2025\",\"2024\",\"2023\",\"2022\",\"2021\",\"2020\",\"2019\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; which 7z || sudo apt-get install -y -qq p7zip-full; python3 registers/irs990.py ${{ matrix.y }}
