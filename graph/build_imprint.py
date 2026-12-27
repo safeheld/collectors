@@ -11,17 +11,21 @@ with ThreadPoolExecutor(8) as ex:
     for L in ex.map(rd, sorted(o for o, _ in store.ls("src/names/imprint/read/"))): R += [r for r in L if r.get("u")]
 print("sites with a register number", len(R), flush=True)
 KEY = lambda k, n, c: f"{c} {k} {n}"
+RX = re.compile(r'"DE-HR:(.+?)(?: früher .+?)? (HRB|HRA|GnR|PR) 0*(\d+)(?: [A-Z]{1,4})?"'); PLAIN = {KEY(*h) for r in R for h in r.get("hr") or [] if h[2]}; ALIAS = collections.defaultdict(set)   # some numbers carry letters or a former court in the register copy
 NEED = {company_bid("DE-HR", KEY(*h)) for r in R for h in r.get("hr") or [] if h[2]}; VATS = {"DE" + v for r in R for v in r.get("vat") or []}; HELD, BYVAT = collections.defaultdict(set), {}
 def names(t):
     b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
     for x in gzip.decompress(d).decode().split("\n") if d else []:
         m = re.match(r'\{"bid":"(co_[0-9a-f]{16})"', x)
+        q = RX.search(x) if m and b == "de-v1" else None
+        if q and f"{q[1]} {q[2]} {q[3]}" in PLAIN and m[1] not in NEED: e = json.loads(x); out.append((f"{q[1]} {q[2]} {q[3]}", (m[1], e.get("name")), None, "alias")); continue
         if m and (m[1] in NEED or '"DE-VAT:' in x):
             e = json.loads(x); out.append((e["bid"], e.get("name"), next((i[7:] for i in e.get("ids") or [] if i.startswith("DE-VAT:")), None), next((i[6:] for i in e.get("ids") or [] if i.startswith("DE-HR:")), None)))
     return out
 with ThreadPoolExecutor(4) as ex:
     for L in ex.map(names, [(b, i) for b in ("de-v1", "mastr-v1") for i in range(NS)]):
         for b, n, v, hr in L:
+            if hr == "alias": ALIAS[b].add(n); continue
             if b in NEED and n: HELD[b].add(n)
             if v in VATS and hr: BYVAT.setdefault(v, set()).add(hr)
 print("numbers on the pages", len(NEED), "held already", len(HELD), "VAT numbers held", len(BYVAT), flush=True)
@@ -67,6 +71,9 @@ for r in R:
     if not plain: st["several companies on one page"] += 1
     for h in H:
         n0 = KEY(*h); b = company_bid("DE-HR", n0); held = HELD.get(b)
+        if not held and n0 in ALIAS:
+            Q = [(x, nm) for x, nm in ALIAS[n0] if nm and fits({nm}, F or r.get("firms") or [], r["d"])]
+            if len(Q) == 1: b, held = Q[0][0], {Q[0][1]}; st["number held with an addition"] += 1
         if held:
             if not fits(held, F or r.get("firms") or [], r["d"]): st["number and name do not fit"] += 1; continue
             K = [f for f in F if fits(held, [f], "x.x")]; name = (K or sorted(held, key=len))[0]
