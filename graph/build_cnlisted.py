@@ -12,7 +12,7 @@ def lines(prefix):
             for l in gzip.decompress(store.get(k)).decode().split("\n"):
                 if l: yield json.loads(l)
 def nm(n): n = re.sub(r"\s+", " ", (n or "").replace("(", "（").replace(")", "）") if HAN.search(n or "") else n or "").strip(" .，,；;、"); return re.sub(r"\s", "", n) if HAN.search(n) and not re.search(r"[A-Za-z]{3}", n) else n
-AR = {x["c"]: x for x in lines(P + "ar25facts/")}; GU = list(lines(P + "facts/")); print("yearly reports", len(AR), "guarantee notices", len(GU), flush=True)
+AR = {x["c"]: x for x in lines(P + "ar25facts/")}; GU = list(lines(P + "facts/")); BD = list(lines(P + "bdfacts/")); print("bond reports", len(BD), end=" | "); print("yearly reports", len(AR), "guarantee notices", len(GU), flush=True)
 if not TEST and (len(AR) < 4000 or len(GU) < 3000): raise SystemExit("the filings are not all there: nothing written")
 # one name, one credit code: a name given two codes is left without one
 C = collections.defaultdict(collections.Counter); F = {}
@@ -136,6 +136,25 @@ for g in sorted(GU, key=lambda x: x["d"], reverse=True):
             elif h.startswith("人"): st["people who own"] += tie(person(h[1:], g["c"]), a, "controls" if p >= 25 else "holds_shares", key="own", role="Shareholder", share_pct=p if p >= 25 else None, pct=p if p < 25 else None, as_of=g["d"], conf=0.5, method="unresolved_local", ev=e)
             else:
                 z = firm(h, ev=e); st["other owners"] += tie(z[0], a, "controls" if p >= 25 else "holds_shares", key="own", role="Shareholder", share_pct=p if p >= 25 else None, pct=p if p < 25 else None, as_of=g["d"], conf=z[2], method=z[1], ev=e)
+byname_ = {n: c for c, n in names.items() if n}
+for x in BD:   # the groups behind listed bonds, most of them not listed themselves
+    n = nm(x.get("name") or "")
+    if not HAN.search(n) or not n.endswith("公司"): continue
+    if n in byname_ and byname_[n] in AR: st["bond issuers whose shares are listed"] += 1; continue
+    e = ev(x["u"], x["d"]); b, _, _ = firm(n, "中国", name_en=clean(x.get("en"))[:120] or None, ev=e); sc = f"BOND|{n}"; st["unlisted groups with bonds"] += 1; P_ = {}
+    for w, t in x["people"]: P_[w] = role(t)
+    hd = nm(x.get("head") or "")
+    if hd: P_[hd] = ", ".join(dict.fromkeys([*(P_.get(hd, "").split(", ") if P_.get(hd) else []), "Legal representative"]))
+    for w, t in P_.items(): st["directors and officers of unlisted groups"] += tie(person(w, sc), b, "officer_of", role=t, as_of=x["d"], conf=0.5, method="unresolved_local", ev=e)
+    for k in ("owner", "ctrl"):
+        if not x.get(k): continue
+        for w in re.split(r"[、；;]", x[k][0]):
+            w = nm(w); pc = x[k][1] if x[k][1] and 0 < x[k][1] <= 100 and not re.search(r"[、；;]", x[k][0]) else None
+            if len(w) < 2 or re.search(r"^(?:无|不适用|/|-|同|详见)", w): continue
+            if re.fullmatch(r"[\u4e00-\u9fff·]{2,4}", w) and not w.endswith(("公司", "集团", "政府")): a, m, cf = person(w, sc), "unresolved_local", 0.5
+            else: a, m, cf = firm(w, ev=e, **({"legal_form": "Public body"} if STATE.search(w) else {}))
+            if k == "owner": st["owners of unlisted groups"] += tie(a, b, "controls" if not pc or pc >= 25 else "holds_shares", key="own", role="Controlling shareholder", share_pct=pc if pc and pc >= 25 else None, pct=pc if pc and pc < 25 else None, as_of=x["d"], conf=cf, method=m, ev=e)
+            else: st["final controllers of unlisted groups"] += tie(a, b, "controls", key="ctrl", role="Final controller, as the company states it", as_of=x["d"], conf=cf, method=m, ev=e)
 for b, e in made.items():
     if HAN.search(e["name"]) and not e.get("name_en") and (r := cnname.render(e["name"])) and not HAN.search(r): e["name_en"] = r; e["name_en_by"] = "Buckingham's rendering, not the company's own"; st["English names rendered"] += 1
     W.put("entities", b, no(e)); st["companies"] += 1; st["in " + str(e.get("country"))] += 1
