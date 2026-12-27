@@ -63,8 +63,7 @@ def lines(b):   # one address a line, then the coin; forks of Bitcoin that share
         if re.search(r"(?i)\b(btc|bitcoin)\b(?! cash| sv| gold)|eth/erc20|tron|trc20|polygon|avalanche \(c", w): out += words(a.encode())
     return out
 # Binance is not read here: its robots file closes /bapi/ to every reader (seen 27 December 2026); what was kept before stays as it was
-LISTS = [("bitfinex", "https://raw.githubusercontent.com/bitfinexcom/pub/main/wallets.txt", lines, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today),
-         ("kucoin", "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", words, "2022-11-11")]
+LISTS = [("bitfinex", "https://raw.githubusercontent.com/bitfinexcom/pub/main/wallets.txt", lines, today), ("htx", "https://raw.githubusercontent.com/huobiapi/Tool-Node.js-VerifyAddress/main/snapshot/huobi_por.csv", sheet, today)]
 def pages(_):   # Bitstamp's own transparency feed, a hundred lines a page. Coins that share Bitcoin's address form are left out
     out, seen = [], set()
     for p in range(1, 60):
@@ -77,9 +76,21 @@ def pages(_):   # Bitstamp's own transparency feed, a hundred lines a page. Coin
 def reserve(b): return [x["address"] for x in json.loads(b).get("reserveAddresses", [])] if b else []
 def after(word): return lambda b: [a for a in words(b[b.find(word):]) if not a.startswith("0x")] if word in b else []
 def evmbtc(b): return [a for l in b.decode("utf8", "ignore").splitlines() for a in words(l.encode()) if re.search(r"(?i),(evm|btc|bitcoin|tron|trx|ethereum),", l)]
-LISTS += [("bitstamp", "https://www.bitstamp.net/api/v2/wallet_transparency/", pages, today), ("swissborg", "https://raw.githubusercontent.com/SwissBorg/pub/main/swissborg-wallets.csv", evmbtc, today), ("cex-io", "https://blog.cex.io/wallet-address-list", words, today),
-          ("flipster", "https://flipster.io/support/proof-of-reserves", words, today), ("coinbase", "https://www.coinbase.com/cbbtc/proof-of-reserves.json", reserve, today), ("circle", "https://www.circle.com/cirbtc", after(b"BTC reserve addresses"), today)]
+LISTS += [("swissborg", "https://raw.githubusercontent.com/SwissBorg/pub/main/swissborg-wallets.csv", evmbtc, today), ("cex-io", "https://blog.cex.io/wallet-address-list", words, today),
+          ("coinbase", "https://www.coinbase.com/cbbtc/proof-of-reserves.json", reserve, today), ("circle", "https://www.circle.com/cirbtc", after(b"BTC reserve addresses"), today)]
 URLS = {"okx": "https://www.okx.com/proof-of-reserves"}
+# Not read any more, seen 27 December 2026: Binance's robots file closes the feed; KuCoin's, Bitstamp's and Flipster's terms ask for a licence. What each published before stays with the day it was last seen
+KEPT = ("binance", "kucoin", "bitstamp", "flipster"); old_ = collections.Counter()
+for k in range(256):
+    d = store.get(f"src/chain/published/{k:02x}.jl.gz")
+    for l in gzip.decompress(d).decode().split("\n") if d else []:
+        if not l: continue
+        a, who, nets, f_, l_ = json.loads(l)
+        if who in KEPT: A[(who, a)] = {"net": set(nets), "last": l_, "first": f_}; old_[who] += 1
+print("kept from before", dict(old_), flush=True)
+if not sum(old_.values()): raise SystemExit("the list as it stands could not be read: nothing written")
+URLS.update({"binance": "https://www.binance.com/en/proof-of-reserves", "kucoin": "https://www.kucoin.com/blog/transparency-and-trust-a-detailed-list-of-kucoin-s-wallets-de", "bitstamp": "https://www.bitstamp.net/api/v2/wallet_transparency/", "flipster": "https://flipster.io/support/proof-of-reserves"})
+import published_more as more; LISTS += more.lists(); plain = good; good = lambda a: more.NETS.get(a) or more.NETS.get(key(a)) or plain(a)
 for who, u, read, day in LISTS:
     L = {(key(a), good(a)) for a in read(get(u))}; L = {x for x in L if x[1]}; new = 0
     for a, net in L:
