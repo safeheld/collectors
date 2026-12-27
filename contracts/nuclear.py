@@ -38,10 +38,10 @@ for uei, f in F.items():
     if tot < 1e7: st["under 10 million dollars"] += 1; continue
     OUT[company_bid("US-UEI", uei)] = {"name": f["name"], "systems": [s for s, _ in f["systems"].most_common()], "value": round(tot), "awards": len(f["ids"]), "first": f["first"], "last": f["last"] or None, "largest": {"what": f["top"][1], "value": round(f["top"][0]), "url": "https://www.usaspending.gov/award/" + f["top"][2]}}
     w = (ask(None, "https://api.usaspending.gov/api/v2/awards/" + urllib.parse.quote(f["top"][2], safe="") + "/") or {}).get("recipient") or {}; pu = str(w.get("parent_recipient_uei") or "").strip(); time.sleep(.3)
-    if re.fullmatch(r"[A-Z0-9]{12}", pu) and pu != uei and w.get("parent_recipient_name"): UP.setdefault(pu, [w["parent_recipient_name"], []])[1].append((tot, OUT[company_bid("US-UEI", uei)]))
+    if re.fullmatch(r"[A-Z0-9]{12}", pu) and pu != uei and w.get("parent_recipient_name"): UP.setdefault(pu, [w["parent_recipient_name"], []])[1].append((tot, OUT[company_bid("US-UEI", uei)], company_bid("US-UEI", uei)))
 for pu, (nm, L) in UP.items():   # the company at the top answers for the contracts of the companies it owns
-    b = company_bid("US-UEI", pu); o = OUT.setdefault(b, {"name": nm, "systems": [], "value": 0, "awards": 0, "first": min(x["first"] for _, x in L), "last": max((x["last"] or "" for _, x in L)) or None, "largest": max(L, key=lambda x: x[0])[1]["largest"]}); L.sort(key=lambda x: -x[0])
-    o["through"] = {"names": list(dict.fromkeys(x["name"] for _, x in L))[:6], "systems": list(dict.fromkeys(s for _, x in L for s in x["systems"])), "value": sum(v for v, _ in L), "largest": L[0][1]["largest"]}; st["companies at the top"] += 1
+    b = company_bid("US-UEI", pu); o = OUT.setdefault(b, {"name": nm, "systems": [], "value": 0, "awards": 0, "first": min(x["first"] for _, x, _z in L), "last": max((x["last"] or "" for _, x, _z in L)) or None, "largest": max(L, key=lambda x: x[0])[1]["largest"]}); L.sort(key=lambda x: -x[0])
+    o_ = [{"id": z, "name": x["name"], "systems": x["systems"], "value": v, "largest": x["largest"]} for v, x, z in L]; o["through"] = o_; st["companies at the top"] += 1
 print(dict(st)); print("companies", len(OUT), "value in all", round(sum(x["value"] for x in OUT.values()) / 1e9, 1), "billion dollars", flush=True)
 if len(OUT) < 15: raise SystemExit("too few companies: nothing written")
 if not TEST: store.put("src/serve/esg/nuclear.json", json.dumps({"as_of": DAY, "source": "us-usaspending", "from": "2018-10-01", "firms": OUT}).encode()); print("written")
