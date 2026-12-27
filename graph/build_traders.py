@@ -9,7 +9,7 @@ Never kept: street, telephone, tax band, income, any number of a person. People 
 import collections, csv, datetime, hashlib, hmac, io, os, re, sys, time, urllib.parse, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import one
 C = ARGS[0]; CC = C.upper(); ROOT = f"{C}-trader-v1"; st = collections.Counter(); BACK = (datetime.date.today() - datetime.timedelta(days=5 * 365 + 1)).isoformat(); OK = re.compile(r"(19|20)\d\d-(0[1-9]|1[0-2])-([0-2]\d|3[01])$")
-SALT = store.get("src/keys/trader.key") or b""
+SALT = store.get("src/fin/keys/trader.key") or b""
 if len(SALT) < 32: raise SystemExit("the secret for private traders' numbers is missing: nothing written")
 W = Trial(ROOT, ["entities", "ids"]) if TEST else core.Writer(ROOT, ["entities", "ids"]); seen = set(); T = os.environ.get("RUNNER_TEMP") or "/tmp"; by = collections.Counter()
 own = lambda n: hmac.new(SALT, f"{CC}|{n}".encode(), hashlib.sha256).hexdigest()[:24]
