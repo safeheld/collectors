@@ -8,4 +8,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { pass: "${{ fromJSON(inputs.passes || '[\"1\",\"2\",\"3\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/resolve.py ${{ matrix.pass }}
+      - if: matrix.pass != 'hr'
+        run: python3 graph/resolve.py ${{ matrix.pass }}
+      - if: matrix.pass == 'hr'
+        run: python3 graph/resolve_hr.py
