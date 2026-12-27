@@ -4,6 +4,8 @@ A stake of 50% or more, or none stated in a list of subsidiaries, is written as 
 import collections, gzip, json, os, re, sys, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 from concurrent.futures import ProcessPoolExecutor
+from legalname import legal
+LONG = {"GMBHCOKG": "GMBH CO KG", "AGCOKG": "AG CO KG", "SECOKG": "SE CO KG", "UGCOKG": "UG CO KG", "PTYLTD": "PTY LTD", "SPZOOSPK": "SPZOO SPK"}   # a register that writes the form out in full ("spółka z ograniczoną odpowiedzialnością") is read as the short form the reports use
 st = collections.Counter(); FORM = {"LIMITED": "LTD", "INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO", "AKTIENGESELLSCHAFT": "AG", "AKTIEBOLAG": "AB", "AKTIEBOLAGET": "AB", "OSAKEYHTIO": "OY", "AKTIESELSKAB": "AS", "ANPARTSSELSKAB": "APS"}
 ENDS = set("SAS SARL SRL SPA SA SAU SL SLU SNC SCA SE AG KG KGAA GMBH OHG EK NV BV BVBA CV AS APS KS PS ASA ANS AB OY OYJ LTD PLC LLP LLC INC CORP LP PTY PTE BHD KK SPZOO SKA SRO VOS DOO DD KFT ZRT NYRT RT OOO OU UAB SIA EOOD OOD EAD AD LDA LTDA AE EPE IKE UNIPESSOAL MBH CO".split())
 def words(n):   # "S. à r.l." and "Sp. z o.o." as one word each
@@ -41,7 +43,7 @@ for k, _ in store.ls("src/esef/groups/"):
                         if len(n) >= 8 and (n, c) not in seen: seen.add((n, c)); R.append((g["lei"], n, c, i, j, e, pct(text) if len([1 for y in w if y in ENDS]) < 4 else None, "Associates" in concept and "Subsidiar" not in concept)); WANT[n].append(len(R) - 1); st["names tried"] += 1
                     got = e
 print("groups", st["groups"], "names tried", st["names tried"], "different", len(WANT), flush=True)
-builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); SKIP = re.compile(r"^(resolve|exposure|news|cases|notices|events|br-one|au-one|usppp|usloans|epaorgs|fmcsa|nppes|labour|icij|esefgroups)")
+builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); SKIP = re.compile(r"^(resolve|exposure|news|cases|notices|events|(br|au|ru|ua|cz|sk|ro|dk)-one|coshops|places|krsell|krins|krshops|mxshops|ecruc|usppp|usloans|epaorgs|fmcsa|nppes|labour|icij|esefgroups)")
 builds = [b for b in builds if not SKIP.match(b)]; GONE = re.compile(r"dissol|closed|ceased|struck|removed|no longer|inactive|liquidat|terminat|merged", re.I)
 def scan(i):
     out = {}
@@ -52,8 +54,9 @@ def scan(i):
             e = json.loads(l)
             if not e.get("ids") or e.get("one_person") or e.get("historic") or e.get("dissolved") or GONE.search(str(e.get("status") or "")): continue
             for nm in {e.get("name"), e.get("name_en")} - {None}:
-                n = " ".join(words(nm))
-                if n in WANT: out[(n, (e.get("country") or "")[:2], e["bid"])] = 1
+                k, f = legal((e.get("country") or "")[:2], nm)
+                for n in {" ".join(words(nm)), f"{k} {LONG.get(f, f)}" if k and f else None} - {None}:
+                    if n in WANT: out[(n, (e.get("country") or "")[:2], e["bid"])] = 1
     return list(out)
 HIT = collections.defaultdict(lambda: collections.defaultdict(set))
 with ProcessPoolExecutor(4) as ex:
