@@ -1,18 +1,19 @@
-"""People who trade in their own name, from tax and commercial registers their own authority publishes whole. One build a country: ar-trader-v1, pe-trader-v1, ec-trader-v1, do-trader-v1, se-trader-v1, co-trader-v1, tw-trader-v1, md-trader-v1.
+"""People who trade in their own name, from tax and commercial registers their own authority publishes whole. One build a country: ar-trader-v1, pe-trader-v1, ec-trader-v1, do-trader-v1, se-trader-v1, co-trader-v1, tw-trader-v1, md-trader-v1, de-trader-v1.
  ar ARCA, Argentina: the file every buyer uses to check a supplier's tax standing, renewed weekly (https://www.arca.gob.ar/genericos/cInscripcion/archivoCompleto.asp). Law 27.275, article 2: public information may be reused and passed on freely. Its companies are kept too: the register of companies does not say who still trades
  pe SUNAT, Peru: reduced register, renewed daily, and the monthly open data file (https://www.datosabiertos.gob.pe, Open Data Commons Attribution): only those the second file calls a person WITH a business
  ec Servicio de Rentas Internas, Ecuador (as ecruc-v1, CC BY 4.0): the traders ecruc-v1 leaves out because they have no separate business name
  do DGII, Dominican Republic (as ecmd-v1): persons on the list of those who carry on a business      se Bolagsverket, Sweden (as se-v1): registered sole traders      co Confecamaras, Colombia (as coshops-v1, CC BY-SA 4.0): registered traders without a shop
- tw Ministry of Finance, Taiwan (as ww-v1): sole proprietorships      md Public Services Agency, Moldova (as ecmd-v1): individual enterprises and farms
+ tw Ministry of Finance, Taiwan (as ww-v1): sole proprietorships      md Public Services Agency, Moldova (as ecmd-v1): individual enterprises and farms      de OffeneRegister (as de-v1, CC BY 4.0), registered merchants with their owner, as read from the courts between 2017 and early 2019
 Kept: everybody trading today, and whoever stopped within five years where the file gives the time: that is how far back a check under money laundering law looks. Name, status, first and last day, town, trade.
 A private trader's tax number is that person's identity number. It is never written: the record's own number is made from it with a secret that is kept outside this code, so that whoever already holds the number can ask for exactly this trader and nobody can read the number back.
-Never kept: street, telephone, tax band, income, any number of a person. People registered as members of a cooperative or under a social scheme are left out. Prints counts only.   Usage: build_traders.py ar|pe|ec|do|se|co|tw|md [test]"""
+Never kept: street, telephone, tax band, income, any number of a person. People registered as members of a cooperative or under a social scheme are left out. Prints counts only.   Usage: build_traders.py ar|pe|ec|do|se|co|tw|md|de [test]"""
 import collections, csv, datetime, hashlib, hmac, io, os, re, sys, time, urllib.parse, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import one
 C = ARGS[0]; CC = C.upper(); ROOT = f"{C}-trader-v1"; st = collections.Counter(); BACK = (datetime.date.today() - datetime.timedelta(days=5 * 365 + 1)).isoformat(); OK = re.compile(r"(19|20)\d\d-(0[1-9]|1[0-2])-([0-2]\d|3[01])$")
 SALT = store.get("src/fin/keys/trader.key") or b""
 if len(SALT) < 32: raise SystemExit("the secret for private traders' numbers is missing: nothing written")
-W = Trial(ROOT, ["entities", "ids"]) if TEST else core.Writer(ROOT, ["entities", "ids"]); seen = set(); T = os.environ.get("RUNNER_TEMP") or "/tmp"; by = collections.Counter()
+KINDS = ["entities", "ids", *(["links"] if C == "de" else [])]; W = Trial(ROOT, KINDS) if TEST else core.Writer(ROOT, KINDS); seen = set(); T = os.environ.get("RUNNER_TEMP") or "/tmp"; by = collections.Counter()
+LASTB = [None]
 own = lambda n: hmac.new(SALT, f"{CC}|{n}".encode(), hashlib.sha256).hexdigest()[:24]
 title = lambda s: s.title().replace(" De La ", " de la ").replace(" De Los ", " de los ").replace(" De ", " de ").replace(" Del ", " del ").replace(" Y ", " y ") if s.isupper() else s
 dmy = lambda s: (lambda m: f"{m[3]}-{m[2]}-{m[1]}" if m else None)(re.match(r"(\d\d)/(\d\d)/((?:19|20)\d\d)$", s or ""))
@@ -23,7 +24,7 @@ def put(n, name, src, url, start=None, end=None, status="Active", day=None, numb
     if b in seen: st["twice"] += 1; return
     seen.add(b); e = one.guard(no({"bid": b, "kind": "company", "one_person": True, "name": title(name), "ids": [":".join(number)] if number else None, "identity": None if number else "number_withheld", "country": CC, "status": status, "founded": start, "ended": end, **kw, "ev": {"src": src, "seen": day or DAY, "url": url}}), st)
     if not e: st["left out by the privacy guard"] += 1; return
-    W.put("entities", b, e)
+    W.put("entities", b, e); LASTB[0] = b
     if number: W.put("ids", b, {"id": ":".join(number), "bid": b, "method": "official_id"})
     st["private traders"] += 1; st["trading" if status == "Active" else "stopped, or stopped for a time"] += 1; by[kw.get("region") or kw.get("legal_form") or "-"] += 1
 def ar():
@@ -149,7 +150,27 @@ def md():   # the state number of an enterprise (thirteen digits that begin with
         end = d10(r[10])
         if end and end < BACK: st["stopped more than five years ago: left out"] += 1; continue
         ad = [x.strip() for x in r[4].split(",")]; put(None, r[2], "md-asp", "https://dataset.gov.md", d10(r[1]), end, "Ended" if end else "Active", day, number=("MD-IDNO", n), legal_form="Farm run by one household" if "TARANEASCA" in f else "Individual enterprise", city=(ad[1] if len(ad) > 1 and ad[0].startswith("MD-") else ad[0]).title()[:40] or None)
-{"ar": ar, "pe": pe, "ec": ec, "do": do, "se": se, "co": co, "tw": tw, "md": md}[C]()
+def de():   # registered merchants (eingetragener Kaufmann, e.K.): a commercial register entry, open to everybody, that names its owner. Those struck off before the file was read are older than five years
+    import bz2, subprocess
+    F = f"{T}/de.bz2"; MONTHS = "January February March April May June July August September October November December".split(); SOLE = re.compile(r"\bE\.? ?K(FM|FR|FFR)?\.?(\s*[,(]|$)|\bEINGETRAGENER? KAUF(MANN|FRAU)", re.I)
+    for t in range(20):
+        subprocess.run(["curl", "-sSL", "-C", "-", "--retry", "3", "-A", UA, "-o", F, "https://daten.offeneregister.de/de_companies_ocdata.jsonl.bz2"])
+        if os.path.exists(F) and os.path.getsize(F) >= 260_455_433: break
+        time.sleep(10)
+    else: raise SystemExit("file not complete")
+    for line in bz2.open(F, "rt", encoding="utf-8"):
+        if '"Inhaber"' not in line and not re.search(r"e\.? ?K|Kaufmann|Kauffrau", line, re.I): continue
+        r = json.loads(line); a = r.get("all_attributes") or {}; n0 = clean(a.get("native_company_number")); nm = clean(r.get("name")); off = [o for o in r.get("officers") or [] if o.get("position") == "Inhaber" and not o.get("end_date") and len(clean(o.get("name"))) > 4]
+        if not n0 or not (SOLE.search(nm) or off): continue
+        st["read"] += 1; ret = (r.get("retrieved_at") or "")[:7]; asof = f"{MONTHS[int(ret[5:7]) - 1]} {ret[:4]}" if re.match(r"\d{4}-\d\d$", ret) else "2019"
+        if r.get("current_status") != "currently registered": st["struck off before 2019: left out"] += 1; continue
+        n = st["private traders"]; put(None, nm, "de-offeneregister", "https://offeneregister.de", status=f"Registered (as read in {asof})", day=ret or "2019-02", number=("DE-HR", n0), legal_form="Registered merchant", city=clean(a.get("registered_office")) or None)
+        if st["private traders"] == n: continue
+        ev = {"src": "de-offeneregister", "seen": ret or "2019-02"}
+        for o in off[:2]:
+            on = clean(o["name"]); x = person_bid(f"DE-PERSON-LOCAL:{n0.upper()}|{' '.join(norm(on)) or on}"); W.put("entities", x, {"bid": x, "kind": "person", "name": on, "method": "unresolved_local"}); st["owners named"] += 1
+            link(W, {"from": x, "to": LASTB[0], "type": "controls", "share_pct": 100 if len(off) == 1 else None, "control": ["sole owner of the business"], "role": "Owner (registered merchant)", "status": "active", "basis": "source_states", "conf": 0.9, "method": "register_number", "ev": ev})
+{"ar": ar, "pe": pe, "ec": ec, "do": do, "se": se, "co": co, "tw": tw, "md": md, "de": de}[C]()
 print(C, dict(st), by.most_common(6), flush=True)
-if not TEST and st["private traders"] < {"ar": 4_000_000, "pe": 2_200_000, "ec": 800_000, "do": 80_000, "se": 300_000, "co": 500_000, "tw": 300_000, "md": 20_000}[C]: raise SystemExit("too few: nothing written")
+if not TEST and st["private traders"] < {"ar": 4_000_000, "pe": 2_200_000, "ec": 800_000, "do": 80_000, "se": 300_000, "co": 500_000, "tw": 300_000, "md": 20_000, "de": 50_000}[C]: raise SystemExit("too few: nothing written")
 W.close(dict(st))

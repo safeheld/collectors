@@ -17,8 +17,8 @@ if os.environ.get("BK_READ") == "live":   # the read route our own test service 
 else:
     from core import store; get = store.get
 A = [a for a in sys.argv[1:]]; WANT = int(A.pop(0)) if A and A[0].isdigit() else 25000
-B = A or [f"br-one-v1-{i}" for i in range(4)] + ["au-one-v1", "ru-one-v1", "ua-one-v1", "cz-one-v1", "dk-one-v1", "sk-one-v1", "ro-one-v1", "coshops-v1", *(f"{c}-trader-v1" for c in ("ar", "pe", "ec", "do", "se", "co", "tw", "md")), "fr-full-v1", "us2-v1"]
-IDS = {"BR-CNPJ": r"\d{8}", "AU-ABN": r"\d{11}", "FR-SIREN": r"\d{9}", "US-IA": r"\d{1,8}", "RU-OGRNIP": r"\d{15}", "UA-FOP": r"\d{1,9}", "CZ-ICO": r"\d{8}", "DK-CVR": r"\d{8}", "SK-ICO": r"\d{8}", "RO-ONRC": r"F\d{1,2}/\d+/\d{4}", "CO-MAT": r"\d{1,2}-\d+", "AR-CUIT": r"3[034]\d{9}", "TW-BAN": r"\d{8}", "MD-IDNO": r"1\d{12}"}
+B = A or [f"br-one-v1-{i}" for i in range(4)] + ["au-one-v1", "ru-one-v1", "ua-one-v1", "cz-one-v1", "dk-one-v1", "sk-one-v1", "ro-one-v1", "coshops-v1", *(f"{c}-trader-v1" for c in ("ar", "pe", "ec", "do", "se", "co", "tw", "md", "de")), "fr-full-v1", "us2-v1"]
+IDS = {"BR-CNPJ": r"\d{8}", "AU-ABN": r"\d{11}", "FR-SIREN": r"\d{9}", "US-IA": r"\d{1,8}", "RU-OGRNIP": r"\d{15}", "UA-FOP": r"\d{1,9}", "CZ-ICO": r"\d{8}", "DK-CVR": r"\d{8}", "SK-ICO": r"\d{8}", "RO-ONRC": r"F\d{1,2}/\d+/\d{4}", "CO-MAT": r"\d{1,2}-\d+", "AR-CUIT": r"3[034]\d{9}", "TW-BAN": r"\d{8}", "MD-IDNO": r"1\d{12}", "DE-HR": r".{4,60}"}
 FILES = 8   # the sample is spread over eight files, more where a build is small; a file is chosen by a scrambled number, so any stretch of it is a fair part of the build
 bad = 0
 for b in B:

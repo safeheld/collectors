@@ -1,11 +1,11 @@
 name: Graph build, private traders of six more registers
-on: { workflow_dispatch: { inputs: { what: { default: '["ar","pe","ec","do","se","co","tw","md"]' } } }, schedule: [{ cron: "23 3 11 * *" }] }
+on: { workflow_dispatch: { inputs: { what: { default: '["ar","pe","ec","do","se","co","tw","md","de"]' } } }, schedule: [{ cron: "23 3 11 * *" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 240
-    strategy: { fail-fast: false, matrix: { c: "${{ fromJSON(inputs.what || '[\"ar\",\"pe\",\"ec\",\"do\",\"se\",\"co\",\"tw\",\"md\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { c: "${{ fromJSON(inputs.what || '[\"ar\",\"pe\",\"ec\",\"do\",\"se\",\"co\",\"tw\",\"md\",\"de\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages openpyxl; python3 graph/build_traders.py ${{ matrix.c }}
