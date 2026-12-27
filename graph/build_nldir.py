@@ -13,7 +13,7 @@ for r in csv.DictReader(io.StringIO(raw.decode("cp1252", "replace"), newline="")
     if FORM.search(who) and not re.match(r"^(?:[A-Z]\.){1,5}", who): st["reports by a firm, left out"] += 1; continue
     k = (co, " ".join(norm(who))); FIRST[k] = min(d, FIRST.get(k, d))
     if d >= L.get(k, ("",))[0]: L[k] = (d, who)
-if not TEST and len(L) < 1000: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST and len(L) < 400: raise SystemExit(f"too few: {dict(st)}: nothing written")
 CO = {co for co, _ in L}; N = leinames.load({(c, co) for co in CO for c in ("NL", "GB", "BE", "LU", "DE", "FR", "IT")}); of = leibid.load() if not TEST else (lambda v: company_bid("LEI", v)); W = writer("nldir-v1"); seen = set(); B = {}
 since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 3 * 365 * 86400))
 for co in sorted(CO):

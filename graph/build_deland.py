@@ -10,7 +10,7 @@ if not ARGS:
     F = [(str(x.get("last_modified") or x.get("created") or ""), re.sub(r"\D", "", p["title"]), x["url"]) for p in json.loads(curl(CAT, 120))["result"]["results"] if p["title"].startswith("Beteiligungsdaten des Landes Berlin") for x in p["resources"] if x["url"].endswith(".csv")]
     URL = sorted(F, key=lambda f: (f[1], f[0]))[-1][2]
 raw = open(ARGS[0], "rb").read() if ARGS else curl(URL, 300); URL = URL or "https://www.berlin.de/sen/finanzen/service/daten/beteiligungsbericht_30092026.csv"
-R = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter=";")); NEED = {"unternehmen", "anteil", "geschaeftsfuehrung", "kontrollgremium", "umsatz", "ort"}
+R = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), delimiter=";")); R = [{re.sub(r"(?: in (?:Mio\. EUR|Prozent)| \(.*\))$", "", str(k)): v for k, v in r.items()} for r in R]; NEED = {"unternehmen", "anteil", "geschaeftsfuehrung", "kontrollgremium", "umsatz", "ort"}
 if not R or NEED - set(R[0]): raise SystemExit(f"columns have changed, nothing written: {list(R[0]) if R else None}")
 if not TEST and len(R) < 40: raise SystemExit(f"only {len(R)} companies: nothing written")
 m = re.search(r"(\d{4})-(\d\d)-(\d\d)", URL) or re.search(r"(\d\d)(\d\d)(\d{4})", URL); asof = "-".join(m.groups() if len(m[1]) == 4 else m.groups()[::-1]) if m else DAY
