@@ -1,0 +1,15 @@
+name: Latin America tax registers
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "JSON list", default: '["look ar","look pe","look peopen","look py","look do"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what) }}" } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q orjson
+      - run: python3 registers/latam.py ${{ matrix.what }}
