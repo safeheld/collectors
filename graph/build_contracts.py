@@ -60,12 +60,13 @@ def scan(t):
                 if k and k in WN: out.append(("L" if gl else "R", k, e["bid"]))
     return out
 def main():
-    st = collections.Counter(); us, sub, par, uei = {}, {}, {}, {}
-    for y in range(2018, 2027):
+    st = collections.Counter(); us, sub, par, uei, own = {}, {}, {}, {}, {}
+    for y in range(2018, 2028):
         for x in rd(f"src/notices/contracts/us/usasp-{y}.tsv.gz"):
             if len(x) < 12 or not re.match(r"[A-Z0-9]{12}$", x[2]): continue
             if x[2] not in uei or x[11] > uei[x[2]][2]: uei[x[2]] = (x[1], ISO3.get(x[7], None), x[11])
             if x[3] and x[3] != x[2] and re.match(r"[A-Z0-9]{12}$", x[3]): par[x[2]] = (x[3], x[4], x[11])
+            elif x[3] == x[2] and x[11] > own.get(x[2], ""): own[x[2]] = x[11]   # it names itself as the top: no company above it was reported
             add(us, (x[2], x[5], "contract" if x[0] == "contracts" else "grant"), f(x[8]), int(f(x[9])), x[10], x[11])
     h = None
     for x in rd("src/notices/contracts/us/subawards.tsv.gz"):
@@ -148,7 +149,8 @@ def main():
     B = lambda u: company_bid("US-UEI", u); used = {u for k in us for u in k[:1]} | {u for k in sub for u in k}; used |= {par[u][0] for u in used if u in par}
     J = {}   # a large contractor has one federal ID per site: its awards are added up on the one company they belong to
     for u in (used & uei.keys()) - person:
-        nm, c, _ = uei[u]; b = B(u); W.put("entities", b, {k: v for k, v in {"bid": b, "kind": "company", "name": nm, "ids": ["US-UEI:" + u], "country": c or None, "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}}.items() if v}); W.put("ids", b, {"id": "US-UEI:" + u, "bid": b, "method": "official_id"}); st["us_recipients"] += 1
+        nm, c, _ = uei[u]; b = B(u); W.put("entities", b, {k: v for k, v in {"bid": b, "kind": "company", "name": nm, "ids": ["US-UEI:" + u], "country": c or None, "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}}.items() if v}); alone = own.get(u, "") > (par[u][2] if u in par else ""); st["us_recipients_naming_no_parent"] += alone
+        if alone: W.put("links", b, {"from": b, "to": b, "type": "event", "event": "no_parent_reported", "from_date": own[u][:10], "status": "recorded", "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}}); W.put("ids", b, {"id": "US-UEI:" + u, "bid": b, "method": "official_id"}); st["us_recipients"] += 1
         t = U.get(usname(nm)) if c in ("US", None) else None
         if c and c != "US": k = key(c, nm); t = R[k] if k in R else L.get(k)
         if t: J[u] = t

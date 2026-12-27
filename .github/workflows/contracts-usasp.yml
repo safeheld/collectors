@@ -1,0 +1,12 @@
+name: US federal awards, by budget year
+on: { workflow_dispatch: { inputs: { years: { default: '["2026","2027"]' } } }, schedule: [{ cron: "23 6 12 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  year:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { y: "${{ fromJSON(inputs.years || '[\"2026\",\"2027\"]') }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - run: python3 contracts/usasp.py ${{ matrix.y }}
