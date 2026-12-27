@@ -61,12 +61,24 @@ def hkma():   # websites, messages and accounts that copy a bank. The Authority'
         k0 += len(R)
         if len(R) < 1000: break
     emit("hkma", "HKMA Hong Kong list of fake bank websites", "HK", "https://www.hkma.gov.hk/eng/smart-consumers/beware-of-fraudsters/", out)
+def ie():   # free to reuse without asking, subject to the bank's own notice (centralbank.ie/fns/re-use-of-public-sector-information)
+    u = "https://www.centralbank.ie/regulation/how-we-regulate/authorisation/unauthorised-firms/search-unauthorised-firms"; t = get(u, text=True); out = []
+    for nm, land, d, link in re.findall(r'"firmName": decodeTitle\("(.*?)"\),\s*"country": "(.*?)",\s*"warningDate": "(.*?)".*?"url": decodeTitle\("(.*?)"\)', t, re.S):
+        m = re.match(r"(\d\d)/(\d\d)/(\d{4})", d); nm = html.unescape(nm); fake = bool(re.search(r"\bclone\b", nm, re.I)); nm = re.sub(r"(?i)\s*\((?:clone)\)", "", nm)
+        for x in re.split(r"\s+(?:and/or|/)\s+", nm): out.append((x, "Imposter of a genuine firm" if fake else "Unauthorised firm", f"{m[3]}-{m[2]}-{m[1]}" if m else "", hosts(x), "", link))
+    emit("ie", "Central Bank of Ireland warnings", "IE", u, out)
+def it():   # reuse for information with the source named (consob.it, legal information): each notice names the firm in quotation marks and its websites in brackets
+    u = "https://www.consob.it/web/consob-and-its-activities/warnings/latests"; t = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<script.*?</script>|<style.*?</style>", "", get(u, text=True)))); t = re.sub(r"\s+", " ", t); out = []
+    M = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}; P = [(m.start(), f"{m[3]}-{M[m[2].lower()]:02d}-{int(m[1]):02d}") for m in re.finditer(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (\d{4})\b", t)]
+    for m in re.finditer(r'["\u201c]([^"\u201c\u201d]{2,90})["\u201d]\s*[\u2013-]?\s*\(([^()]{0,400}?(?:website|site|page|https?)[^()]{0,400})\)', t):
+        day = next((d for i, d in reversed(P) if i <= m.start()), ""); hs = hosts(m[2]); out += [(m[1], "Firm without authorisation; website blocked in Italy", day, hs, "", "")] if hs else []
+    emit("it", "CONSOB Italy warnings", "IT", u, out)
 def main():
     try: old = [json.loads(l) for l in gzip.decompress(store.get("src/watchlists/warnings_more.jl.gz")).decode().split("\n") if l]
     except Exception: old = []
     had = collections.defaultdict(list)
     for r in old: had[r[1]].append(r)
-    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma"]:
+    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma", "ie", "it"]:
         try: globals()[c]()
         except Exception as e: print("NOT READ", c, type(e).__name__, flush=True)
     for reg, R in had.items():
