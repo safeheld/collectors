@@ -5,7 +5,7 @@ and a pause as long as it asks for. Prints counts only.   Usage: uk_gazette_law.
 import collections, datetime, gzip, json, os, subprocess, sys, time, zoneinfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from chunks import store
 import gazparse
-UA = "Buckingham-Register-Reader/1.0 (https://www.buckinghamcapitalconsulting.com/data; data@buckinghamcapitalconsulting.com)"
+UA = "Buckingham-Register-Reader/1.0 (https://www.buckinghamcapitalconsulting.com/data)"
 LDN = zoneinfo.ZoneInfo("Europe/London"); P = "src/uk-gaz/"; MOST = int(sys.argv[1]) if len(sys.argv) > 1 else 2000; last = 0.0
 def night():   # ten minutes' margin at each end
     t = datetime.datetime.now(LDN); m = t.hour * 60 + t.minute; return m >= 21 * 60 or m < 6 * 60 + 50
