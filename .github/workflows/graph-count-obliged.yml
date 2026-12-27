@@ -1,0 +1,13 @@
+name: Count the firms money laundering laws cover
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 30G /more.swap && sudo chmod 600 /more.swap && sudo mkswap /more.swap >/dev/null && sudo swapon /more.swap || true
+          pip install -q --break-system-packages numpy && python3 graph/count_obliged.py
