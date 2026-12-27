@@ -1,0 +1,37 @@
+"""pttour-v1: Portugal's licensed tourism businesses: hotels and other establishments with their owner and operator, tourist activity firms and travel agencies, with the person where the licence holder is a person. Source: Turismo de Portugal, open data,
+https://dadosabertos.turismodeportugal.pt ; Creative Commons Attribution 4.0. Whole registers in one call each from https://geo.turismodeportugal.pt/server/rest/services/TDP . Fetches them itself; street addresses and e-mail are not even asked for.
+The files print no company number: a business is known by its register number and its holder by name. Prints counts only.   Usage: build_pttour.py [test]"""
+import collections, json, os, re, sys, unicodedata, urllib.parse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
+G = "https://geo.turismodeportugal.pt/server/rest/services/TDP/"; st = collections.Counter(); W = writer("pttour-v1"); done = set()
+def layer(p, f): return [x["attributes"] for x in json.loads(curl(f"{G}{p}/query?" + urllib.parse.urlencode({"where": "1=1", "outFields": f, "returnGeometry": "false", "f": "json"}), 300))["features"]]
+FIRST = set("""ABEL ABILIO ADELAIDE ADELINO ADELIA ADRIANA ADRIANO AFONSO AGOSTINHO AIDA ALBANO ALBERTINA ALBERTO ALBINO ALCINO ALDA ALEXANDRA ALEXANDRE ALEXANDRINA ALFREDO ALICE ALINE ALVARO AMADEU AMANDIO AMELIA AMERICO AMILCAR ANA ANABELA ANDRE ANDREA ANDREIA ANGELA ANGELINA ANGELO ANIBAL ANTONIA ANTONIO ARLINDO ARMANDO ARMINDO ARNALDO ARTUR AUGUSTO AURELIO AURORA BARBARA BEATRIZ BELMIRO BENJAMIM BERNARDINO BERNARDO BRUNA BRUNO CAMILA CARINA CARLA CARLOS CARMEN CAROLINA CATARINA CATIA CECILIA CELESTE CELESTINO CELIA CELSO CESAR CLARA CLAUDIA CLAUDIO CONCEICAO CONSTANTINO CRISTIANA CRISTIANO CRISTINA CRISTOVAO DANIEL DANIELA DAVID DEBORA DELFIM DEOLINDA DIANA DIOGO DOMINGOS DUARTE DULCE EDGAR EDMUNDO EDUARDA EDUARDO ELIAS ELISA ELISABETE ELSA ELVIRA EMANUEL EMILIA EMILIO ERNESTO ESTER EUGENIA EUGENIO EVA FABIO FATIMA FELICIANO FELIPE FERNANDA FERNANDO FILIPA FILIPE FILOMENA FLAVIO FLORBELA FRANCISCA FRANCISCO FREDERICO GABRIEL GABRIELA GASPAR GERALDO GIL GILBERTO GLORIA GONCALO GRACA GRACINDA GUALTER GUIDA GUILHERME GUSTAVO HELDER HELENA HELIO HENRIQUE HERCULANO HERMINIO HORACIO HUGO HUMBERTO IDALINA ILDA INES IRENE ISABEL ISAURA IVO IVONE JACINTO JAIME JERONIMO JESSICA JOANA JOAO JOAQUIM JOAQUINA JOEL JORGE JOSE JUDITE JULIA JULIANA JULIO LAURA LAURINDA LEANDRO LEONARDO LEONEL LEONOR LIDIA LIGIA LILIANA LINO LISETE LOURDES LOURENCO LUCIA LUCIANO LUCILIA LUDOVINA LUIS LUISA LURDES MADALENA MAFALDA MANUEL MANUELA MARCELO MARCIA MARCIO MARCO MARCOS MARGARIDA MARIA MARIANA MARILIA MARINA MARIO MARISA MARLENE MARTA MARTIM MARTINHO MATILDE MAURICIO MAURO MICAEL MIGUEL MILTON MONICA NATALIA NATERCIA NELIA NELSON NICOLAU NOEMIA NORBERTO NUNO OCTAVIO ODETE OLGA OLINDA ORLANDO OSCAR OSVALDO OTILIA PALMIRA PATRICIA PAULA PAULO PEDRO RAFAEL RAFAELA RAMIRO RAQUEL RAUL REGINA REINALDO RENATO RICARDO RITA ROBERTO RODOLFO RODRIGO ROGERIO ROMEU ROSA ROSALINA RUBEN RUI RUTE SALVADOR SAMUEL SANDRA SANDRO SARA SEBASTIAO SERAFIM SERGIO SILVIA SILVINO SIMAO SOFIA SONIA SUSANA TANIA TELMA TELMO TEODORO TERESA TIAGO TOMAS VALDEMAR VALENTIM VALERIA VANESSA VASCO VERA VERONICA VICENTE VICTOR VIRGILIO VIRGINIA VITOR VITORINO XAVIER ZELIA ZULMIRA""".split())
+NOT = re.compile(r"\b(LDA|LIMITADA|SA|S A|SGPS|UNIPESSOAL|SOCIEDADE|SOC|EIRL|CRL|COOPERATIVA|ASSOCIACAO|FUNDACAO|CLUBE|CAMARA|MUNICIPIO|JUNTA|EMPRESA|HERDEIROS|HERANCA|CABECA|FILHOS?|IRMAOS?|COMPANHIA|CIA|TURISMO|TURISTICAS?|TOURS?|TRAVEL|VIAGENS|HOTEL|HOTEIS|CASA|QUINTA|MONTE|HERDADE|RURAL|EVENTOS|AVENTURA|SURF|SCHOOL|ESCOLA|BOAT|SAILING|YACHT|DIVING|ACTIVITIES|EXPERIENCES?|GROUP|GRUPO|INVESTIMENTOS?|IMOBILIARIA|EXPLORACAO|LTD|LLC|GMBH|SL|BV|SARL|FUNDO|BANCO|PAROQUIA|SANTA CASA|MISERICORDIA)\b")
+up = lambda s: re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9 ]", " ", unicodedata.normalize("NFD", s.upper()).encode("ascii", "ignore").decode())).strip()
+def is_person(n):
+    u = up(n); w = u.split(); return 2 <= len(w) <= 8 and w[0] in FIRST and not NOT.search(u) and not re.search(r"\d|[&,/(–]", n)
+title = lambda n: " ".join(x.lower() if x.lower() in ("de", "da", "do", "das", "dos", "e") else x.title() for x in n.split()) if n.isupper() or n.islower() else n
+def holder(n, reg, ev):   # a person stays with this one register entry; a company is known by its name
+    if is_person(n):
+        x = person_bid(f"PT-LOCAL:{reg}|{' '.join(sorted(norm(n)))}"); r = {"bid": x, "kind": "person", "name": title(n), "method": "unresolved_local"}; how = ("unresolved_local", 0.85)
+    else: x = company_bid("PT-NAME", " ".join(norm(n))); r = {"bid": x, "kind": "company", "name": n, "country": "PT", "identity": "unresolved", "ev": ev}; how = ("name", 0.6)
+    if x not in done: done.add(x); W.put("entities", x, r); st["holders, companies" if r["kind"] == "company" else "holders, people"] += 1
+    return x, how, r["kind"]
+CAT = [("ET", "OpenData_ETExistentes/MapServer/0", "NrRNET", "NrRNET,Denominacao,EntProprietaria,EntExploradora,TipologiaET,Website,Concelho,DataTituloValAbert", "PT-RNET", "Licensed tourist establishment"),
+       ("AAT", "OpenData_AAT/MapServer/8", "NrRNAAT", "NrRNAAT,Denominacao,Marcas,Tipologia,Website,Concelho", "PT-RNAAT", "Licensed tourist activity business"), ("AVT", "OpenData_AVT/MapServer/9", "NrRNAVT", "NrRNAVT,Denominacao,Marca,Website,Concelho", "PT-RNAVT", "Licensed travel agency")]
+for k, path, ID, F, NS2, act in CAT:
+    ev = {"src": "pt-turismo", "seen": DAY, "url": "https://dadosabertos.turismodeportugal.pt"}; R = {}
+    for r in layer(path, F): R.setdefault(clean(r[ID]), r)   # one row an office: the first is kept
+    for i, r in sorted(R.items()):
+        n = clean(r["Denominacao"]); web = clean(r.get("Website")).lower(); web = web if re.fullmatch(r"(https?://)?[\w.-]+\.[a-z]{2,}(/\S*)?", web) else None
+        if not i or len(n) < 3: st["no name or number"] += 1; continue
+        b = company_bid(NS2, i); brand = clean(r.get("Marcas") or r.get("Marca")); same = k != "ET"; one = same and is_person(n)
+        W.put("entities", b, no({"bid": b, "kind": "company", "name": title(n) if one else n, "trade_name": brand[:120] or None, "ids": [f"{NS2}:{i}"], "country": "PT", "city": clean(r.get("Concelho")), "activity": act, "one_person": one or None, "legal_form": "Sole trader" if one else None, "website": web, "ev": ev}))
+        W.put("ids", b, {"id": f"{NS2}:{i}", "bid": b, "method": "official_id"}); st[act] += 1; got = set()
+        for who, role in ([(clean(r["EntProprietaria"]), "Owner of the establishment"), (clean(r["EntExploradora"]), "Operator of the establishment")] if k == "ET" else [(n, "Owner, sole trader")] if one else []):
+            if len(who) < 4 or up(who) in got: continue
+            if not is_person(who) and not NOT.search(up(who)) and not re.search(r"[\d&]|(?i:turistic|empreendiment|explora|hotel|invest|constru|imobili|gest[aã]o|universidade|instituto|santa)", who): st["holder unclear, person or firm, left out"] += 1; continue
+            got.add(up(who)); x, (m, cf), kind = holder(who, f"{NS2}:{i}", ev); st[f"{role}: {kind}"] += 1
+            link(W, {"type": "controls", "from": x, "to": b, "role": role, "status": "active", "basis": "source_states", "conf": cf, "method": m, "ev": ev})
+if not TEST and sum(v for a, v in st.items() if a.startswith("Licensed")) < 12000: raise SystemExit(f"too few: {dict(st)}: nothing written")
+W.close(dict(st))
