@@ -1,11 +1,12 @@
-"""People who trade in their own name, from tax and commercial registers their own authority publishes whole. One build a country: ar-trader-v1, pe-trader-v1, ec-trader-v1, do-trader-v1, se-trader-v1, co-trader-v1.
+"""People who trade in their own name, from tax and commercial registers their own authority publishes whole. One build a country: ar-trader-v1, pe-trader-v1, ec-trader-v1, do-trader-v1, se-trader-v1, co-trader-v1, tw-trader-v1, md-trader-v1.
  ar ARCA, Argentina: the file every buyer uses to check a supplier's tax standing, renewed weekly (https://www.arca.gob.ar/genericos/cInscripcion/archivoCompleto.asp). Law 27.275, article 2: public information may be reused and passed on freely. Its companies are kept too: the register of companies does not say who still trades
  pe SUNAT, Peru: reduced register, renewed daily, and the monthly open data file (https://www.datosabiertos.gob.pe, Open Data Commons Attribution): only those the second file calls a person WITH a business
  ec Servicio de Rentas Internas, Ecuador (as ecruc-v1, CC BY 4.0): the traders ecruc-v1 leaves out because they have no separate business name
  do DGII, Dominican Republic (as ecmd-v1): persons on the list of those who carry on a business      se Bolagsverket, Sweden (as se-v1): registered sole traders      co Confecamaras, Colombia (as coshops-v1, CC BY-SA 4.0): registered traders without a shop
+ tw Ministry of Finance, Taiwan (as ww-v1): sole proprietorships      md Public Services Agency, Moldova (as ecmd-v1): individual enterprises and farms
 Kept: everybody trading today, and whoever stopped within five years where the file gives the time: that is how far back a check under money laundering law looks. Name, status, first and last day, town, trade.
 A private trader's tax number is that person's identity number. It is never written: the record's own number is made from it with a secret that is kept outside this code, so that whoever already holds the number can ask for exactly this trader and nobody can read the number back.
-Never kept: street, telephone, tax band, income, any number of a person. People registered as members of a cooperative or under a social scheme are left out. Prints counts only.   Usage: build_traders.py ar|pe|ec|do|se|co [test]"""
+Never kept: street, telephone, tax band, income, any number of a person. People registered as members of a cooperative or under a social scheme are left out. Prints counts only.   Usage: build_traders.py ar|pe|ec|do|se|co|tw|md [test]"""
 import collections, csv, datetime, hashlib, hmac, io, os, re, sys, time, urllib.parse, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import one
 C = ARGS[0]; CC = C.upper(); ROOT = f"{C}-trader-v1"; st = collections.Counter(); BACK = (datetime.date.today() - datetime.timedelta(days=5 * 365 + 1)).isoformat(); OK = re.compile(r"(19|20)\d\d-(0[1-9]|1[0-2])-([0-2]\d|3[01])$")
@@ -17,7 +18,7 @@ title = lambda s: s.title().replace(" De La ", " de la ").replace(" De Los ", " 
 dmy = lambda s: (lambda m: f"{m[3]}-{m[2]}-{m[1]}" if m else None)(re.match(r"(\d\d)/(\d\d)/((?:19|20)\d\d)$", s or ""))
 def put(n, name, src, url, start=None, end=None, status="Active", day=None, number=None, **kw):
     name = clean(name).strip(" ,;\"'.-"); start = start if OK.match(start or "") and start <= DAY else None; end = end if OK.match(end or "") and end <= DAY else None
-    if len(name) < 5 or " " not in name and C != "se" or re.fullmatch(r"[\W\d_]+", name): st["no usable name"] += 1; return
+    if len(name) < (2 if C == "tw" else 5) or " " not in name and C not in ("se", "tw", "md") or re.fullmatch(r"[\W\d_]+", name): st["no usable name"] += 1; return
     b = company_bid(*(number or (f"{CC}-TRADER", own(n))))
     if b in seen: st["twice"] += 1; return
     seen.add(b); e = one.guard(no({"bid": b, "kind": "company", "one_person": True, "name": title(name), "ids": [":".join(number)] if number else None, "identity": None if number else "number_withheld", "country": CC, "status": status, "founded": start, "ended": end, **kw, "ev": {"src": src, "seen": day or DAY, "url": url}}), st)
@@ -129,7 +130,26 @@ def co():
             if not live and (end or "") < BACK: st["stopped more than five years ago, or no day given: left out"] += 1; continue
             nm = clean(" ".join((r["primer_nombre"], r["segundo_nombre"], r["primer_apellido"], r["segundo_apellido"]))) if r["primer_nombre"] and r["primer_apellido"] else clean(r["razon_social"])
             put(None, nm, "co-rues-comerciantes", "https://www.datos.gov.co/d/c82u-588k", day(r["fecha_matricula"]), None if live else end, "Active" if live else "Ended", number=("CO-MAT", k), legal_form="Registered sole trader", region=clean(r["camara_comercio"]).title() or None, activity_code=r["cod_ciiu_act_econ_pri"] or None)
-{"ar": ar, "pe": pe, "ec": ec, "do": do, "se": se, "co": co}[C]()
+def tw():   # the business has a name and a number of its own: neither is its owner's
+    p = f"{T}/tw.zip"; curl("https://eip.fia.gov.tw/data/BGMOPEN1.zip", 1800, p); z = zipfile.ZipFile(p); roc = lambda d: f"{int(d[:3]) + 1911}-{d[3:5]}-{d[5:7]}" if re.fullmatch(r"\d{7}", d or "") else None
+    for r in csv.reader(io.TextIOWrapper(z.open(next(n for n in z.namelist() if n.lower().endswith(".csv"))), encoding="utf-8-sig", errors="replace", newline="")):
+        if len(r) < 9 or not re.fullmatch(r"\d{8}", r[1]): continue
+        st["read"] += 1; by["form " + r[6].strip()[:14]] += 1
+        if "獨資" not in r[6]: continue
+        put(None, r[3], "tw-mof", "https://data.gov.tw/dataset/9400", roc(r[5].strip()), number=("TW-BAN", r[1]), legal_form="Sole proprietorship", city=clean(r[0])[:3] or None, activity_code=clean(r[8]) or None)
+def md():   # the state number of an enterprise (thirteen digits that begin with 1) is not its owner's personal number
+    import openpyxl
+    t = curl("https://dataset.gov.md/ro/dataset/11736-date-din-registrul-de-stat-al-unitatilor-de-drept-privind-intreprinderile-inregistrate-in-repu", 300).decode("utf-8", "replace"); L = sorted(set(re.findall(r'href="(https://[^"]+/company_(\d{4}\.\d\d\.\d\d)\.xlsx)"', t)), key=lambda x: x[1]); p = f"{T}/md.xlsx"; curl(L[-1][0], 1800, p); day = L[-1][1].replace(".", "-"); d10 = lambda x: x[:10] if OK.match(x[:10]) else dmy(x[:10])
+    s = openpyxl.load_workbook(p, read_only=True).worksheets[0]; s.reset_dimensions(); H = False
+    for r in s.iter_rows(values_only=True):
+        r = ["" if x is None else str(x).strip() for x in r] + [""] * 12
+        if not H: H = r[0].startswith("IDNO"); continue
+        n = re.sub(r"\D", "", r[0]); f = " ".join(norm(r[3])); st["read"] += 1
+        if not re.fullmatch(r"1\d{12}", n) or not ("INDIVIDUAL" in f or "TARANEASCA" in f): continue
+        end = d10(r[10])
+        if end and end < BACK: st["stopped more than five years ago: left out"] += 1; continue
+        ad = [x.strip() for x in r[4].split(",")]; put(None, r[2], "md-asp", "https://dataset.gov.md", d10(r[1]), end, "Ended" if end else "Active", day, number=("MD-IDNO", n), legal_form="Farm run by one household" if "TARANEASCA" in f else "Individual enterprise", city=(ad[1] if len(ad) > 1 and ad[0].startswith("MD-") else ad[0]).title()[:40] or None)
+{"ar": ar, "pe": pe, "ec": ec, "do": do, "se": se, "co": co, "tw": tw, "md": md}[C]()
 print(C, dict(st), by.most_common(6), flush=True)
-if not TEST and st["private traders"] < {"ar": 4_000_000, "pe": 2_200_000, "ec": 800_000, "do": 80_000, "se": 300_000, "co": 500_000}[C]: raise SystemExit("too few: nothing written")
+if not TEST and st["private traders"] < {"ar": 4_000_000, "pe": 2_200_000, "ec": 800_000, "do": 80_000, "se": 300_000, "co": 500_000, "tw": 300_000, "md": 20_000}[C]: raise SystemExit("too few: nothing written")
 W.close(dict(st))
