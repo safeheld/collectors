@@ -6,7 +6,7 @@ from multiprocessing import get_context
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import store, NS; import groups
 K = ["Banks and lenders", "Insurers and insurance agents", "Investment firms, funds and other finance", "Accountants, auditors and tax advisers", "Lawyers and notaries", "Estate agents and property managers", "Gambling", "Jewellers and dealers in precious metals", "Car dealers", "Art and antiques dealers"]
-ISIC = [re.compile(x) for x in (r"64(1|9)", r"65|662", r"66[13]|643", r"692", r"691", r"683", r"92", r"4648|4777|46485", r"4511", r"47791|47781")]   # European and international trade codes, by their first figures
+ISIC = [re.compile(x) for x in (r"64(1|9)", r"65|662", r"66[13]|643", r"692", r"691", r"683", r"9200|921|922", r"4648|4777|46485", r"4511", r"47791|47781")]   # European and international trade codes, by their first figures
 NAICS = [re.compile(x) for x in (r"522", r"524", r"523|525", r"5412", r"5411", r"5312|5313", r"7132", r"42394|44831|45831", r"4411|42311", r"45392|45992|42392")]
 WORDS = [re.compile(x, re.I) for x in (
     r"^(bank|credit union|mortgage (lender|broker)|loan agency|atm|banks?\b.*|money transfer service|currency exchange|financial service|banking|national bank|bank holding company)$|intermediacion financiera|intermediaci[oó]n monetaria|otros tipos de cr[eé]dito|casas? de cambio",
@@ -20,6 +20,10 @@ def trade(e):
     c = str(e.get("country") or "")[:2]; T = [e.get("activity_code"), e.get("activity"), e.get("sector")]; T = [str(y) for x in T if x for y in (x if isinstance(x, list) else [x])]
     for t in T:
         m = re.match(r"(?:NAICS )?([A-U]?)(\d[\d.]*)", t); code = m[2].replace(".", "") if m else ""
+        # older editions of the same codes mean other trades (45.11 was demolition, 92 culture, 64.1 the post): a code is read only where its form shows the present edition
+        raw = m[2].rstrip(".") if m else ""
+        if c == "GB" and code and len(code) != 5 or c == "FR" and code and not re.match(r"\d\d\.\d\d", raw) or c == "CO" and code and m[1] or c == "FR" and re.match(r"66\.19A|68\.32B", t): continue
+        if c == "RU" and re.match(r"64\.?1|92|45\.?11", raw) and str(e.get("dissolved") or e.get("ended") or "2030") < "2017": continue
         if len(code) >= 3:
             L = NAICS if t.startswith("NAICS") or c in NORTH and len(code) == 6 else None if c in ("JP", "TW", "AU", "CN", "US", "CA", "KR") else ISIC
             if L is ISIC and c in ("CO", "PE", "EC") and code.startswith("6820"): return 5
