@@ -1,0 +1,11 @@
+name: Graph resolve South Korea
+# the pension service's list prints six digits of a business number; the whole number stands on other official lists
+on: { workflow_dispatch: {}, schedule: [{ cron: "41 9 * * 1" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy && python3 graph/resolve_kr.py
