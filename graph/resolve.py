@@ -4,6 +4,7 @@ cleaned legal name. Output: probable same_as links (Buckingham inference, eviden
 import re, unicodedata, gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, skey, tight, domain_key, abroad, SUF
+from legalname import Names, stems, wanted
 BUYING = ("ocds-", "wb-awards-", "frpart-", "nlhold-", "cl-orders-", "ustm-")   # purchasing and shareholder sources read since 26 December 2026: found by what is in storage
 def buying(): return sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3 and k.split("/")[2].startswith(BUYING)})
 PASS = sys.argv[1] if len(sys.argv) > 1 else 'all'   # run passes as separate parallel jobs: 1, 2, 3 or all
@@ -25,13 +26,15 @@ def _registered(t):
         e = json.loads(line)
         if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed") or abroad(e) == 1: continue
         for nm in {e.get("name"), e.get("name_en")} - {None}:
-            k = key((e.get("country") or "")[:2].upper(), nm)
-            for k in {k, tight(k), skey((e.get("country") or "")[:2].upper(), nm)} - {None}:
-                if k in NEED: out.append((k, e["bid"], abroad(e) == 2 or (e.get("ev") or {}).get("src") == "gleif"))
+            lei = abroad(e) == 2 or (e.get("ev") or {}).get("src") == "gleif"
+            for k, f in stems((e.get("country") or "")[:2].upper(), nm):
+                if k in NEED: out.append((k, f, e["bid"], lei))
+                k = tight(k)
+                if k in NEED: out.append((k, None, e["bid"], lei))
     return out
 def pass1():
     global reg, reg_lei, todo
-    reg, reg_lei, todo = {}, {}, []
+    reg, reg_lei, todo = Names(), Names(), []
     REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "reg4-v1", "reg5-v1", "reg6-v1", "reg7-v1", "reg8-v1", "reg9-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "hk-v1", "dk-v1", "ru-v1", "live-v1", "in-v1", "us2-v1"]
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
     from multiprocessing import get_context
@@ -39,8 +42,9 @@ def pass1():
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "licences-v1", "itrui-v1", "jpfund-v1", "uksign-v1", "catm-v1", "sec-v1"]), chunksize=4): todo += r
         for r in pool.imap_unordered(_unresolved, tasks(buying()), chunksize=4): todo += [x for x in r if str(x[1] or "")[:2].upper() != "US"]   # an American name can belong to a company in a state whose register is not held: not joined by name alone
-    want = lambda c, n: domain_key((c or "")[:2].upper(), n[1:]) if str(n or "").startswith("~") else key((c or "")[:2].upper(), n) or skey((c or "")[:2].upper(), n)   # a supplier known by its web domain
-    need = {k for k in (want(c, n) for _, c, n, _ in todo) if k}
+    def want(c, n):   # (key, form) pairs; a supplier known by its web domain has one key and no form
+        c = (c or "")[:2].upper(); d = domain_key(c, n[1:]) if str(n or "").startswith("~") else None; return [(d, None)] if d else [] if str(n or "").startswith("~") else [x[:2] for x in wanted(c, n)]
+    need = {k for _, c, n, _ in todo for k, _ in want(c, n)}
     print("to resolve", len(todo), "distinct names", len(need), flush=True)
     import groups
     canon = groups.load(skip=("resolve-v1",)); lead = lambda b: canon.get(b, b)   # records already joined as one company are not rivals for its name
@@ -48,22 +52,25 @@ def pass1():
     global NEED; NEED = need
     with ctx.Pool(4, maxtasksperchild=64) as pool:
         for r in pool.imap_unordered(_registered, tasks(REG_BUILDS), chunksize=4):
-            for k, b, is_lei in r:   # national register records first; an LEI record only fills a name no national record holds
-                d = reg_lei if is_lei else reg; b = lead(b)
-                d[k] = None if (k in d and d[k] != b) else b
-    print("registered names found", len(reg), "LEI", len(reg_lei), flush=True)
+            for k, f, b, is_lei in r: (reg_lei if is_lei else reg).load(k, f, lead(b))   # national register records first; an LEI record only fills a name no national record holds
+    print("registered names found", len(reg.d), "LEI", len(reg_lei.d), flush=True)
     W = Writer("resolve-v1", ["links"]); st = collections.Counter(); alone = collections.defaultdict(list)
     for bid, c, n, src in todo:
-        k = want(c, n)
-        if not k: st["no_key"] += 1; continue
-        tgt = reg.get(k, "missing")
-        if tgt == "missing": tgt = reg_lei.get(k, "missing")
-        if tgt == "missing": st["no_match"] += 1; alone[k].append((bid, n, src)) if "|~" not in k else None; continue
-        if tgt is None: st["ambiguous"] += 1; continue
+        q = want(c, n); c2 = (c or "")[:2].upper(); web = str(n or "").startswith("~")
+        if not q: st["no_key"] += 1; continue
+        k = q[0][0]
+        if web: h = [o for D in (reg, reg_lei) for o in [D.d.get(k)] if o]; hit = (h[0][None], "web", .7) if h and h[0][None] else False if h else None
+        else:
+            hit = reg.find(c2, n)
+            if hit is None: hit = reg_lei.find(c2, n)
+        if hit is None: st["no_match"] += 1; alone[k].append((bid, n, src)) if not web else None; continue
+        if hit is False: st["ambiguous"] += 1; continue
+        tgt, how, sure = hit
         if tgt == bid: continue
-        st["matched_" + src] += 1
-        l = {"from": bid, "to": tgt, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.7 if "|~" in k else 0.8,
-             "method": "country+web_domain_name_unique" if "|~" in k else "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
+        st["matched_" + src] += 1; st["matched by " + how] += 1
+        l = {"from": bid, "to": tgt, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": sure,
+             "method": "country+web_domain_name_unique" if web else "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k, "matched_on": None if how in ("name", "web") else how}}
+        if not l["ev"]["matched_on"]: l["ev"].pop("matched_on")
         W.put("links", bid, l); W.put("links", tgt, l)
     # companies of countries whose register is not held (Canada's insurers, Italy's firms): no register knows the name, but two of our own sources do. The regulator's record leads, then stock exchange filings, then purchases and trademarks
     first = {"licences-v1": 0, "sec-v1": 1, "usfin-v1": 1, "itrui-v1": 1, "jpfund-v1": 1, "uksign-v1": 2}

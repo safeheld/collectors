@@ -1,0 +1,12 @@
+name: Graph dry run, counts only
+# reads everything a build reads and saves nothing: used before a change to a build is let loose on the stored data
+on: { workflow_dispatch: { inputs: { what: { description: "builds with their arguments", default: '["build_contracts.py"]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  dry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { b: "${{ fromJSON(inputs.what) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; sudo swapoff -a; sudo fallocate -l 24G /mnt/dry.swap && sudo chmod 600 /mnt/dry.swap && sudo mkswap /mnt/dry.swap >/dev/null && sudo swapon /mnt/dry.swap || true; pip install -q --break-system-packages duckdb pycountry numpy orjson && python3 graph/dry.py ${{ matrix.b }}

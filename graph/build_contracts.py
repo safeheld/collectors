@@ -6,7 +6,8 @@ as the award names it, with its official number where the notice gives one (many
 import collections, csv, gzip, io, json, os, re, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from resolve_keys import key, abroad
+from resolve_keys import abroad
+from legalname import Names, legal, script_key, stems, wanted, winners
 from foreign import national, bid as foreign_bid
 from firmname import firm
 from resolve_us import name as usname
@@ -47,6 +48,11 @@ def dmy(x):
     m = re.match(r"(\d\d)/(\d\d)/(\d\d)$", x or ""); return f"20{m.group(3)}-{m.group(2)}-{m.group(1)}" if m and m.group(2) <= "12" else None
 WI, WN, WU = set(), set(), set()
 BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "ecmd-v1", "hk-v1", "dk-v1", "sec-v1")
+def key(c, n):   # one supplier: country, name and legal form
+    x = script_key(c, n)
+    if x: return x
+    k, f = legal(c, n); return f"{c}|{k}|{f or ''}" if c and k and len(k) >= 4 else None
+NUMBER = re.compile(r"\b(?:company|co|reg(?:istration|istered)?)\.?\s*(?:no|nr|number|reg(?:istration)?\s*no)?\.?\s*:?\s*((?:SC|NI|OC|SO|R)?\d{6,8})\b", re.I)   # "Cosalt International Limited (Company No: 00553893)"
 def scan(t):
     b, i = t; out = []; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz")
     for line in gzip.decompress(d).decode().split("\n") if d else []:
@@ -61,8 +67,7 @@ def scan(t):
             if u in WU: out.append(("U", u, e["bid"]))
         else:
             for nm in {e.get("name"), e.get("name_en")} - {None}:
-                k = key(c, nm)
-                if k and k in WN: out.append(("L" if gl else "R", k, e["bid"]))
+                out += [("L" if gl else "R", (k, f), e["bid"]) for k, f in stems(c, nm) if k in WN]
     return out
 def main():
     st = collections.Counter(); us, sub, par, uei, own = {}, {}, {}, {}, {}
@@ -88,7 +93,14 @@ def main():
     NM = {}   # how the newest award writes the name
     W1 = {}   # (supplier country, national id or None, name key, buyer country, buyer, source, currency) -> totals
     def put(c, sid, nm, bc, buyer, src, ccy, v, n, a, b):
-        c = {"UK": "GB", "EL": "GR"}.get(c, c); i = national(c, sid) or official(c, sid); k = key(c, nm)
+        P = winners(nm)
+        if len(P) > 1:   # an award to several firms at once: each is a supplier. The notice gives one sum for all of them, so no sum is put against any one of them
+            S = winners(sid); st["awards_to_several_firms_at_once"] += 1
+            for x, p in enumerate(P[:12]): put(c, S[x] if len(S) == len(P) else None, p, bc, buyer, src, ccy, 0.0, n, a, b)
+            return
+        c = {"UK": "GB", "EL": "GR"}.get(c, c)
+        if c == "GB" and not sid and (m := NUMBER.search(nm)): sid = m.group(1).upper().zfill(8)
+        i = national(c, sid) or official(c, sid); k = key(c, nm)
         if not i and not k: return
         NM[(c, i, k)] = nm
         add(W1, (c, i, k, {"UK": "GB", "EL": "GR"}.get(bc, bc), " ".join(buyer.split())[:140], src, ccy), v, n, a, b)
@@ -120,29 +132,34 @@ def main():
             q = (c, i, k, " ".join(sorted(norm(who)))); NM.setdefault((c, i, k), x["n"])
             if q not in UBO or (x.get("d") or "") > (UBO[q][2] or ""): UBO[q] = (who.title() if who.isupper() or who.islower() else who, cc2(x.get("nat")) or None, x.get("d"), x.get("num"))
     print("owners stated in European awards", len(UBO), flush=True)
-    WI.update(k[1] for k in W1 if k[1]); WN.update(k[2] for k in W1 if k[2]); WI.update(k[1] for k in UBO if k[1]); WN.update(k[2] for k in UBO if k[2])
-    WN.update(k for nm, c, _ in uei.values() if c and c != "US" for k in [key(c, nm)] if k); WU.update(usname(nm) for nm, c, _ in uei.values() if c in ("US", None))
+    WI.update(k[1] for k in W1 if k[1]); WI.update(k[1] for k in UBO if k[1]); WN.update(w[0] for t, nm in NM.items() for w in wanted(t[0], nm))
+    WN.update(w[0] for nm, c, _ in uei.values() if c and c != "US" for w in wanted(c, nm)); WU.update(usname(nm) for nm, c, _ in uei.values() if c in ("US", None))
     print("pairs", len(W1), "numbers", len(WI), "names", len(WN), "US names", len(WU), flush=True)
-    canon = groups.load(skip=("contracts-v1",)); lead = lambda b: canon.get(b, b); I, R, L, U = {}, {}, {}, {}
+    canon = groups.load(skip=("contracts-v1",)); lead = lambda b: canon.get(b, b); I, R, L, U = {}, Names(), Names(), {}
     with get_context("fork").Pool(4, maxtasksperchild=64) as pool:
         for res in pool.imap_unordered(scan, [(b, i) for b in BUILDS for i in range(NS)], chunksize=4):
             for t, k, b in res:
                 if t == "I": I[k] = b
-                else:
-                    d = {"R": R, "L": L, "U": U}[t]; b = lead(b); d[k] = None if k in d and d[k] != b else b
-    print("known numbers", len(I), "names", len(R), len(L), "US", len(U), flush=True)
+                elif t == "U": b = lead(b); U[k] = None if k in U and U[k] != b else b
+                else: (R if t == "R" else L).load(*k, lead(b))
+    print("known numbers", len(I), "names", len(R.d), len(L.d), "US", len(U), flush=True)
+    def named(c, nm):   # the one registered company of this name and form: a national register first, then a global company ID
+        h = R.find(c, nm)
+        if h is None: h = L.find(c, nm)
+        if h: st["found by " + h[1]] += 1
+        return h[0] if h else None
     W = Writer("contracts-v1", ["entities", "ids", "links"]); gov = set(); agg = {}
     def body(c, nm):
         b = company_bid("GOV-BODY", f"{c}|{' '.join(norm(nm)) or nm}")
         if b not in gov: gov.add(b); W.put("entities", b, {"bid": b, "kind": "government_body", "name": nm, "country": c, "ev": {"src": "public-contract-awards", "seen": DAY}})
         return b
-    ONLY, NEW, made = {}, {}, set()   # a name that always comes with the same number carries it where a notice leaves the number out
+    ONLY, NEW, BYN, made = {}, {}, {}, set()   # a name that always comes with the same number carries it where a notice leaves the number out
     for (c, i, k) in NM:
         if i and k: ONLY[(c, k)] = i if ONLY.get((c, k), i) == i else ""
     def owners_of_winners():
         done = set()
         for (c, i, k, w), (who, nat, d, num) in UBO.items():
-            t = (I.get(i) if i else None) or (R[k] if k in R else L.get(k)) if k else I.get(i)
+            t = (I.get(i) if i else None) or named(c, NM[(c, i, k)])
             if not t: t = NEW.get((c, i, k))
             if not t:
                 nm = " ".join(NM[(c, i, k)].replace("; ", ", ").split()).strip(' ,"')
@@ -157,7 +174,9 @@ def main():
         print("owners of winners", len(done), "companies", len({t for t, _ in done}), flush=True)
     for (c, i, k, bc, buyer, src, ccy), v in W1.items():
         t = I.get(i) if i else None; m = "registration_number"
-        if not t and k: t = R[k] if k in R else L.get(k); m = "country+exact_legal_name_unique"
+        if not t and k:
+            if (c, i, k) not in BYN: BYN[(c, i, k)] = named(c, NM[(c, i, k)])
+            t = BYN[(c, i, k)]; m = "country+exact_legal_name_unique"
         if not t:
             t = NEW.get((c, i, k))
             if t is None:
@@ -184,7 +203,7 @@ def main():
         if alone: W.put("links", b, {"from": b, "to": b, "type": "event", "event": "no_parent_reported", "from_date": own[u][:10], "status": "recorded", "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}})
         W.put("ids", b, {"id": "US-UEI:" + u, "bid": b, "method": "official_id"}); st["us_recipients"] += 1
         t = U.get(usname(nm)) if c in ("US", None) else None
-        if c and c != "US": k = key(c, nm); t = R[k] if k in R else L.get(k)
+        if c and c != "US": t = named(c, nm)
         if t: J[u] = t
         if t: both({"from": b, "to": t, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.8, "method": "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": DAY}}); st["us_recipients_joined"] += 1
         p = par.get(u)
