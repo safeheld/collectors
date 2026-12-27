@@ -6,7 +6,7 @@ Kept: everybody trading today, and whoever stopped within five years: that is ho
 Never kept: street, telephone, e-mail, personal numbers, or why a business ended. Prints counts only.   Usage: build_solo.py ua|cz|sk|ro|dk [test]"""
 import collections, csv, datetime, gzip, io, json, os, re, subprocess, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import one
-C = ARGS[0]; ROOT = f"{C}-one-v1"; st = collections.Counter(); BACK = (datetime.date.today() - datetime.timedelta(days=5 * 365 + 1)).isoformat(); OK = re.compile(r"(19|20)\d\d-\d\d-\d\d$")
+C = re.sub(r"\d", "", ARGS[0]); ROOT = f"{C}-one-v1"; st = collections.Counter(); BACK = (datetime.date.today() - datetime.timedelta(days=5 * 365 + 1)).isoformat(); OK = re.compile(r"(19|20)\d\d-\d\d-\d\d$")
 W = Trial(ROOT, ["entities", "ids"]) if TEST else core.Writer(ROOT, ["entities", "ids"]); seen = set()
 def put(cc, scheme, n, name, src, url, start=None, end=None, over=False, seen_on=None, **kw):
     st["read"] += 1; name = clean(name).strip(" ,;\"'"); start = start if OK.match(start or "") else None; end = end if OK.match(end or "") else None
@@ -58,7 +58,11 @@ def dk():
             if x["f"] not in ("Enkeltmandsvirksomhed", "Personligt ejet Mindre Virksomhed"): continue
             put("DK", "DK-CVR", x["cvr"], x.get("n"), "dk-cvr", "https://datacvr.virk.dk", x.get("d"), x["e"] if isinstance(x["e"], str) else None, bool(x["e"]), day, legal_form="Sole trader", city=next((clean(v.get("c")) for v in [x.get("a")] if isinstance(v, dict)), None) or None)
 def ro():
-    import urllib.request; import random
+    import random   # the site answers only some of GitHub's machines: several start together (ro ro2 ro3 ...), the first that gets an answer does the work
+    time.sleep(random.random() * 40); claim = f"src/claims/ro-one-{os.environ.get('GITHUB_RUN_ID', 'x')}.json"
+    if subprocess.run(["curl", "-sSL", "--fail", "-m", "45", "-A", UA, "-o", "/dev/null", "https://data.gov.ro/api/3/action/site_read"]).returncode: print("no route from this machine", flush=True); sys.exit(0)
+    if not TEST and store.get(claim): print("another machine has it", flush=True); sys.exit(0)
+    if not TEST: store.put(claim, b"{}")
     def get(u, to=None): return curl(u, 1800, to)
     ds = json.loads(get("https://data.gov.ro/api/3/action/package_search?rows=20&sort=metadata_modified%20desc&q=firme"))["result"]["results"]; ds = next(p for p in ds if any((r.get("name") or "").upper().startswith("OD_FIRME") for r in p["resources"])); R = {(r.get("name") or "").upper().split(".")[0]: r["url"] for r in ds["resources"]}
     def rows(f):
