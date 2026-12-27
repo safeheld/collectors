@@ -1,0 +1,10 @@
+name: Register, Italy, state aid (look only)
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/it_rna_look.py
