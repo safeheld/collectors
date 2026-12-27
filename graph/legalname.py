@@ -63,7 +63,7 @@ def legal(c, n):
     while fr and len(w) > 1 and w[0] in fr: w = w[1:]
     j = JOIN.get(c, ()); k = [x for i, x in enumerate(w) if x not in SMALL and not (x in j and 0 < i < len(w) - 1)] or w
     return " ".join(k), f
-CUT = re.compile(r"\s*(?:\bt/as?\b|\btrading as\b|\bd/?b/?a\b|\bformerly\b|\(formerly\b|\bNIP\b|\bCIF\b|\bul\.).*$", re.I); PAREN = re.compile(r"\s*\([^()]*\)\s*")
+CUT = re.compile(r"\s*(?:\bt/as?\b|\btrading as\b|\bd/?b/?a\b|\bformerly\b|\(formerly\b|\bNIP\b|\bCIF\b|\bul\.).*$", re.I); TAIL = re.compile(r"^(.*?)\s*\((?:[^()]|\([^()]*\))*\)[\s.,;]*$", re.S)   # a bracket at the very end
 UNIT = re.compile(r"\b(AGENCE|DIREKTION|NIEDERLASSUNG|ZWEIGNIEDERLASSUNG|ZNL|NL|FILIALE|SUCURSAL|DELEGACION|BEREICH|ODDZIAL|SUCCURSALE|STANDORT|REGION|GESCHAFTSSTELLE|ETABLISSEMENT|DIVISION|BRANCH|SPARTE|HAUPTVERWALTUNG|DIRECTION|DEPARTMENT|CENTRE|WERK|BUREAU|OFFICE)\b")
 def variants(c, n):
     """The name as written, then the same without what was added to it: a trading name, a bracket, a branch or an address after the legal form. Each with how sure a match on it is."""
@@ -73,8 +73,8 @@ def variants(c, n):
         if k[0] and len(k[0]) >= 4 and k not in had: had.add(k); out.append((*k, tag, sure))
     add(n, "name", .8); x = CUT.sub("", n)
     if x != n and len(x) > 4: add(x, "name before its trading name", .78)
-    y = PAREN.sub(" ", x).strip()
-    if y != x and len(y) > 4: add(y, "name without its bracket", .76)
+    y = x; m = TAIL.match(x)   # "Invacare Corporation (Ohio corporation)": what follows the legal form is an explanation. "Old Navy (ITM) Inc." and "The Walt Disney Company (France) S.A.S." are companies of their own: a bracket inside a name is part of it
+    if m and len(m[1]) > 4 and (legal(c, m[1])[1] or len(words(x[len(m[1]):])) >= 4): y = m[1]; add(y, "name without its bracket", .76)
     s = " ".join(words(y)); m = _of(c)[1].search(s)
     if m and m.start() > 4 and (UNIT.search(s[m.end():]) or re.search(r",.*\d", y)): add(s[:m.end()], "name up to its legal form", .74)
     return out

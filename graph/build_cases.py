@@ -9,7 +9,7 @@ from news_lang import ISSUES, STAGE, nf, issues
 from news_rules import judge
 from case_match import Index, Trust, other, accused, confirmed, stories, tok, nospace, CORE
 from build_news_title import headline
-first = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "20250101"; st = collections.Counter(); t0 = time.time()
+first = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else "20150101"; st = collections.Counter(); t0 = time.time()
 W = json.loads(gzip.decompress(store.get("src/names/wikidata.json.gz"))); lei = {l: q for q, r in W.items() for l in r["lei"]}
 bid, kids, parent = {}, collections.Counter(), {}
 for i in range(NS):
@@ -111,7 +111,7 @@ def own_failure(x):   # "Wirecard files for insolvency" and "insolvency of Wirec
     t = nf(x[3], x[2]); w = next((m for k, m in issues(x[3], x[2]) if k == "insolvency"), None); n, i = t.find(x[7]), t.find(w) if w else -1
     return n >= 0 and i >= 0 and (n < i or n - (i + len(w)) <= 9)
 CJK_LEAD = re.compile(r"^\s*(?:[\[【\(（<《「][^\]】\)）>》」]{1,14}[\]】\)）>》」]\s*|(?:快讯|快訊|独家|獨家|突发|突發|速报|速報|단독|속보|美|日|韩|韓|中|英|法|德)\s*[:：|,，·]?\s*)+")
-w = Writer("cases-v1", ["links"]); w.allow_shrink = True; assert st["articles"] > 30_000_000 and len(E) > 500, "too little was read"
+w = Writer("cases-v1", ["links"]); assert st["articles"] > 30_000_000 and len(E) > 500, "too little was read"
 for b, A in E.items():
     for c in stories(A):
         A_ = c["a"]; pubs = {x[5] for x in A_}; langs = collections.Counter(x[2] for x in A_)
