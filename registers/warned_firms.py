@@ -8,7 +8,7 @@ import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from 
 SHARED = re.compile(r"(^|\.)(facebook|instagram|twitter|x|youtube|tiktok|telegram|t|whatsapp|wa|google|apple|microsoft|github|reddit|linkedin|pinterest|medium|discord|line|naver|kakao|bit|linktr|youtu|fb|moneysmart|gmail|outlook|hotmail|yahoo)\.(com|me|gg|ly|ee|be|org|net|jp|gov\.au)$")
 FAKE = re.compile(r"clone|imperson|impost|purport|falsely|fake|fraudulent (?:website|social|mobile)", re.I); MON = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
 clean = lambda hs: list(dict.fromkeys(h for h in hs if h and not SHARED.search(h))); k = lambda s: re.sub(r"[^\w]", "", s.lower())[:60]
-ROWS = collections.defaultdict(list)
+ROWS = collections.defaultdict(list); DRY = os.environ.get("DRY"); st0 = collections.Counter()
 def emit(code, reg, cc, page, items, state=""):   # items: (name, kind, day, [hosts], note, link)
     seen = set()
     for nm, kind, d, hs, note, link in items:
@@ -73,12 +73,32 @@ def it():   # reuse for information with the source named (consob.it, legal info
     for m in re.finditer(r'["\u201c]([^"\u201c\u201d]{2,90})["\u201d]\s*[\u2013-]?\s*\(([^()]{0,400}?(?:website|site|page|https?)[^()]{0,400})\)', t):
         day = next((d for i, d in reversed(P) if i <= m.start()), ""); hs = hosts(m[2]); out += [(m[1], "Firm without authorisation; website blocked in Italy", day, hs, "", "")] if hs else []
     emit("it", "CONSOB Italy warnings", "IT", u, out)
+def sec():   # US government work, free to reuse. One table of about 1,700 names over 18 pages; for a genuine firm whose name was copied the list says so
+    u = "https://www.sec.gov/enforce/public-alerts"; out = []; p = 0; prev = None; KIND = {"Unregistered Soliciting Entities": "Unregistered firm that solicits investors", "Impersonators of Genuine Firms": "Imposter of a genuine firm", "Fictitious Regulators": "Government body that does not exist"}
+    while p < 40:
+        rs = [c for c in cells(get(f"{u}?page={p}", headers=("User-Agent: Buckingham-Intelligence/1.0 (hello@safeheld.com)",), text=True)) if len(c) == 2 and c[1] in KIND]
+        if not rs or rs == prev: break
+        prev = rs; p += 1; time.sleep(1); out += [(re.sub(r"(?i)\s*\((?:imperson|clone)[^)]*\)", "", n), KIND[c], "", hosts(n), "", "") for n, c in rs]
+    print("   pages", p); emit("sec", "US SEC list of unregistered soliciting entities (PAUSE)", "US", u, out)
+GENUINE = re.compile(r"(^|\.)(crypto|coinbase|binance|kraken|gemini|okx|kucoin|robinhood|paypal|metamask|trustwallet|gumroad|cmegroup|nasdaq|goldmansachs|dydx|uniswap|etoro|saxobank|bitfinex|bybit|opensea|weebly|wixsite|webflow|godaddysites|wordpress|blogspot|netlify|vercel|herokuapp|github|zendesk|studentloanhelp|amazon|yahoo|bing|cloudfront|amazonaws)\.(com|io|org|net|exchange|us|app)$")
+def dfpi():   # State of California, public domain. Complaints as the public sent them: the regulator says it has not checked them, and so do we. Kept only with the web address complained of; a name only when it stands in that address, so no genuine firm is named
+    u = "https://dfpi.ca.gov/consumers/crypto/crypto-scam-tracker/"; out = []; A = {}
+    for c in cells(get(u, text=True)):
+        if len(c) != 5 or c[0] == "Primary Subject": continue
+        fake = bool(re.search(r"(?i)impers|impost", c[0])); n = re.sub(r"\s*\((?=[^)]*\s[^)]*\s)[^)]*\)?", "", c[0])
+        hs = [h for h in dict.fromkeys(hosts(n) + [h for h in (host(x) for x in re.split(r"[\s,;]+", c[3])) if h]) if not GENUINE.search(h)]
+        if not hs: st0["no address"] += 1; continue
+        w = " ".join(x for x in n.split() if not host(x) and "@" not in x).strip(" ,/-()"); flat = re.sub(r"[^a-z0-9]", "", " ".join(hs)); w = w if not fake and 4 < len(w) < 60 and any(len(q) > 4 and q in flat for q in re.findall(r"[a-z0-9]+", w.lower())) else hs[0]
+        out.append((w, ("Imposter, r" if fake else "R") + "eported to the regulator as a scam by the public, not checked by it" + (f" ({c[2][:60].lower()})" if c[2] else ""), "", hs, "", ""))
+        for a in re.findall(r"\b(?:0x[0-9a-fA-F]{40}|bc1[a-z0-9]{25,60}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33})\b", " ".join(c)): A.setdefault(a, hs[0])
+    if len(A) >= 80 and __name__ == "__main__" and not DRY: store.put("src/watchlists/dfpi_wallets.json", json.dumps({"seen": time.strftime("%Y-%m-%d"), "link": u, "wallets": A}, ensure_ascii=False).encode())
+    print("   wallets in complaints", len(A)); emit("dfpi", "California DFPI crypto scam tracker", "US", u, out)
 def main():
     try: old = [json.loads(l) for l in gzip.decompress(store.get("src/watchlists/warnings_more.jl.gz")).decode().split("\n") if l]
     except Exception: old = []
     had = collections.defaultdict(list)
     for r in old: had[r[1]].append(r)
-    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma", "ie", "it"]:
+    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma", "ie", "it", "sec", "dfpi"]:
         try: globals()[c]()
         except Exception as e: print("NOT READ", c, type(e).__name__, flush=True)
     for reg, R in had.items():
