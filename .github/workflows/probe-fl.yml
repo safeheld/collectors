@@ -1,0 +1,9 @@
+name: Florida, does the state's file server answer
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: timeout 20 bash -c 'exec 3<>/dev/tcp/sftp.floridados.gov/22; head -c 80 <&3' || echo "no answer on the file port"; curl -s -m 20 -o /dev/null -w "web page %{http_code}\n" https://sftp.floridados.gov/ || true
