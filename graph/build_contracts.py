@@ -150,7 +150,8 @@ def main():
     J = {}   # a large contractor has one federal ID per site: its awards are added up on the one company they belong to
     for u in (used & uei.keys()) - person:
         nm, c, _ = uei[u]; b = B(u); W.put("entities", b, {k: v for k, v in {"bid": b, "kind": "company", "name": nm, "ids": ["US-UEI:" + u], "country": c or None, "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}}.items() if v}); alone = own.get(u, "") > (par[u][2] if u in par else ""); st["us_recipients_naming_no_parent"] += alone
-        if alone: W.put("links", b, {"from": b, "to": b, "type": "event", "event": "no_parent_reported", "from_date": own[u][:10], "status": "recorded", "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}}); W.put("ids", b, {"id": "US-UEI:" + u, "bid": b, "method": "official_id"}); st["us_recipients"] += 1
+        if alone: W.put("links", b, {"from": b, "to": b, "type": "event", "event": "no_parent_reported", "from_date": own[u][:10], "status": "recorded", "basis": "source_states", "conf": 1.0, "method": "official_id", "ev": {"src": "us-usaspending", "seen": DAY, "url": f"https://www.usaspending.gov/search/?hash=&keyword={u}"}})
+        W.put("ids", b, {"id": "US-UEI:" + u, "bid": b, "method": "official_id"}); st["us_recipients"] += 1
         t = U.get(usname(nm)) if c in ("US", None) else None
         if c and c != "US": k = key(c, nm); t = R[k] if k in R else L.get(k)
         if t: J[u] = t
