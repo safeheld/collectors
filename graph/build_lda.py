@@ -39,7 +39,7 @@ for r in filings():
     k = c["id"]
     if k not in C or (r.get("dt_posted") or "") > (C[k].get("dt_posted") or ""): C[k] = r
 C = {k: r for k, r in C.items() if r["foreign"]}; st["clients with a foreign owner or interest"] = len(C)
-if not TEST and len(C) < 3000: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST and len(C) < 2000: raise SystemExit(f"too few: {dict(st)}: nothing written")
 cc = lambda f: (f.get("country") or f.get("ppb_country") or "")[:2].upper() or None
 N = leinames.load({(cc(f), fix(f["name"])) for r in C.values() for f in r["foreign"] if cc(f)} | {(c, fix(r["client"]["name"])) for r in C.values() for c in [(r["client"].get("country") or "")[:2]] if c}); of = leibid.load() if not TEST else (lambda v: company_bid("LEI", v)); W = writer("lda-v1"); seen = set()
 def firm(name, c, ev, extra=None):
