@@ -30,6 +30,8 @@ SOURCES = {
     "clprob-v1": ("Council for Transparency, Chile: stakes in companies declared by public officials", "CL", P),
     "imprint-v1": ("Legal notices companies must show on their own websites, Germany, Austria and Switzerland: directors of today and the web address", "DE AT CH", P),
     "itpa-v1": ("Ministry of Economy and Finance, Italy: companies public bodies hold a part of, with shares and boards, as of 31 December 2023", "IT", P),
+    "escat-v1": ("Generalitat de Catalunya: companies, consortia and agencies of the Catalan public sector, with holders and boards", "ES", P), "escatngo-v1": ("Generalitat de Catalunya, register of legal entities: associations and foundations", "ES", P),
+    "nlcare-v1": ("CIBG, Netherlands: yearly accounts of care companies, with the boards they name", "NL", P), "atpublic-v1": ("Court of Audit, Austria: companies the public sector controls, as of 1 July 2026", "AT", P),
     "torlobby-v1": ("City of Toronto: lobbyist register, businesses and their senior officers", "CA", P), "bclobby-v1": ("Office of the Registrar of Lobbyists, British Columbia: organisations and their most senior officers", "CA", P),
     "jpnotice-v1": ("Company profiles on Japanese companies' own websites: representative directors of today and the web address", "JP", P), "krnotice-v1": ("Notices Korean companies must show on their own websites: representative, business number and web address", "KR", P),
     "trnotice-v1": ("Notices larger Turkish companies must publish on their own websites: trade name, registration number and board", "TR", P),
