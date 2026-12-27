@@ -2,7 +2,7 @@
 import gzip, json, os, sys, collections
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 keys = [k for k, _ in store.ls("src/reg/")]
-day = sorted({k.split("/")[2] for k in keys if k.split("/")[3] == "ch"})[-1]
+day = sorted({k.split("/")[2] for k in keys if k.count("/") > 3 and k.split("/")[3] == "ch"})[-1]
 W = Writer("ch-v1", ["entities", "ids", "links"]); st = collections.Counter(); done = set()
 for k in sorted(x for x in keys if x.startswith(f"src/reg/{day}/ch/page")):
     recs = {}

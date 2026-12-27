@@ -101,7 +101,7 @@ def do():
         if s not in ("ACTIVO", "CESE TEMPORAL"): st["stopped, and the file gives no day: left out"] += 1; continue
         put(x[0], x[1], "do-dgii", "https://dgii.gov.do/herramientas/consultas/Paginas/RNC.aspx", dmy(x[8]), None, "Active" if s == "ACTIVO" else "Suspended for a time", day, legal_form="Sole trader", trading_name=title(x[2]) if len(x[2]) > 2 and x[2] != x[1] else None, activity=x[3].capitalize() or None)
 def se():
-    K = [k for k, _ in store.ls("src/reg/")]; day = sorted({k.split("/")[2] for k in K if k.split("/")[3] == "se"})[-1]; blob = b"".join(store.get(p) for p in sorted(k for k in K if k.startswith(f"src/reg/{day}/se/bolagsverket_bulkfil.zip.part"))); z = zipfile.ZipFile(io.BytesIO(blob))
+    K = [k for k, _ in store.ls("src/reg/")]; day = sorted({k.split("/")[2] for k in K if k.count("/") > 3 and k.split("/")[3] == "se"})[-1]; blob = b"".join(store.get(p) for p in sorted(k for k in K if k.startswith(f"src/reg/{day}/se/bolagsverket_bulkfil.zip.part"))); z = zipfile.ZipFile(io.BytesIO(blob))
     for r in csv.DictReader(io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-8", errors="ignore"), delimiter=";"):
         if (r.get("organisationsform") or "").split("$")[0].replace("-ORGFO", "") != "E": continue
         st["read"] += 1; n = re.sub(r"\D", "", (r.get("organisationsidentitet") or "").split("$")[0]); names = (r.get("organisationsnamn") or "").split("|"); end = r.get("avregistreringsdatum") or None; a = (r.get("postadress") or "").split("$") + [""] * 5

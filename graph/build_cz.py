@@ -6,7 +6,7 @@ import gzip, io, os, sys, collections
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(__file__)); from core import *; import foreign as foreign_ids
 keys = [k for k, _ in store.ls("src/reg/")]
-day = sorted({k.split("/")[2] for k in keys if k.split("/")[3] == "cz"})[-1]
+day = sorted({k.split("/")[2] for k in keys if k.count("/") > 3 and k.split("/")[3] == "cz"})[-1]
 files = sorted({k.rsplit(".part", 1)[0] for k in keys if k.startswith(f"src/reg/{day}/cz/")})
 def blob(name): return b"".join(store.get(p) for p in sorted(k for k in keys if k.startswith(name + ".part")))
 W = Writer("cz-v1", ["entities", "ids", "links"]); st = collections.Counter()

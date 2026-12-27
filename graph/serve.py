@@ -154,6 +154,8 @@ def name_files(fn):   # (path, lines) for one starting triple; a crowded one ("S
     yield from part(pre.removeprefix("p-").removeprefix("o-"), rows)
 COMMON = {"BANCO", "BANK", "BANQUE", "GRUPO", "GROUPE", "GRUPPE", "COMPANIA", "COMPAGNIE", "GENERAL", "INTERNATIONAL", "INTERNACIONAL", "NATIONAL", "NACIONAL", "GLOBAL", "CAPITAL", "FINANCE", "FINANCIAL", "INVESTMENT", "INVESTMENTS", "INSURANCE", "ENERGY", "TECHNOLOGY", "TECHNOLOGIES", "SERVICES", "SYSTEMS", "INDUSTRIES", "PARTNERS", "TRUST", "FUND", "HOLDINGS", "MANAGEMENT", "PROPERTIES", "REAL", "ESTATE", "UNITED", "AMERICAN", "FIRST", "WITH", "PARA", "VON", "PRIVATE", "PUBLIC", "RESOURCES", "SOLUTIONS"}
 alias = {}
+NATIONAL = {"RA000025": "BE", "RA000017": "AT", "RA000463": "NL", "RA000407": "IT", "RA000092": "CN", "RA000487": "PT", "RA000391": "HU", "RA000560": "TR", "RA000432": "LU", "RA000466": "NZ", "RA000428": "LI", "RA000393": "IS", "RA000513": "SA", "RA000685": "GR", "RA000376": "GR",
+            "RA000156": "HR", "RA000443": "MT", "RA000414": "JE", "RA000383": "GG", "RA000405": "IM", "RA000086": "KY", "RA000063": "VG", "RA000028": "BM", "RA000020": "BS", "RA000478": "PA", "RA000449": "MX", "RA000469": "NG", "RA000780": "ES", "RA000535": "ES", "RA000394": "IN", "RA000526": "SK"}   # the one main register of each country: a number there names one company
 if any(b.startswith("br-one-v1") for b in builds):
     BRW = one.br_words(store.get); print("Brazil: words of people's names", BRW and {k: v if isinstance(v, int) else len(v) for k, v in BRW.items()}, flush=True)
 def slices(mine):
@@ -196,6 +198,12 @@ def slices(mine):
                         if own: obj["owner_named"] = True
                         line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
                         solo[obj["bid"]] = {"o": 2 if own else 1, **({"t": obj.get("city") or obj["region"]} if obj.get("city") or obj.get("region") else {}), **({"x": 1} if re.search("clos|cancel|inactive|null", str(obj.get("status"))) else {})}
+                    if kind == "entities" and b in ("uk-v1", "fr-v1") and obj.get("country"):   # a company known by its LEI is also found by its number on its own country's register, however the number is written
+                        for x in obj.get("ids") or ():
+                            s_, _, v_ = str(x).partition(":")
+                            if NATIONAL.get(s_) == obj["country"][:2]:
+                                v_ = re.sub(r"[^A-Z0-9]", "", v_.upper()); v_ = v_.removeprefix("FN") if s_ == "RA000017" else v_
+                                if len(re.sub(r"\D", "", v_)) >= 4: h = h16(f"NR-{obj['country'][:2]}:{v_}"); alias.setdefault(h[:3], []).append(f"{h[3:]} {obj['bid']}")
                     if kind == "entities":
                         keys = {obj["bid"][3:7]}; name_out(obj); q = obj["bid"]; have_ = nm.get(q)   # a small card per record (name, kind, country, birth, nationality), read when it is somebody's neighbour
                         if have_ is None or q in loose and not obj.get("alias") and obj.get("identity") != "unresolved":   # the register's own record replaces a mention of the company in somebody else's ("REVOLYUT LTD" in a Russian filing)

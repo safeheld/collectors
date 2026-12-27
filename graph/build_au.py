@@ -5,7 +5,7 @@ import io, os, sys, zipfile, collections
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 keys = [k for k, _ in store.ls("src/reg/")]
-day = sorted({k.split("/")[2] for k in keys if k.split("/")[3] == "au"})[-1]
+day = sorted({k.split("/")[2] for k in keys if k.count("/") > 3 and k.split("/")[3] == "au"})[-1]
 def blob(name): return b"".join(store.get(p) for p in sorted(k for k in keys if k.startswith(f"src/reg/{day}/{name}.part")))
 ONE = "one" in sys.argv; W = Writer("au-one-v1", ["entities", "ids"]) if ONE else Writer("au-v1", ["entities", "ids", "links"]); st = collections.Counter()
 def t(e, path):
