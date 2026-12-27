@@ -104,5 +104,13 @@ def shapes(k):   # two more tax offices, Pakistan and Slovenia. Letters and figu
                         r = [str(x or "").strip() for x in r]; n += 1; c[tuple(len(re.sub(r"\D", "", x)) for x in r[:2])] += 1; w[sum(bool(x) for x in r)] += 1
                         if n in (5, 6): print("   form", [shape(x)[:60] for x in r[:8]])
             print("  lines", n, "figures in the first field", c.most_common(6), "fields", w.most_common(4), flush=True)
+def portal():   # the India Data Portal (Indian School of Business): which files it lists about companies, with size, day and licence
+    import json; B = "https://ckandev.indiadataportal.com/api/3/action/"; g = lambda p: json.loads(page(B + p))["result"]
+    for q in ("company registrations", "udyam", "msme", "llp", "enterprises", "directors", "gst", "epfo"):
+        r = g("package_search?rows=8&q=" + urllib.parse.quote(q)); print("##", q, r["count"])
+        for p in r["results"]:
+            print("  ", p["name"], "|", (p.get("organization") or {}).get("title"), "|", len(p["resources"]), "files")
+            for x in p["resources"][:12] if q in ("company registrations", "udyam", "msme", "llp") else []: print("      ", x.get("name", "")[:70], x.get("format"), x.get("size"), x.get("license") or x.get("licence") or p.get("license_title"), str(x.get("last_modified"))[:10], x["url"][-70:], flush=True)
+if __name__ == "__main__" and sys.argv[1] == "portal": portal()
 if __name__ == "__main__" and sys.argv[1] == "shapes": shapes(sys.argv[2])
 if __name__ == "__main__" and sys.argv[1] == "look": look(sys.argv[2])
