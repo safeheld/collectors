@@ -7,7 +7,8 @@ br  Brazil: yearly accounts of companies registered with the Securities Commissi
 us  SEC: annual figures of every 10-K, 20-F and 40-F filer, with listing, sector, state of incorporation and address (public domain)
 ua  Ukraine: yearly statements every company sends to the State Statistics Service (data.gov.ua, CC BY), the balance sheet and the result, in hryvnia. The names of those who signed are not kept
 ru  Russia: yearly statements 2011 to 2020 (Federal Tax Service and Rosstat, published by ofdata.ru, CC BY-SA 4.0), in roubles; nothing newer is open
-Usage: world_accounts.py fr|lv|ee|us|br|ec|co|ua|ru. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
+ro  Romania: yearly balance sheets of every company (Ministry of Finance, data.gov.ro, CC BY 4.0), in lei. The site answers only some machines: several start (ro ro2 ro3 ...), one does the work
+Usage: world_accounts.py fr|lv|ee|us|br|ec|co|ua|ru|ro. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
 import collections, csv, datetime, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 from multiprocessing import get_context
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
@@ -296,4 +297,39 @@ def ua():
         st["year " + y] += 1; out.append({"id": "UA-EDR:" + i, "d": y + "-12-31", "ccy": "UAH", "cur": cur, "prev": prev if any(prev.values()) else {}})
     if len(out) < 200_000: raise SystemExit(f"too few: {len(out)}: nothing stored")
     save("ua", out, st)
-if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec, "co": co, "ua": ua, "ru": ru}[sys.argv[1]]()
+def ro():
+    import random, unicodedata, urllib.parse
+    time.sleep(random.random() * 40); claim = f"src/claims/ro-accounts-{os.environ.get('GITHUB_RUN_ID', 'x')}.json"; get = lambda u, t=900: urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=t).read()
+    try: get("https://data.gov.ro/api/3/action/site_read", 45)
+    except Exception as e: print("no route from this machine", type(e).__name__, flush=True); return
+    if store.get(claim): print("another machine has it", flush=True); return
+    store.put(claim, b"{}"); st = collections.Counter(); by = {}; flat = lambda t: " ".join(re.sub(r"[^a-z ]+", " ", unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()).split())
+    WORDS = (("fixed_assets", r"^active imobilizate"), ("current_assets", r"^active circulante"), ("cash", r"^casa si conturi"), ("prepaid", r"^cheltuieli in avans"), ("debts", r"^datorii"), ("net_assets", r"^capitaluri total"), ("turnover", r"^cifra de afaceri"), ("+profit_before_tax", r"^profit(ul)? brut|^profit brut"), ("-profit_before_tax", r"^pierdere brut"), ("+profit_after_tax", r"^profit(ul)? net"), ("-profit_after_tax", r"^pierdere net"), ("employees", r"^numar mediu"))
+    for y in (int(time.strftime("%Y")) - 1, int(time.strftime("%Y")) - 2):
+        P = next((p for p in json.loads(get("https://data.gov.ro/api/3/action/package_search?rows=8&q=" + urllib.parse.quote(f"situatii financiare {y}"), 120))["result"]["results"] if flat(p["title"]).startswith("situatii financiare") and str(y) in p["title"]), None)
+        if not P or "attribution" not in str(P.get("license_title")).lower(): print("no file, or another licence, for", y, flush=True); continue
+        U = {r["url"].rsplit("/", 1)[-1].lower(): r["url"] for r in P["resources"]}
+        for f in ("web_bl_bs_sl_an", "web_uu_an"):   # large and medium companies; small and micro ones
+            t, c = U.get(f"{f}{y}.txt"), U.get(f"{f}{y}.csv")
+            if not t or not c: print("missing", f, y, flush=True); continue
+            col = {}
+            for l in get(c).decode("utf-8-sig", "replace").replace("\r", "").split("\n"):   # the ministry's own key to the columns
+                m = re.match(r"\s*(I\d+)\s*[;,]\s*(.+)", l, re.I)
+                if m: col.update({k: m[1].upper() for k, rx in WORDS if k not in col and re.search(rx, flat(m[2]))})
+            print(f, y, "columns", col, flush=True)
+            if not {"net_assets", "turnover", "+profit_after_tax", "current_assets"} <= set(col): print("the key to the columns is not understood: left alone", flush=True); continue
+            for r in csv.DictReader(io.StringIO(get(t).decode("utf-8-sig", "replace"))):
+                r = {str(k).strip().upper(): v for k, v in r.items()}; n = re.sub(r"\D", "", r.get("CUI") or "").lstrip("0"); st[f"statements {y}"] += 1; o = {}
+                if not n: continue
+                g = lambda k: num(r.get(col[k])) if k in col else None
+                for k in ("fixed_assets", "current_assets", "cash", "net_assets", "turnover", "employees"):
+                    if g(k): o[k] = g(k)
+                if (g("fixed_assets") or 0) + (g("current_assets") or 0): o["total_assets"] = (g("fixed_assets") or 0) + (g("current_assets") or 0) + (g("prepaid") or 0)
+                for k in ("profit_before_tax", "profit_after_tax"):
+                    v = (g("+" + k) or 0) - (g("-" + k) or 0)
+                    if v: o[k] = v
+                if set(o) - {"employees"}: by.setdefault(n, {})[f"{y}-12-31"] = o
+    out = [{"id": "RO-CUI:" + i, "d": d, "ccy": "RON", "cur": c, "prev": p} for i, d, c, p in two(by)]
+    if len(out) < 400_000: raise SystemExit(f"too few: {len(out)}: nothing stored")
+    save("ro", out, st)
+if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec, "co": co, "ua": ua, "ru": ru, "ro": ro}[re.sub(r"\d", "", sys.argv[1])]()
