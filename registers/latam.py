@@ -111,6 +111,12 @@ def portal():   # the India Data Portal (Indian School of Business): which files
         for p in r["results"]:
             print("  ", p["name"], "|", (p.get("organization") or {}).get("title"), "|", len(p["resources"]), "files")
             for x in p["resources"][:12] if q in ("company registrations", "udyam", "msme", "llp") else []: print("      ", x.get("name", "")[:70], x.get("format"), x.get("size"), x.get("license") or x.get("licence") or p.get("license_title"), str(x.get("last_modified"))[:10], x["url"][-70:], flush=True)
+def korea():   # does the Korean government's own download site answer this machine? Its robots file is read first; one small file is asked for, and only its size and headings are looked at
+    for u in ("https://file.localdata.go.kr/robots.txt", "https://file.localdata.go.kr/file/martial_arts_dojo/info"):
+        r = subprocess.run(["curl", "-sSL", "-m", "60", "-A", UA["User-Agent"], "-w", "\n%{http_code} %{size_download} %{url_effective}", u], capture_output=True); t = r.stdout.decode("utf-8", "replace"); print(u, "curl", r.returncode, r.stderr[-120:].decode("utf-8", "replace"), t.rsplit("\n", 1)[-1])
+        if u.endswith("robots.txt"): print(t[:600] if "<html" not in t.lower() else "a page, no robots file")
+        else: print(sorted(set(re.findall(r"""(?:href|action|src)=["']([^"']*(?:down|file|csv|xls)[^"']*)["']""", t, re.I)))[:20], re.findall(r"""(?:fetch|location\.href|open)\(["'`]([^"'`]+)""", t)[:10])
+if __name__ == "__main__" and sys.argv[1] == "korea": korea()
 if __name__ == "__main__" and sys.argv[1] == "portal": portal()
 if __name__ == "__main__" and sys.argv[1] == "shapes": shapes(sys.argv[2])
 if __name__ == "__main__" and sys.argv[1] == "look": look(sys.argv[2])
