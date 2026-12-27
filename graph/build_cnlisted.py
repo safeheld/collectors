@@ -3,7 +3,7 @@ Two kinds of filing: the yearly report (directors and officers, ten largest hold
 A company is filed under its 18-character credit code wherever one filing gives it, else under its full Chinese name, which the state registers only once. Funds and nominee accounts among the ten largest holders are left out: they say nothing on who is behind. Prints counts only.
 Usage: build_cnlisted.py [test]"""
 import collections, gzip, json, os, re, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import foreign
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import foreign, cnname
 from pypinyin import lazy_pinyin
 st = collections.Counter(); P = "src/names/cnlisted/"; HAN = re.compile(r"[\u4e00-\u9fff]")
 def lines(prefix):
@@ -136,6 +136,7 @@ for g in sorted(GU, key=lambda x: x["d"], reverse=True):
             else:
                 z = firm(h, ev=e); st["other owners"] += tie(z[0], a, "controls" if p >= 25 else "holds_shares", key="own", role="Shareholder", share_pct=p if p >= 25 else None, pct=p if p < 25 else None, as_of=g["d"], conf=z[2], method=z[1], ev=e)
 for b, e in made.items():
+    if HAN.search(e["name"]) and not e.get("name_en") and (r := cnname.render(e["name"])) and not HAN.search(r): e["name_en"] = r; e["name_en_by"] = "Buckingham's rendering, not the company's own"; st["English names rendered"] += 1
     W.put("entities", b, no(e)); st["companies"] += 1; st["in " + str(e.get("country"))] += 1
     for i in e.get("ids") or []: W.put("ids", b, {"id": i, "bid": b, "method": "official_id"})
 print(dict(st.most_common(60)), flush=True)
