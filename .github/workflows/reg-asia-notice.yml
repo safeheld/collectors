@@ -11,6 +11,8 @@ jobs:
       - uses: actions/checkout@v4
       - if: inputs.step == 'urls'
         run: pip install -q --break-system-packages duckdb && python3 registers/asia_urls.py ${{ matrix.j }} 3
+      - if: inputs.step == 'turkey'
+        run: python3 registers/tr_notice.py && pip install -q --break-system-packages pycountry && python3 graph/build_trnotice.py
       - if: inputs.step == 'read'
         run: |
           set -- ${{ matrix.j }}; c=$1; shift; while [ $# -gt 0 ]; do python3 registers/asia_fetch.py $c $1 $2 2>&1 | sed "s/^/[$1] /" & shift; [ $# -gt 0 ] && shift; done; wait
