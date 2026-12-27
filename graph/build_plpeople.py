@@ -6,7 +6,7 @@ import collections, glob, gzip, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 URL = "https://wyszukiwarka-msig.ms.gov.pl/"; st = collections.Counter(); ev = {"src": "pl-msig", "seen": DAY, "url": URL}; PASSES = 1 if ARGS else 6
 if ARGS: FILES = sorted(glob.glob(os.path.join(ARGS[0], "*.jl"))); lines = lambda f: open(f, encoding="utf-8")
-else: FILES = [f"src/pl-gazette/{y}.jl.gz" for y in range(2000, int(DAY[:4]) + 1)]; lines = lambda f: gzip.decompress(store.get(f)).decode().split("\n")
+else: have = {k for k, _ in store.ls("src/pl-gazette/")}; FILES = [f"src/pl-gazette/{y}.jl.gz" for y in range(2001, int(DAY[:4]) + 1)]; gap = [f for f in FILES if f not in have]; print("years not in storage", gap, flush=True); FILES = [f for f in FILES if f in have]; assert len(gap) <= 1, "years are missing"; lines = lambda f: gzip.decompress(store.get(f)).decode().split("\n")
 ROLE = [(r"WICE ?PREZE|ZASTĘPCA PREZESA", "Deputy chair of the management board"), (r"PREZE|PREZS", "Chair of the management board"), (r"PRZEWODNICZĄC", "Chair"), (r"SKARBNIK", "Treasurer"), (r"SEKRETARZ", "Secretary"), (r"CZŁON|CZLON", "Member of the management board"), (r"DYREKTOR", "Director"), (r"KOMPLEMENTARIUSZ", "General partner"), (r"KURATOR", "Court-appointed guardian"), (r"SYNDYK", "Bankruptcy trustee")]; ROLE = [(re.compile(a), b) for a, b in ROLE]
 def role(sec, v, rp):
     if sec == "N": return "Member of the supervisory board"
