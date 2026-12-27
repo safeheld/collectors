@@ -23,7 +23,7 @@ BADNAME = re.compile(r"&|\+|\b(comune|commune|s\.? ?p\.? ?a|ingenieure?|architek
 def official(c, sid):   # the company number of a country whose register we do not hold, in the one form it is known by there; numbers that people carry too are left out
     n = re.sub(r"[^A-Z0-9]", "", str(sid or "").upper()); m = n[2:] if n[:2] == {"GR": "EL"}.get(c, c) and len(n) > 8 else n
     for q, rx, t in (("IT", r"\d{11}", "IT-CF"), ("ES", r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]", "ES-NIF"), ("PT", r"[5689]\d{8}", "PT-NIF"), ("NL", r"\d{8}", "NL-KVK"), ("BE", r"[01]\d{9}", "BE-KBO"), ("AT", r"\d{5,6}[A-Z]", "AT-FN"), ("LT", r"\d{9}", "LT-REG"), ("LU", r"B\d{3,6}", "LU-RCS"), ("HR", r"\d{11}", "HR-OIB"), ("GR", r"[0189]\d{8}", "GR-AFM")):
-        if c == q and re.fullmatch(rx, m): return f"{t}:{m}"
+        if c == q and re.fullmatch(rx, m): return f"{t}:{m.lstrip('0') if c == 'AT' else m}"   # an Austrian number is written with and without noughts in front
     if c == "HU" and re.fullmatch(r"\d{8}(\d{3})?", m): return "HU-TAX:" + m[:8]
     if c == "BE" and re.fullmatch(r"[4-9]\d{8}", m): return "BE-KBO:0" + m
     return None
