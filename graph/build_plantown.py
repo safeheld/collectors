@@ -66,10 +66,11 @@ def footprint(k):   # what this company's share of all its plants emitted in the
         x = by.setdefault(FUEL(t) if sub == "electricity-generation" else sub.replace("-", " ").capitalize(), {"plants": 0, "tonnes": 0, "names": [], "in": set()}); x["plants"] += 1; x["tonnes"] += q; x["names"].append((q, n)); x["in"].add(c); tot += q
     if not by: return None
     return no({"year": int(YEAR) if YEAR else None, "tonnes": round(tot), "plants": sum(x["plants"] for x in by.values()), "share_not_stated": bare or None, "by": [no({"what": a, "plants": x["plants"], "tonnes": round(x["tonnes"]), "names": [n for _, n in sorted(x["names"], reverse=True)[:4]], "in": sorted(c for c in x["in"] if c)[:15]}) for a, x in sorted(by.items(), key=lambda y: -y[1]["tonnes"])[:12]]})
+import leibid; of = leibid.load()
 W = writer("plantown-v1"); BID = {}
 F2 = {k: footprint(k) for k in INFO}; print("with a footprint", sum(1 for f in F2.values() if f), "with tonnes", sum(1 for f in F2.values() if f and f.get("tonnes")), "with coal", sum(1 for f in F2.values() if f and any("oal" in x["what"] for x in f["by"])), "largest", sorted((f["tonnes"] for f in F2.values() if f), reverse=True)[:5], flush=True)
 for k, i in INFO.items():
-    c, lei = i.get("c"), i.get("lei"); b = company_bid("LEI", lei) if lei else foreign_bid(c, None, i["n"])[0]; BID[k] = b; p = PLANT.get(k, {}); lands = sorted({x[1] for x in p.values() if x[1]})
+    c, lei = i.get("c"), i.get("lei"); b = of(lei) if lei else foreign_bid(c, None, i["n"])[0]; BID[k] = b; p = PLANT.get(k, {}); lands = sorted({x[1] for x in p.values() if x[1]})
     W.put("entities", b, no({"bid": b, "kind": "company", "name": i["n"], "ids": [f"LEI:{lei}"] if lei else None, "country": c, "state_body": True if i.get("state") else None, "identity": None if lei else "unresolved", "plants": [no({"name": n, "what": x[0].capitalize(), "country": x[1], "share_pct": x[2]}) for n, x in sorted(p.items())[:25]] or None,
         "plants_count": len(p) or None, "plants_in": lands[:20] or None, "footprint": F2[k], "ev": ev})); st["owners and companies"] += 1; st["with a plant"] += bool(p); st["country known"] += bool(c); st["with an LEI"] += bool(lei); st["state owners"] += bool(i.get("state")); st["Chinese"] += c == "CN" or not c and lands == ["CN"]
     if lei: W.put("ids", b, {"id": f"LEI:{lei}", "bid": b, "method": "official_id"})

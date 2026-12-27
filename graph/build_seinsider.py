@@ -28,13 +28,13 @@ for r in rows():
     role = next((e for p, e in ROLES if re.search(p, post.lower())), None) or "Senior manager"; CO[lei] = r["Emittent"]
     k = (lei, " ".join(sorted(norm(who))))
     if k not in P or d >= P[k][2]: P[k] = (who, role, d, post)
-RECENT = f"{int(DAY[:4]) - 2}{DAY[4:]}"; W = writer("seins-v1");   # a report says who held the post on that day: after two years without another it is history, not today's board
+RECENT = f"{int(DAY[:4]) - 2}{DAY[4:]}"; import leibid; of = leibid.load(); W = writer("seins-v1");   # a report says who held the post on that day: after two years without another it is history, not today's board
 ev = {"src": "se-fi-insider", "seen": DAY, "url": "https://marknadssok.fi.se/Publiceringsklient"}
 for lei, nm in CO.items():
-    b = company_bid("LEI", lei); W.put("entities", b, {"bid": b, "kind": "company", "name": nm, "ids": [f"LEI:{lei}"], "listed_note": "Shares or bonds traded in Sweden", "ev": ev}); W.put("ids", b, {"id": f"LEI:{lei}", "bid": b, "method": "official_id"}); st["companies"] += 1
+    b = of(lei); W.put("entities", b, {"bid": b, "kind": "company", "name": nm, "ids": [f"LEI:{lei}"], "listed_note": "Shares or bonds traded in Sweden", "ev": ev}); W.put("ids", b, {"id": f"LEI:{lei}", "bid": b, "method": "official_id"}); st["companies"] += 1
 for (lei, k), (who, role, d, post) in P.items():
     if is_org(who) and re.search(r"\b(AB|INC|LTD|AS|OY)\b", who): st["firm in the person column"] += 1; continue
     x = person_bid(f"SE-INSIDER-LOCAL:{lei}|{k}"); W.put("entities", x, {"bid": x, "kind": "person", "name": who.title() if who.isupper() or who.islower() else who, "method": "unresolved_local"}); st["people in a company"] += 1; st["seen in the last three years"] += d >= f"{int(DAY[:4]) - 3}{DAY[4:]}"
-    link(W, {"from": x, "to": company_bid("LEI", lei), "type": "officer_of", "role": role, "as_of": d, "status": "stated_on_date" if d >= RECENT else "historic", "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": ev})
+    link(W, {"from": x, "to": of(lei), "type": "officer_of", "role": role, "as_of": d, "status": "stated_on_date" if d >= RECENT else "historic", "basis": "source_states", "conf": 0.5, "method": "unresolved_local", "ev": ev})
 if not TEST and st["companies"] < 800: raise SystemExit("too few companies read: nothing written")
 W.close(dict(st))

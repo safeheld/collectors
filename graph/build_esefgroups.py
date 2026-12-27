@@ -63,8 +63,8 @@ HIT = collections.defaultdict(lambda: collections.defaultdict(set))
 with ProcessPoolExecutor(4, mp_context=get_context("fork")) as ex:
     for L in ex.map(scan, range(NS)):
         for n, c, b in L: HIT[n][c].add(b)
-import groups
-canon = groups.load(); one = lambda s: {canon.get(x, x) for x in s}
+import groups, leibid
+of = leibid.load(); canon = groups.load(); one = lambda s: {canon.get(x, x) for x in s}
 W = writer("esefgroups-v1"); best = {}; done = {}
 for lei, n, c, i, j, e, p, assoc in R:   # the longest matching name in each place wins
     H = HIT.get(n)
@@ -76,7 +76,7 @@ for lei, n, c, i, j, e, p, assoc in R:   # the longest matching name in each pla
     k = (lei, j, e, n.split()[-3:][0], cc); b = sorted(H[cc])[0]
     if k not in best or len(n) > len(best[k][0]): best[k] = (n, b, p, assoc, c is not None)
 for (lei, *_), (n, b, p, assoc, stated) in best.items():
-    x = company_bid("LEI", lei)
+    x = of(lei)
     if canon.get(b, b) == canon.get(x, x) or (x, b) in done: continue
     if assoc and p is None: st["an associate with no share stated"] += 1; continue
     done[(x, b)] = 1; g = PAR[lei]; own = p is None or p >= 50; ev = {"src": "eu-yearly-reports", "seen": DAY, "as_of": g["end"], "url": g["url"]}
