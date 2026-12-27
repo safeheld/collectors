@@ -1,0 +1,11 @@
+name: Graph build, more American lists
+# directors of charities, trade names, licences and public filings of Colorado, Connecticut, Pennsylvania and Delaware
+on: { workflow_dispatch: {}, schedule: [{ cron: "47 4 6 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_usown.py more

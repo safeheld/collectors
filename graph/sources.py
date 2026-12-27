@@ -41,6 +41,7 @@ SOURCES = {
     **{f"placesx-v1-{i}": ("Overture Maps Foundation, open map of places of business in every other trade (not a company register)", "*", M) for i in range(8)},
     "nyall-v1": ("Department of State, New York: companies that have closed, with the day and the way they ended", "US", R),
     "fcc-v1": ("Federal Communications Commission, United States: holders of radio licences, who signed for them and their owners", "US", P),
+    "usmore-v1": ("Secretary of State of Colorado (charities and their officers, trade names, security interests); licence and filing lists of Connecticut, Pennsylvania and Delaware", "US", R),
     "usown-v1": ("Cities and states of the United States that name the owner, officer or signatory: New York City, Chicago, Los Angeles, San Francisco, Seattle, Orlando, New Orleans, Norfolk, Baton Rouge, New York, Texas, Colorado, Oregon, Delaware", "US", P),
     "ustm-v1": ("Patent and Trademark Office, United States: owners of trademarks, from every country", "*", R),
     "usloans-v1": ("Small Business Administration, United States: guaranteed loans since 1991, disaster loans and grants of 2020 (dated history)", "US", R),

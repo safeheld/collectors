@@ -1,7 +1,9 @@
 """usown-v1: who stands behind American companies, from the open lists of cities and states that name the owner, the officer or the person who signs: New York City register of rented homes (owner, head officer, officers, shareholders) and building permits (the company that owns the building and the person who
 signs for it, and the contractor with its licence holder), Chicago business licences with their owners and officers, New York State garages, Colorado charities, licensed firms in Texas, and the business lists of Los Angeles, San Francisco,
 Seattle, Orlando, New Orleans, Norfolk, Baton Rouge, Oregon and Delaware. Kept: company, trading name, town, state, ZIP code, the person's name and what he is to the company, first and last day seen. Not kept: street, telephone, or anybody
-trading in his own name. A person who signs a permit is shown as that, not as a director. Prints counts only.   Usage: build_usown.py [test] [name of one list]"""
+trading in his own name. A person who signs a permit is shown as that, not as a director. Prints counts only.   Usage: build_usown.py [test] [name of one list]
+"build_usown.py more" writes usmore-v1 instead: the directors and officers of every charity registered in Colorado, whichever state it sits in (Secretary of State, two lists), trade names of Colorado companies, and the firms named in Delaware's past business licences, Pennsylvania's sales
+tax licences, Connecticut's and Colorado's licence lists and both states' public filings of security interests. All public domain. A company carries the same record number in both builds, so the two meet."""
 import collections, csv, io, os, re, sys, time, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 from firmname import firm; import foreign
@@ -124,12 +126,46 @@ def cities():
     for r in table("data.brla.gov", "xw6s-bcqm", ["tlegalname", "tname", "tphysicalcity", "tphysicalstate", "tphysicalzipcode5", "topendate", "tstatus"]): st["Baton Rouge"] += 1; k = company(r["tlegalname"], r["tname"], r["tphysicalcity"], r["tphysicalstate"] or "LA", r["tphysicalzipcode5"], "us-baton-rouge", iso(r["topendate"])); r["tstatus"] == "O" and still(k)
     for r in table("data.oregon.gov", "q9zj-c8r2", ["legal_business_name", "mail_city", "mail_state", "mail_zip", "insurer_status_date"]): st["Oregon employers"] += 1; still(company(r["legal_business_name"], None, r["mail_city"], r["mail_state"], r["mail_zip"], "us-or-dcbs", iso(r["insurer_status_date"]), "Employer insured for workers in Oregon"))
     for r in table("data.delaware.gov", "5zy2-grhr", ["business_name", "trade_name", "category", "current_license_valid_from", "city", "state", "zip"]): st["Delaware licences"] += 1; still(company(r["business_name"], r["trade_name"], r["city"], r["state"], r["zip"], "us-delaware-revenue", iso(r["current_license_valid_from"]), clean(r["category"]).capitalize() + ", licensed in Delaware"))
-URL = {"us-nyc-hpd": "https://data.cityofnewyork.us/d/feu5-w2e2", "us-ny-dol-contractors": "https://data.ny.gov/d/i4jv-zkey", "us-nyc-dob": "https://data.cityofnewyork.us/d/ipu4-2q9a", "us-chicago": "https://data.cityofchicago.org/d/ezma-pppn", "us-ny-dmv": "https://data.ny.gov/d/nhjr-rpi2", "us-ny-agm": "https://data.ny.gov/d/d6dy-3h7r", "us-co-sos-charities": "https://data.colorado.gov/d/37wu-kn3g", "us-tx-tdlr": "https://data.texas.gov/d/7358-krk7", "us-tx-tabc": "https://data.texas.gov/d/7hf9-qc9f",
+def more():
+    DOC = {}
+    for r in table("data.colorado.gov", "37wu-kn3g", ["name", "fein", "documentid", "principalcity", "principalstate", "principalzipcode", "authorizedofficersigneddate"]):
+        e = re.sub(r"\D", "", r["fein"] or ""); d = iso(r["authorizedofficersigneddate"])
+        if len(e) != 9 or e[:2] == "00": continue
+        k = company(r["name"], None, r["principalcity"], r["principalstate"], r["principalzipcode"], "us-co-sos-charities", d, "Charity or fundraiser registered in Colorado", None, e)
+        if k and r["documentid"]: DOC[r["documentid"]] = (k, d)
+    print("charity filings", len(DOC), flush=True)
+    for r in table("data.colorado.gov", "mr4v-jz8u", ["documentid", "name", "title", "firstname", "middlename", "lastname", "persontype"]):
+        st["Colorado charities: people read"] += 1; k = DOC.get(r["documentid"]); t = clean(r["title"]).strip(" .,-")
+        if not k or not k[1] or r["persontype"] in ("REGAGNT", "CUSTODIAN") or re.search(r"REGISTERED AGENT|CUSTODIAN", t.upper()): continue
+        w = full(r["firstname"], r["middlename"], r["lastname"]) or clean(r["name"]); person(k[0], w, "officer_of", (t.capitalize() if 2 < len(t) < 60 and not re.search(r"\d", t) else "Named on the charity's filing") + " (charity filing)", "us-co-charity-people", k[1])
+    print("people and firms behind charities", len(P), flush=True)
+    for r in table("data.colorado.gov", "u7sb-g482", ["tradenamedescription", "tradenameform", "effectivedate", "registrantorganization", "city", "state", "zipcode", "entitystatus"]):
+        st["Colorado trade names"] += 1
+        if r["registrantorganization"]: k = company(r["registrantorganization"], r["tradenamedescription"], r["city"], r["state"], r["zipcode"], "us-co-tradenames", iso(r["effectivedate"])); r["entitystatus"] == "GOOD" and still(k)
+    for r in table("data.colorado.gov", "7s5z-vewr", ["entityname", "city", "state", "mailzipcode", "licensefirstissuedate", "licenseexpirationdate", "licensestatusdescription"], "entityname is not null"):
+        st["Colorado licences"] += 1; k = company(r["entityname"], None, r["city"], r["state"], r["mailzipcode"], "us-co-licences", iso(r["licensefirstissuedate"]), "Licensed by the State of Colorado"); r["licensestatusdescription"] == "Active" and still(k)
+    for r in table("data.colorado.gov", "8upq-58vz", ["organizationname", "city", "state", "zipcode"], "organizationname is not null"): st["Colorado filings"] += 1; company(r["organizationname"], None, r["city"], r["state"], r["zipcode"], "us-co-ucc", None)
+    for r in table("data.ct.gov", "xfev-8smz", ["debtor_nm_bus", "debtor_ad_city", "debtor_ad_state", "debtor_ad_zip", "sec_party_nm_bus", "sec_party_ad_city", "sec_party_ad_state", "sec_party_ad_zip", "dt_accept"]):
+        st["Connecticut filings"] += 1; d = iso(r["dt_accept"])
+        for x in ("debtor", "sec_party"):
+            if r[x + "_nm_bus"]: company(r[x + "_nm_bus"], None, r[x + "_ad_city"], r[x + "_ad_state"], r[x + "_ad_zip"], "us-ct-ucc", d)
+    LABEL = re.compile(r"LABEL|PRODUCT REGISTRATION|EXEMPTION|OPEN END|CLOSED END|UNIT INVESTMENT|EMPLOYEE", re.I)
+    for r in table("data.ct.gov", "ngch-56tr", ["businessname", "dba", "type", "credential", "active", "issuedate", "city", "state", "zip"], "businessname is not null"):
+        st["Connecticut licences"] += 1
+        if r["type"] in ("EMPLOYEE ONLY", "GOVERNMENT AGENCY") or LABEL.search(r["credential"] or ""): continue
+        k = company(r["businessname"], r["dba"], r["city"], r["state"], r["zip"], "us-ct-licences", iso(r["issuedate"]), clean(r["credential"]).capitalize() + ", licensed in Connecticut"); r["active"] == "1" and still(k)
+    for r in table("data.pa.gov", "ugeq-ckxd", ["legal_name", "trade_name", "city", "state", "postal_code", "license_type"]): st["Pennsylvania licences"] += 1; still(company(r["legal_name"], r["trade_name"], r["city"], r["state"], r["postal_code"], "us-pa-sales-tax", None, "Licensed to collect sales tax in Pennsylvania" if "Sales" in (r["license_type"] or "") else None))
+    for r in table("data.delaware.gov", "khpy-2pnr", ["business_name", "trade_name", "category", "current_license_valid_from", "current_license_valid_to", "city", "state", "zip"]):
+        st["Delaware past licences"] += 1; k = company(r["business_name"], r["trade_name"], r["city"], r["state"], r["zip"], "us-delaware-past", iso(r["current_license_valid_from"]), clean(r["category"]).capitalize() + ", licensed in Delaware")
+        if k: still(k, min(iso(r["current_license_valid_to"]) or CO[k]["b"] or DAY, DAY))
+URL = {"us-co-charity-people": "https://data.colorado.gov/d/mr4v-jz8u", "us-co-tradenames": "https://data.colorado.gov/d/u7sb-g482", "us-co-licences": "https://data.colorado.gov/d/7s5z-vewr", "us-co-ucc": "https://data.colorado.gov/d/8upq-58vz", "us-ct-ucc": "https://data.ct.gov/d/xfev-8smz", "us-ct-licences": "https://data.ct.gov/d/ngch-56tr", "us-pa-sales-tax": "https://data.pa.gov/d/ugeq-ckxd", "us-delaware-past": "https://data.delaware.gov/d/khpy-2pnr",
+       "us-nyc-hpd": "https://data.cityofnewyork.us/d/feu5-w2e2", "us-ny-dol-contractors": "https://data.ny.gov/d/i4jv-zkey", "us-nyc-dob": "https://data.cityofnewyork.us/d/ipu4-2q9a", "us-chicago": "https://data.cityofchicago.org/d/ezma-pppn", "us-ny-dmv": "https://data.ny.gov/d/nhjr-rpi2", "us-ny-agm": "https://data.ny.gov/d/d6dy-3h7r", "us-co-sos-charities": "https://data.colorado.gov/d/37wu-kn3g", "us-tx-tdlr": "https://data.texas.gov/d/7358-krk7", "us-tx-tabc": "https://data.texas.gov/d/7hf9-qc9f",
        "us-los-angeles": "https://data.lacity.org/d/6rrh-rzua", "us-san-francisco": "https://data.sf.gov/d/g8m3-pdis", "us-seattle": "https://data.seattle.gov/d/wnbq-64tb", "us-orlando": "https://data.cityoforlando.net/d/7388-4re5", "us-new-orleans": "https://data.nola.gov/d/hjcd-grvu", "us-norfolk": "https://data.norfolk.gov/d/dpi6-sct5", "us-baton-rouge": "https://data.brla.gov/d/xw6s-bcqm", "us-or-dcbs": "https://data.oregon.gov/d/q9zj-c8r2", "us-delaware-revenue": "https://data.delaware.gov/d/5zy2-grhr"}
-LISTS = {"nyc_homes": nyc_homes, "nyc": nyc, "chicago": chicago, "ny_state": ny_state, "colorado": colorado, "texas": texas, "cities": cities}
+MORE = "more" in ARGS; MOST_NAMES = 40 if MORE else 15
+LISTS = {"more": more} if MORE else {"nyc_homes": nyc_homes, "nyc": nyc, "chicago": chicago, "ny_state": ny_state, "colorado": colorado, "texas": texas, "cities": cities}
 for n, f in LISTS.items():   # Chicago waits: its data portal asks for a notice on our site and an undertaking, which is the owner's decision
     if n in ARGS or not ARGS and n != "chicago": f(); print(n, len(CO), "companies", len(P), "people and firms behind them", flush=True)
-W = writer("usown-v1"); ev = lambda s, d: no({"src": s, "as_of": d, "seen": DAY, "url": URL[s]}); B = {}; OLD = f"{int(DAY[:4]) - 8}"
+W = writer("usmore-v1" if MORE else "usown-v1"); ev = lambda s, d: no({"src": s, "as_of": d, "seen": DAY, "url": URL[s]}); B = {}; OLD = f"{int(DAY[:4]) - 8}"
 for k, o in CO.items():
     b = B[k] = company_bid("US-LOCAL-RECORD", f"{k[0]}|{k[1]}"); at = o["seen"].most_common(1); town, z = at[0][0] if at else (None, None); old = bool(o["b"]) and o["b"] < OLD
     W.put("entities", b, no({"bid": b, "kind": "company", "name": o["name"], "trading_name": o["trade"], "ids": [f"US-EIN:{o['ein']}"] if o["ein"] else None, "country": "US", "region": k[1], "city": town, "postcode": z, "activity": o["act"], "historic": old or None, "status": f"Known on {o['b']}, not confirmed since" if old else None, "first_seen": o["a"], "ev": ev(o["src"], o["b"])}))
@@ -142,12 +178,13 @@ for (k, w, org), o in P.items():
     if k in B: by[k].append((o[5] or "", w, org, o))
 for k, L in by.items():
     L.sort(key=lambda t: t[0], reverse=True); b = B[k]
-    for _, w, org, (who, kind, role, src, a, z) in L[:15]:   # a managing agent files for many owners and an old company has had many signatories: the newest fifteen
+    for _, w, org, (who, kind, role, src, a, z) in L[:MOST_NAMES]:   # a managing agent files for many owners and an old company has had many signatories: the newest fifteen
         if org: x = company_bid("US-LOCAL-RECORD", f"{w}|{k[1]}") if (w, k[1]) in B else foreign.bid("US", None, who)[0]; (w, k[1]) in B or W.put("entities", x, {"bid": x, "kind": "company", "name": who, "country": "US", "identity": "unresolved", "ev": ev(src, z)}); meth = "country+name"; st["firms named behind a company"] += 1
         else: x = person_bid(f"US-LOCAL-RECORD:{k[0]}|{k[1]}|{w}"); W.put("entities", x, {"bid": x, "kind": "person", "name": who.title() if who.isupper() or who.islower() else who, "method": "unresolved_local"}); meth = "unresolved_local"; st["people named behind a company"] += 1
         if x == b: continue
         old = bool(z) and z < OLD; link(W, {"from": x, "to": b, "type": kind, "role": role, "from_date": a, "as_of": z, "status": "historic" if old else "active", "basis": "source_states", "conf": 0.6 if kind == "controls" else 0.5, "method": meth, "ev": ev(src, z)}); st[kind] += 1
     st["companies with a name behind them"] += 1
+if not TEST and MORE and (st["companies"] < 500_000 or st["people named behind a company"] < 200_000): raise SystemExit(f"too few: {dict(st)}: nothing written")
 if not TEST and not ARGS and (st["companies"] < 700_000 or st["companies with a name behind them"] < 200_000): raise SystemExit(f"too few: {dict(st)}: nothing written")
-if ARGS and not TEST: raise SystemExit("one list alone is for a trial: nothing written")
+if ARGS and not TEST and not MORE: raise SystemExit("one list alone is for a trial: nothing written")
 W.close(dict(st))
