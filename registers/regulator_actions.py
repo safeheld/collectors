@@ -278,6 +278,17 @@ def fca():
             a = re.search(r'href="([^"]+)"', C[0] + C[3]); day = f"{d[3]}-{int(d[2]):02d}-{int(d[1]):02d}"; why = re.sub(r"^This Final Notice refers to |\s*We (?:have )?imposed a financial penalty\.?$", "", T(C[3]))
             N = split(n) if re.search(r" and |, ", n) else [n]; N = [x.rstrip(".") for x in N] if len(N) > 1 else [n]   # one fine on several firms of a group
             for x in N: R[(day, "UK FCA", re.sub(r"\W", "", x.lower()))] = [day, "UK FCA", x, "fined", "Financial services", round(float(m[1].replace(",", "")) * (1e6 if m[2] else 1)), urllib.parse.urljoin("https://www.fca.org.uk", a[1]) if a else f"https://www.fca.org.uk/news/news-stories/{y}-fines", why[:220], "GBP", len(N), "GB"]; st["UK FCA"] += 1
+def paid_after(b):
+    """What the firm itself pays: the figure after every reduction, and all its fines of the notice together. "\u00a3577,125 (this figure reflects a starting point of \u00a3950,000 ...)", "\u00a31,700,000, adjusted ... to \u00a31,130,500; and ... \u00a3350,000, adjusted ... to \u00a3193,375"."""
+    k = re.search(r"(?i)financial (?:sanctions?|penalt(?:y|ies))|regulatory penalty|\bfined?\b", b)
+    if not k: return None
+    w = re.split(r"\b(?:Mr|Ms|Mrs|Dr|Non-[Ff]inancial|[Pp]ublished statement|[Ss]evere [Rr]eprimand|[Ss]everely)\b", b[k.start():k.start() + 1200])[0]; M = list(re.finditer(r"\u00a3\s?[\d,.]*\d\s?(?:million|m\b)?", w)); tot, i = 0, 0
+    while i < len(M):
+        a = CUR(M[i][0], "\u00a3"); gap = w[M[i].end():M[i + 1].start()] if i + 1 < len(M) else ""
+        if i + 1 < len(M) and re.search(r"(?:starting point of|(?:discounted|reduced) from)\s*$", gap): i += 1
+        elif i + 1 < len(M) and re.search(r"(?i)adjust|discount|reduc", gap) and re.search(r"\bto\s*$", gap) and len(gap) < 260: a = CUR(M[i + 1][0], "\u00a3"); i += 1
+        tot += a or 0; i += 1
+    return round(tot) or None
 def frc():
     """Financial Reporting Council, UK: audit firms sanctioned over their work. Named partners and unnamed accountants are left out."""
     WHO = {"KPMG": "KPMG LLP", "PwC": "PricewaterhouseCoopers LLP", "Ernst and Young (EY)": "Ernst & Young LLP", "Deloitte": "Deloitte LLP", "Grant Thornton": "Grant Thornton UK LLP", "BDO": "BDO LLP", "Forvis Mazars": "Forvis Mazars LLP", "Crowe UK": "Crowe U.K. LLP", "Baker Tilly": "Baker Tilly UK Audit LLP", "Moore Stephens": "Moore Stephens LLP", "UHY Hacker Young": "UHY Hacker Young LLP", "Saffrey Champness": "Saffery LLP", "Haysmacintyre": "haysmacintyre LLP"}
@@ -287,8 +298,7 @@ def frc():
         n = re.sub(r"\s*\(formerly.*", "", WHO.get(T(C[0]), T(C[0]))); g = re.search(r'(?s)Imposed Sanctions:.*?href="([^"]+)"[^>]*>\s*(\d{1,2}) (\w+) (20\d\d)', C[4])
         if not g or not re.search(r"\bLLP|Limited|Ltd", n): continue
         day = time.strftime("%Y-%m-%d", time.strptime(f"{g[2]} {g[3][:3]} {g[4]}", "%d %b %Y")); u = urllib.parse.urljoin("https://www.frc.org.uk", g[1]); b = PLAIN(get(u)); k = re.search(r"(?i)(?:sanctions against|sanction|fine)", b); b = b[k.start():k.start() + 5000] if k else b[:5000]
-        w = re.search(r"(?:financial (?:sanction|penalty)|fined?)\b[^\u00a3]{0,40}\u00a3.{0,420}", b); w = re.split(r"\b(?:Mr|Ms|Mrs|Dr|A published|Non-financial|severely)\b", w[0])[0] if w else ""   # the firm's own sanction comes first; what it pays is the figure after any reduction
-        V = [CUR(x, "\u00a3") for x in re.findall(r"\u00a3\s?[\d,.]+\s?(?:million|m\b)?", w)]; amt = (V[0] if re.search(r"(?:discounted|reduced) from", w) else V[-1] if len(V) > 1 and re.search(r"(?:to|is|of) \u00a3[^\u00a3]*$", w) else V[0]) if V else None
+        amt = paid_after(b)
         R[(day, "UK Financial Reporting Council", re.sub(r"\W", "", n.lower()) + T(C[1])[:20])] = [day, "UK Financial Reporting Council", n, "fined" if amt else "sanctioned", "Audit", amt, u, f"Sanctioned over its work on {T(C[1])}", "GBP", 1]; st["UK Financial Reporting Council"] += 1
 def rbi():
     """Reserve Bank of India: penalties on banks, lenders and payment firms, and licences or registrations cancelled, from its press releases year by year."""
