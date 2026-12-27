@@ -25,13 +25,14 @@ def name_near(L,i,lo,hi):
         m=re.match(rf"^(?:[（(][一二三四五六七八九十\d]{{1,3}}[)）]\s*|[一二三四五六七八九十]{{1,3}}\s*[、.．]\s*|\d{{1,3}}\s*[)）、.．]?\s*){{1,3}}({ORG})\s*(?:[（(].{{0,60}})?[:：]?$",L[j])
         if m: return clean(m[1]),j
     return None,None
-SH1=re.compile(rf"({ORG}|自然人[{CJ}·]{{2,4}})\s*(?:直接|间接|合计)?(?:持股比例为?|持股|持有(?:其|该公司|其股权|股权)?|出资比例为?|出资占比|占比|占)\s*(?:的)?\s*(\d{{1,3}}(?:\.\d+)?)\s*%")
-OWN=re.compile(r"(?:本公司|公司|上市公司)\s*(?:直接|合计)?持有\s*(?:其|该公司|标的公司|[^，。；]{2,16}?)?\s*(\d{1,3}(?:\.\d+)?)\s*%\s*(?:的)?\s*(?:股权|股份|表决权|出资|权益)|本公司持股\s*(\d{1,3}(?:\.\d+)?)\s*%|公司持股(?:比例)?(?:为)?[:：]?\s*(\d{1,3}(?:\.\d+)?)\s*%|本公司持有其\s*(\d{1,3}(?:\.\d+)?)\s*%")
+SH1=re.compile(rf"({ORG}|自然人[{CJ}·]{{2,4}})\s*(?:直接|间接|合计)?(?:持股比例为?|持股|持有(?:其|该公司|其股权|股权|(?!公司)[\u4e00-\u9fa5（）()A-Za-z]{{2,24}}?)?|出资比例为?|出资占比|占比|占)\s*(?:的)?\s*(\d{{1,3}}(?:\.\d+)?)\s*%")
+OWN=re.compile(r"(?<![限份团）)子孙该母])(?:本公司|公司|上市公司)\s*(?:直接|合计)?持有\s*(?:其|该公司|标的公司|[^，。；]{2,16}?)?\s*(\d{1,3}(?:\.\d+)?)\s*%\s*(?:的)?\s*(?:股权|股份|表决权|出资|权益)|本公司持股\s*(\d{1,3}(?:\.\d+)?)\s*%|(?<![限份团）)子孙该母])公司持股(?:比例)?(?:为)?[:：]?\s*(\d{1,3}(?:\.\d+)?)\s*%|本公司持有其\s*(\d{1,3}(?:\.\d+)?)\s*%")
 def listed(t):
     m=re.findall(rf"([{CJ}（）()A-Za-z0-9]{{4,30}}?股份(?:有限)?公司)\s*董\s*事\s*会",t); m=[clean(x) for x in m if not re.match(r"^(?:本|该)",clean(x))]
     if m: return max(set(m),key=m.count)
     m=re.findall(rf"^\s*([{CJ}（）()A-Za-z0-9]{{4,30}}?股份有限公司)\s*$",t,re.M); return clean(m[0]) if m else None
-def parse(t):
+def parse(t,short=None):
+    short=re.sub(r"\s|^\*?ST","",short or ""); SHORT=re.compile(rf"(?:{re.escape(short)})\s*(?:直接|合计)?(?:持有[\u4e00-\u9fa5（）()A-Za-z]{{0,24}}?|持股比例为?|持股)\s*(\d{{1,3}}(?:\.\d+)?)\s*%") if len(short)>2 else None
     L=[l.strip() for l in t.split("\n") if l.strip()]; A=[i for i,l in enumerate(L) if re.search(r"法\s*定\s*代\s*表\s*人",l) and head(L,i)]; out=[]
     for k,i in enumerate(A):
         lo=max(0,i-16,(A[k-1]+1) if k else 0); hi=min(len(L),i+40,A[k+1] if k+1<len(A) else len(L)); n,j=name_near(L,i,lo,min(hi,i+8))
@@ -62,9 +63,10 @@ def parse(t):
             elif w!=w2 and PER.match(w2): H["人"+w2]=float(p)
             elif w2.endswith("公司") and len(w2)<5: continue
             elif w==w2 and w2!=n and good(w2): H[w2]=float(p)
+        if SHORT and "@" not in H and (m:=SHORT.search(J)): H["@"]=float(m[1])
         m=OWN.search(J)
         if m and "@" not in H: H["@"]=float(next(x for x in m.groups() if x))
-        if not H and re.search(r"(?:系|为|是)?(?:本公司|公司|上市公司)(?:之|的|合并报表范围内的?)?全资(?:子|孙)?公司|关系[:：]?全资子公司",J): H["@"]=100.0; o["whole"]=True
+        if not H and re.search(r"(?:系|为|是)?(?:本公司|公司|上市公司)(?:之|的|合并报表范围内的?)?全资(?:子|孙)?公司|关系[:：]?全资子公司"+(rf"|为{re.escape(short)}(?:的|之)?全资(?:子|孙)?公司" if len(short)>2 else ""),J): H["@"]=100.0; o["whole"]=True
         o["holders"]={a:b for a,b in H.items() if 0<b<=100}
         if sum(o["holders"].values())>100.6: o["holders"]={k:v for k,v in o["holders"].items() if k=="@"}
         out.append(o)

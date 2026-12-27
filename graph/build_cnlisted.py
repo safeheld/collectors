@@ -117,8 +117,9 @@ for c, x in AR.items():
         else: a, m, cf = firm(n, ev=e, **({"legal_form": "Public body"} if STATE.search(n) else {})); st["groups controlled by the state or a body"] += 1
         tie(a, b, "controls", key="ctrl", role="Final controller, as the company states it", as_of=x["d"], conf=cf, method=m, ev=e)
     for n, (p, place) in x["subs"].items():
-        n = nm(n)
+        n = nm(re.split(r"[，,；;](?!\s*(?:Ltd|LTD|Inc|INC|LLC|S\.|Co|Limited))|\[注|（注|\[|注\d", n)[0])
         if len(n) < 5 or re.search(r"等\d+|共\d+|家公司|小计|合计", n): continue
+        if HAN.search(n) and not re.search(r"有限|股份|合伙|集团|厂$|院$|中心|研究所$|学校$|合作社|基金会", n): st["short names left out"] += 1; continue   # "Shanghai Haineng Company": a nickname, not the name in the register
         a, m, cf = firm(n, place, ev=e); st["companies owned"] += tie(b, a, "parent_of", key="sub", role="Company of the group, from its yearly report", share_pct=p, as_of=x["d"], conf=cf, method=m, ev=e)
 for g in sorted(GU, key=lambda x: x["d"], reverse=True):
     if g["c"] not in LISTED: continue
