@@ -1,0 +1,29 @@
+name: Bitcoin before 2023, one step on
+on: { workflow_dispatch: { inputs: { months: { required: true, description: "list of months" }, runs: { default: "", description: "earlier runs to add when storing" }, store: { default: "yes" } } } }
+permissions: { contents: read, id-token: write, actions: read }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps: [{ uses: actions/checkout@v4 }, { run: python3 chain/btcold_next.py list }]
+  month:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb pyarrow && NEXT=1 python3 chain/btcold_month.py ${{ matrix.m }} /tmp/btcnext-${{ matrix.m }}.parquet
+      - uses: actions/upload-artifact@v4
+        with: { name: "btcnext-${{ matrix.m }}", path: "/tmp/btcnext-${{ matrix.m }}.parquet", retention-days: 90 }
+  store:
+    needs: month
+    if: ${{ !cancelled() && inputs.store == 'yes' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/in, pattern: "btcnext-*" }
+      - run: |
+          for r in $(echo "${{ inputs.runs }}" | tr ',' ' '); do gh run download $r -R ${{ github.repository }} -D /tmp/in/$r -p 'btcnext-*'; done
+          pip install -q --break-system-packages duckdb && python3 chain/btcold_next.py store /tmp/in
+        env: { GH_TOKEN: "${{ github.token }}" }

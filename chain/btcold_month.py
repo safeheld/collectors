@@ -5,7 +5,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 B = "https://aws-public-blockchain.s3.us-east-2.amazonaws.com/"; ym, out = sys.argv[1:3]; y, m = map(int, ym.split("-")); s0 = time.time()
 L = {w["a"] for w in json.loads(store.get("src/serve/sanctions/wallets.json"))["wallets"] if w["c"] == "XBT"}
 L |= {r["a"] for r in (json.loads(l) for l in gzip.decompress(store.get("src/watchlists/crime_wallets.jl.gz")).decode().split("\n") if l) if re.match(r"(bc1|[13])[A-Za-z0-9]{20,}$", r["a"])}
-print("accounts looked for", len(L), flush=True); assert len(L) > 8000
+if os.environ.get("NEXT"): L = set(json.loads(store.get("src/chain/btcold/next.json")))   # the accounts in between (chain/btcold_next.py)
+print("accounts looked for", len(L), flush=True); assert len(L) > (100 if os.environ.get("NEXT") else 8000)
 c = duckdb.connect(); c.execute("set memory_limit='11GB'; set temp_directory='/tmp/duck'"); c.register("s_", pa.table({"a": list(L)})); c.execute("create table s as select * from s_"); R = collections.defaultdict(lambda: [0.0, 0, None, None]); kept = 0; missing = []; seen = set()
 for i in range(calendar.monthrange(y, m)[1]):
     d = dt.date(y, m, 1) + dt.timedelta(i); x = subprocess.run(["curl", "-s", "--retry", "5", f"{B}?list-type=2&prefix=v1.0/btc/transactions/date={d}/"], capture_output=True, text=True).stdout; ks = re.findall(r"<Key>([^<]*parquet)", x); raw = []

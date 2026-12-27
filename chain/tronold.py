@@ -46,21 +46,51 @@ for i, a in enumerate(sorted(L)[:TEST or None]):
     if i % 50 == 49: print(i + 1, dict(st), "with payments", len(A), flush=True)
 need = {o for P, _ in A.values() for S in P for o in S}; TAG = {}; print("other accounts", len(need), flush=True)
 from concurrent.futures import ThreadPoolExecutor
-def rows(k, what): d = store.get(f"src/chain/{what}/{k:02x}.jl.gz"); return [r for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l) if r[0] in need] if d else []
-with ThreadPoolExecutor(8) as ex:
-    for R in ex.map(lambda k: rows(k, "named/tron"), range(256)):
-        for r in R: TAG[r[0]] = r[1]             # a customer's account at an exchange
-    for R in ex.map(lambda k: rows(k, "published"), range(256)):
-        for r in R: TAG[r[0]] = "=" + r[1]       # an exchange's own account
 learned = {a: x for a, x in json.loads(store.get("src/chain/collecting_tron_learned.json") or b"[]")}
-for o in need:
-    if learned.get(hx(o)): TAG[o] = "=" + learned[hx(o)]
-    if o in LISTED: TAG[o] = "!" + LISTED[o]
+def rows(k, what, need): d = store.get(f"src/chain/{what}/{k:02x}.jl.gz"); return [r for r in (json.loads(l) for l in gzip.decompress(d).decode().split("\n") if l) if r[0] in need] if d else []
+def tag(need):
+    with ThreadPoolExecutor(8) as ex:
+        for R in ex.map(lambda k: rows(k, "named/tron", need), range(256)):
+            for r in R: TAG[r[0]] = r[1]             # a customer's account at an exchange
+        for R in ex.map(lambda k: rows(k, "published", need), range(256)):
+            for r in R: TAG[r[0]] = "=" + r[1]       # an exchange's own account
+    for o in need:
+        if learned.get(hx(o)): TAG[o] = "=" + learned[hx(o)]
+        if o in LISTED: TAG[o] = "!" + LISTED[o]
+tag(need)
+# one step on: an account that shows no exchange itself, but whose money came from or went to one through a single private account in between
+named = lambda o: TAG.get(o, "!")[0] not in "!~"; NEXT = {}; asked = {}
+def onward(c, out, since, till):   # the newest 600 payments of the account in between, going the same way, at the right time
+    k = (c, out)
+    if k not in asked:
+        T = collections.defaultdict(lambda: [0.0, None, None]); fp = None
+        for _ in range(3):
+            j = ask(f"/v1/accounts/{c}/transactions/trc20?" + urllib.parse.urlencode({"contract_address": USDT, "only_confirmed": "true", "limit": 200, "only_from" if out else "only_to": "true", **({"min_timestamp": since} if out else {"max_timestamp": till}), **({"fingerprint": fp} if fp else {})}))
+            for x in j.get("data") or []:
+                v, o, d = int(x["value"]) / 1e6, x["to" if out else "from"], day(x["block_timestamp"])
+                if v >= 1 and o != c: q = T[o]; q[0] += v; q[1] = min(q[1] or d, d); q[2] = max(q[2] or d, d)
+            fp = (j.get("meta") or {}).get("fingerprint")
+            if not fp or not j.get("data"): break
+        asked[k] = {} if len(T) > 150 else {o: tuple(q) for o, q in T.items()}   # an account that deals with this many is a business of its own: nothing is said through it
+    return asked[k]
+ms = lambda d: int(dt.datetime.fromisoformat(d + "T00:00:00+00:00").timestamp() * 1000)
+for a, (P, cut) in A.items():
+    if any(named(o) for S in P for o in S) or cut: continue
+    for w in (0, 1):
+        for o, q in sorted(((o, q) for o, q in P[w].items() if o not in TAG), key=lambda x: -x[1][0])[:5]: NEXT.setdefault(a, []).append((w, o, q, onward(o, w == 0, ms(q[2]), ms(q[3]) + 864 * 10 ** 5)))
+far = {x for L in NEXT.values() for *_, T in L for x in T} - set(TAG); print("looked one step on for", len(NEXT), "accounts, others there", len(far), flush=True); tag(far)
+def step(a):
+    R = []
+    for w, o, q, T in NEXT.get(a, []):
+        for x, (v, f, z) in T.items():
+            if named(x): R.append([w, o, TAG[x], round(min(v, q[0])), f, z])
+    return sorted(R, key=lambda x: -x[3])[:6]
 out = []
 for a in sorted(A):
     P, cut = A[a]; S = [sorted(((o, *r) for o, r in P[w].items()), key=lambda x: -x[1]) for w in (1, 0)]; row = [a] + [[round(sum(x[1] for x in s)), sum(x[2] for x in s), len(s), min(x[3] for x in s), max(x[4] for x in s)] if s else None for s in S]; sv = False
     for s in S: sv |= any(TAG.get(x[0], "!")[0] != "!" for x in s); row.append([[x[0], round(x[1]), x[2], x[3], x[4], TAG.get(x[0], 0)] for x in [*[x for x in s if x[0] in TAG][:15], *[x for x in s if x[0] not in TAG][:10]]])
-    out.append(json.dumps(row + [1 if cut else 0], separators=(",", ":"))); st["with an exchange named"] += sv; st["sanctioned"] += a in LISTED; st["sanctioned, with an exchange named"] += sv and a in LISTED
+    on = step(a); st["one step from an exchange"] += bool(on); st["sanctioned, one step from an exchange"] += bool(on) and a in LISTED
+    out.append(json.dumps(row + [1 if cut else 0, on], separators=(",", ":"))); st["with an exchange named"] += sv; st["sanctioned"] += a in LISTED; st["sanctioned, with an exchange named"] += sv and a in LISTED
 print({**st, "with older payments": len(A)}, flush=True)
 if TEST: print("trial: nothing written"); sys.exit()
 if len(A) < 150: raise SystemExit("too few: nothing written")
