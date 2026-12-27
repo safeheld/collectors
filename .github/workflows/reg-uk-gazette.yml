@@ -1,7 +1,7 @@
 name: Register, UK weekly company lists since 2009
 # Reads only between 21:00 and 07:00 UK, one request at a time, as The Gazette's fair use rules ask. Once the past is read, each night only looks for the new week.
 on:
-  workflow_dispatch: { inputs: { most: { default: "2000" } } }
+  workflow_dispatch: { inputs: { most: { default: "2000" }, city: { default: "London" } } }
   schedule: [{ cron: "7 21 * * *" }]
 permissions: { contents: read, id-token: write }
 concurrency: { group: uk-gazette, cancel-in-progress: false }
@@ -12,4 +12,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y -q poppler-utils >/dev/null
-      - run: python3 registers/uk_gazette_law.py ${{ inputs.most || 2000 }}
+      - run: python3 registers/uk_gazette_law.py ${{ inputs.most || 2000 }} ${{ inputs.city || 'London' }}
