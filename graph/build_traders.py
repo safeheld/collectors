@@ -1,12 +1,13 @@
-"""People who trade in their own name, from tax and commercial registers their own authority publishes whole. One build a country: ar-trader-v1, pe-trader-v1, ec-trader-v1, do-trader-v1, se-trader-v1, co-trader-v1, tw-trader-v1, md-trader-v1, de-trader-v1.
+"""People who trade in their own name, from tax and commercial registers their own authority publishes whole. One build a country: ar-trader-v1, pe-trader-v1, ec-trader-v1, do-trader-v1, se-trader-v1, co-trader-v1, tw-trader-v1, md-trader-v1, de-trader-v1, si-trader-v1.
  ar ARCA, Argentina: the file every buyer uses to check a supplier's tax standing, renewed weekly (https://www.arca.gob.ar/genericos/cInscripcion/archivoCompleto.asp). Law 27.275, article 2: public information may be reused and passed on freely. Its companies are kept too: the register of companies does not say who still trades
  pe SUNAT, Peru: reduced register, renewed daily, and the monthly open data file (https://www.datosabiertos.gob.pe, Open Data Commons Attribution): only those the second file calls a person WITH a business
  ec Servicio de Rentas Internas, Ecuador (as ecruc-v1, CC BY 4.0): the traders ecruc-v1 leaves out because they have no separate business name
  do DGII, Dominican Republic (as ecmd-v1): persons on the list of those who carry on a business      se Bolagsverket, Sweden (as se-v1): registered sole traders      co Confecamaras, Colombia (as coshops-v1, CC BY-SA 4.0): registered traders without a shop
  tw Ministry of Finance, Taiwan (as ww-v1): sole proprietorships      md Public Services Agency, Moldova (as ecmd-v1): individual enterprises and farms      de OffeneRegister (as de-v1, CC BY 4.0), registered merchants with their owner, as read from the courts between 2017 and early 2019
+ si Financial Administration, Slovenia: companies and persons who carry on a business, renewed daily (https://www.fu.gov.si/e_storitve/seznami_davcnih_zavezancev; public information, free to reuse with the source named)
 Kept: everybody trading today, and whoever stopped within five years where the file gives the time: that is how far back a check under money laundering law looks. Name, status, first and last day, town, trade.
 A private trader's tax number is that person's identity number. It is never written: the record's own number is made from it with a secret that is kept outside this code, so that whoever already holds the number can ask for exactly this trader and nobody can read the number back.
-Never kept: street, telephone, tax band, income, any number of a person. People registered as members of a cooperative or under a social scheme are left out. Prints counts only.   Usage: build_traders.py ar|pe|ec|do|se|co|tw|md|de [test]"""
+Never kept: street, telephone, tax band, income, any number of a person. People registered as members of a cooperative or under a social scheme are left out. Prints counts only.   Usage: build_traders.py ar|pe|ec|do|se|co|tw|md|de|si [test]"""
 import collections, csv, datetime, hashlib, hmac, io, os, re, sys, time, urllib.parse, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import one
 C = ARGS[0]; CC = C.upper(); ROOT = f"{C}-trader-v1"; st = collections.Counter(); BACK = (datetime.date.today() - datetime.timedelta(days=5 * 365 + 1)).isoformat(); OK = re.compile(r"(19|20)\d\d-(0[1-9]|1[0-2])-([0-2]\d|3[01])$")
@@ -150,6 +151,19 @@ def md():   # the state number of an enterprise (thirteen digits that begin with
         end = d10(r[10])
         if end and end < BACK: st["stopped more than five years ago: left out"] += 1; continue
         ad = [x.strip() for x in r[4].split(",")]; put(None, r[2], "md-asp", "https://dataset.gov.md", d10(r[1]), end, "Ended" if end else "Active", day, number=("MD-IDNO", n), legal_form="Farm run by one household" if "TARANEASCA" in f else "Individual enterprise", city=(ad[1] if len(ad) > 1 and ad[0].startswith("MD-") else ad[0]).title()[:40] or None)
+def si():   # the tax office's daily lists: legal persons, and persons who carry on a business. The register number is the business's own; a person's tax number is not kept
+    U = "https://www.fu.gov.si/e_storitve/seznami_davcnih_zavezancev"; h = curl(U, 300).decode("utf-8", "replace"); L = {k: urllib.parse.urljoin(U, m[1]) for k in ("PO", "DEJ") for m in [re.search(r"""href=["']([^"']+zavezanci_%s[^"']*csv\.zip)["']""" % k, h, re.I)] if m}
+    town = lambda a: (lambda m: clean(m[1]).title() if m else None)(re.search(r"\b\d{4} ([^,\d]{2,40})$", clean(a)))
+    for k in ("PO", "DEJ"):
+        p = f"{T}/si.zip"; curl(L[k], 900, p); z = zipfile.ZipFile(p); m = z.infolist()[0]; day = "%d-%02d-%02d" % m.date_time[:3]
+        for r in csv.DictReader(io.TextIOWrapper(z.open(m), "utf-8-sig", errors="replace", newline=""), delimiter=";"):
+            r = {clean(a): clean(b) for a, b in r.items() if a and isinstance(b, str)}; st["read"] += 1; n = re.sub(r"\D", "", r.get("Matična številka", ""))[:7]; nm = r.get("Ime zavezanca", "")
+            if len(n) != 7: st["no register number: left out"] += 1; continue
+            if k == "DEJ": put(None, nm, "si-furs", U, day=day, number=("SI-MAT", n), legal_form="Sole trader", city=town(r.get("Naslov zavezanca")), activity_code=r.get("Šifra dejavnosti")); continue
+            b = company_bid("SI-MAT", n); t = re.sub(r"\D", "", r.get("Davčna številka zavezanca", ""))
+            if b in seen or len(nm) < 3: st["a further unit of the same company"] += 1; continue
+            seen.add(b); ids = [f"SI-MAT:{n}"] + ([f"SI-TAX:{t}"] if len(t) == 8 else []); W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "ids": ids, "country": "SI", "status": "Active", "city": town(r.get("Naslov zavezanca")), "activity_code": r.get("Šifra dejavnosti"), "ev": {"src": "si-furs", "seen": day, "url": U}})); st["companies"] += 1
+            for i in ids: W.put("ids", b, {"id": i, "bid": b, "method": "official_id"})
 def de():   # registered merchants (eingetragener Kaufmann, e.K.): a commercial register entry, open to everybody, that names its owner. Those struck off before the file was read are older than five years
     import bz2, subprocess
     F = f"{T}/de.bz2"; MONTHS = "January February March April May June July August September October November December".split(); SOLE = re.compile(r"\bE\.? ?K(FM|FR|FFR)?\.?(\s*[,(]|$)|\bEINGETRAGENER? KAUF(MANN|FRAU)", re.I)
@@ -170,7 +184,7 @@ def de():   # registered merchants (eingetragener Kaufmann, e.K.): a commercial 
         for o in off[:2]:
             on = clean(o["name"]); x = person_bid(f"DE-PERSON-LOCAL:{n0.upper()}|{' '.join(norm(on)) or on}"); W.put("entities", x, {"bid": x, "kind": "person", "name": on, "method": "unresolved_local"}); st["owners named"] += 1
             link(W, {"from": x, "to": LASTB[0], "type": "controls", "share_pct": 100 if len(off) == 1 else None, "control": ["sole owner of the business"], "role": "Owner (registered merchant)", "status": "active", "basis": "source_states", "conf": 0.9, "method": "register_number", "ev": ev})
-{"ar": ar, "pe": pe, "ec": ec, "do": do, "se": se, "co": co, "tw": tw, "md": md, "de": de}[C]()
+{"ar": ar, "pe": pe, "ec": ec, "do": do, "se": se, "co": co, "tw": tw, "md": md, "de": de, "si": si}[C]()
 print(C, dict(st), by.most_common(6), flush=True)
-if not TEST and st["private traders"] < {"ar": 4_000_000, "pe": 2_200_000, "ec": 800_000, "do": 80_000, "se": 300_000, "co": 500_000, "tw": 300_000, "md": 20_000, "de": 50_000}[C]: raise SystemExit("too few: nothing written")
+if not TEST and st["private traders"] < {"ar": 4_000_000, "pe": 2_200_000, "ec": 800_000, "do": 80_000, "se": 300_000, "co": 500_000, "tw": 300_000, "md": 20_000, "de": 50_000, "si": 80_000}[C]: raise SystemExit("too few: nothing written")
 W.close(dict(st))
