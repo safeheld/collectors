@@ -1,0 +1,35 @@
+name: Register, Swedish yearly reports (who signs for each company)
+# The owner approved this on 27 December 2026. The Office gives the files away under the EU rules on high-value datasets. If it turns the job away, the job stops.
+on: { workflow_dispatch: { inputs: { mode: { default: "trial" }, years: { default: '["2026","2025"]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  trial:
+    if: ${{ inputs.mode == 'trial' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'P'
+          import sys, urllib.parse, re, os
+          sys.path.insert(0, "graph"); sys.argv = ["build_sear.py"]
+          src = open("graph/build_sear.py").read(); i = src.index('if ARGS and ARGS[0] == "part":'); sys.path[:0] = ["graph"]; __file__ = os.path.abspath("graph/build_sear.py"); exec(compile(src[:i], "graph/build_sear.py", "exec"))
+          K = listing("2026"); print("weekly files listed", len(K)); q = K[len(K) // 2]; print("trying", q); curl(f"{BASE}/{urllib.parse.quote(q)}", 3000, "/tmp/sear.zip"); print("bytes", os.path.getsize("/tmp/sear.zip"))
+          R = week(open("/tmp/sear.zip", "rb").read()); print("companies with signers", len(R), "signers", sum(len(r[3]) for r in R), dict(st)); print("marks", dict(MARKS.most_common(25)))
+          P
+  read:
+    if: ${{ inputs.mode == 'read' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { y: "${{ fromJSON(inputs.years) }}", w: ["0 13", "14 26", "27 39", "40 53"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_sear.py part ${{ matrix.y }} ${{ matrix.w }}
+  merge:
+    if: ${{ inputs.mode == 'read' && !cancelled() }}
+    needs: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_sear.py merge
