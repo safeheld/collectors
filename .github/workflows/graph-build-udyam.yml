@@ -1,0 +1,12 @@
+name: Graph build UDYAM
+# India's list of small and medium businesses. The owner downloads it; its one-time address goes into the secret UDYAM_URL
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages numpy && python3 graph/build_udyam.py
+        env: { UDYAM_URL: "${{ secrets.UDYAM_URL }}" }
