@@ -41,6 +41,7 @@ SOURCES = {
     **{f"placesx-v1-{i}": ("Overture Maps Foundation, open map of places of business in every other trade (not a company register)", "*", M) for i in range(8)},
     "nyall-v1": ("Department of State, New York: companies that have closed, with the day and the way they ended", "US", R),
     "fcc-v1": ("Federal Communications Commission, United States: holders of radio licences, who signed for them and their owners", "US", P),
+    "eucoh-v1": ("European Commission, Kohesio: beneficiaries of cohesion policy", "*", R),
     "irs990-v1": ("Internal Revenue Service: yearly returns of tax-exempt organisations (Forms 990, 990-EZ and 990-PF)", "US", R),
     "usmore-v1": ("Secretary of State of Colorado (charities and their officers, trade names, security interests); licence and filing lists of Connecticut, Pennsylvania and Delaware", "US", R),
     "usown-v1": ("Cities and states of the United States that name the owner, officer or signatory: New York City, Chicago, Los Angeles, San Francisco, Seattle, Orlando, New Orleans, Norfolk, Baton Rouge, New York, Texas, Colorado, Oregon, Delaware", "US", P),
