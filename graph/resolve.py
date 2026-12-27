@@ -37,7 +37,7 @@ def pass1():
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "licences-v1", "itrui-v1", "jpfund-v1", "uksign-v1"]), chunksize=4): todo += r
+        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "licences-v1", "itrui-v1", "jpfund-v1", "uksign-v1", "catm-v1", "sec-v1"]), chunksize=4): todo += r
         for r in pool.imap_unordered(_unresolved, tasks(buying()), chunksize=4): todo += [x for x in r if str(x[1] or "")[:2].upper() != "US"]   # an American name can belong to a company in a state whose register is not held: not joined by name alone
     want = lambda c, n: domain_key((c or "")[:2].upper(), n[1:]) if str(n or "").startswith("~") else key((c or "")[:2].upper(), n) or skey((c or "")[:2].upper(), n)   # a supplier known by its web domain
     need = {k for k in (want(c, n) for _, c, n, _ in todo) if k}
@@ -52,19 +52,29 @@ def pass1():
                 d = reg_lei if is_lei else reg; b = lead(b)
                 d[k] = None if (k in d and d[k] != b) else b
     print("registered names found", len(reg), "LEI", len(reg_lei), flush=True)
-    W = Writer("resolve-v1", ["links"]); st = collections.Counter()
+    W = Writer("resolve-v1", ["links"]); st = collections.Counter(); alone = collections.defaultdict(list)
     for bid, c, n, src in todo:
         k = want(c, n)
         if not k: st["no_key"] += 1; continue
         tgt = reg.get(k, "missing")
         if tgt == "missing": tgt = reg_lei.get(k, "missing")
-        if tgt == "missing": st["no_match"] += 1; continue
+        if tgt == "missing": st["no_match"] += 1; alone[k].append((bid, n, src)) if "|~" not in k else None; continue
         if tgt is None: st["ambiguous"] += 1; continue
         if tgt == bid: continue
         st["matched_" + src] += 1
         l = {"from": bid, "to": tgt, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.7 if "|~" in k else 0.8,
              "method": "country+web_domain_name_unique" if "|~" in k else "country+exact_legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
         W.put("links", bid, l); W.put("links", tgt, l)
+    # companies of countries whose register is not held (Canada's insurers, Italy's firms): no register knows the name, but two of our own sources do. The regulator's record leads, then stock exchange filings, then purchases and trademarks
+    first = {"licences-v1": 0, "sec-v1": 1, "usfin-v1": 1, "itrui-v1": 1, "jpfund-v1": 1, "uksign-v1": 2}
+    for k, L in alone.items():
+        w = k.split("|", 1)[1].split(); own = {b: (first.get(s_, 5), b, n, s_) for b, n, s_ in L}
+        if len(own) < 2 or k.startswith("US|") or "|=" not in k and (len(w) < 2 or len(w) == 2 and not any(x in SUF - {"S", "A", "DE", "THE"} for x in norm(L[0][1]))): st["alone_or_too_short_a_name"] += len(own); continue
+        O = sorted(own.values()); tgt = O[0][1]
+        if len({s_ for *_, s_ in O}) < 2: st["one_source_only"] += len(O); continue
+        for _, b, n, s_ in O[1:]:
+            l = {"from": b, "to": tgt, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.75, "method": "country+legal_name_unique", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "key": k}}
+            W.put("links", b, l); W.put("links", tgt, l); st["joined_among_unregistered_" + s_] += 1
     W.close(dict(st))
 
 def pass2():

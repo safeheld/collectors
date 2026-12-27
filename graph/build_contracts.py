@@ -3,7 +3,7 @@
 One link per supplier and buyer, with the number of awards, their total and the first and last dates. US recipients are identified by
 their federal ID (UEI). Elsewhere a supplier is placed on a known company by its national number or its unique legal name; a firm that no register we hold knows is kept
 as the award names it, with its official number where the notice gives one (many countries publish no register: Austria, Italy, the Netherlands, Belgium, Portugal). People who won in their own name are left out."""
-import collections, csv, gzip, io, os, re, sys, time
+import collections, csv, gzip, io, json, os, re, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 from resolve_keys import key, abroad
@@ -14,6 +14,7 @@ import groups
 DAY = (store.stored("src/notices/contracts/") if __name__ == "__main__" else None) or time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 24)
 ISO3 = {"USA": "US", "GBR": "GB", "CAN": "CA", "JPN": "JP", "DEU": "DE", "ITA": "IT", "KOR": "KR", "AUS": "AU", "FRA": "FR", "ESP": "ES", "NLD": "NL", "BEL": "BE", "CHE": "CH", "ISR": "IL", "SWE": "SE", "NOR": "NO", "DNK": "DK", "FIN": "FI", "POL": "PL", "TUR": "TR", "IND": "IN", "SGP": "SG", "MEX": "MX", "BRA": "BR", "CHN": "CN", "HKG": "HK", "TWN": "TW", "IRL": "IE", "AUT": "AT", "GRC": "GR", "PRT": "PT", "CZE": "CZ", "ROU": "RO", "ARE": "AE", "SAU": "SA", "ZAF": "ZA", "NZL": "NZ", "PHL": "PH", "THA": "TH", "KWT": "KW", "QAT": "QA", "BHR": "BH", "JOR": "JO", "EGY": "EG", "KEN": "KE", "NGA": "NG", "COL": "CO", "PER": "PE", "CHL": "CL", "ARG": "AR", "LUX": "LU", "EST": "EE", "LVA": "LV", "LTU": "LT", "SVK": "SK", "HUN": "HU", "BGR": "BG", "HRV": "HR", "SVN": "SI", "UKR": "UA", "PRI": "PR"}
 ORG = re.compile(r"\b(LLC|INC|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|LP|LLP|PLLC|PC|TRUST|BANK|GMBH|AG|BV|NV|SA|SAS|SRL|SARL|PLC|ASSOCIATION|ASSOCIATES|PARTNERSHIP|PARTNERS|GROUP|UNIVERSITY|COLLEGE|SCHOOL|INSTITUTE|FOUNDATION|CENTER|CENTRE|HOSPITAL|HEALTH|MEDICAL|CITY|COUNTY|STATE|TOWN|DISTRICT|AUTHORITY|DEPARTMENT|SOCIETY|COUNCIL|CHURCH|SERVICES?|SYSTEMS?|SOLUTIONS|TECHNOLOG(Y|IES)|INDUSTRIES|ENTERPRISES?|CONSULTING|CONSTRUCTION|INTERNATIONAL|MANAGEMENT|ENGINEERING|COOPERATIVE|TRIBE|NATION|FUND|LABORATOR(Y|IES)|PRODUCTS|SUPPLY|ELECTRIC|ENERGY|AVIATION|LOGISTICS|SECURITY|DESIGN|MARINE|FARMS?|RANCH|HOTEL|INN|SUITES)\b")
+BADNAME = re.compile(r"\d|\b(n/?a|not applicable|none|unknown|unbekannt|keine?r?|nicht|entf[aä]llt|siehe|see|divers|various|streubesitz|publi[ck]|state|stadt|land|gemeinde|test|xxx|private?|confidential|vertraulich|anonym|inhaber|gesellschafter|gesch[aä]ftsf[uü]hrer|owner|soci[oé]t?|famil(y|ie|le)|erbengemeinschaft|et al|u\.? ?a\.?)\b|[?*@/;:]", re.I)   # what stands in the place of an owner's name when nobody is named
 def official(c, sid):   # the company number of a country whose register we do not hold, in the one form it is known by there; numbers that people carry too are left out
     n = re.sub(r"[^A-Z0-9]", "", str(sid or "").upper()); m = n[2:] if n[:2] == {"GR": "EL"}.get(c, c) and len(n) > 8 else n
     for q, rx, t in (("IT", r"\d{11}", "IT-CF"), ("ES", r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]", "ES-NIF"), ("PT", r"[5689]\d{8}", "PT-NIF"), ("NL", r"\d{8}", "NL-KVK"), ("BE", r"[01]\d{9}", "BE-KBO"), ("AT", r"\d{5,6}[A-Z]", "AT-FN"), ("LT", r"\d{9}", "LT-REG"), ("LU", r"B\d{3,6}", "LU-RCS"), ("HR", r"\d{11}", "HR-OIB"), ("GR", r"[0189]\d{8}", "GR-AFM")):
@@ -106,7 +107,16 @@ def main():
         for x in rd(o):
             if len(x) >= 10: n += 1; put(cc2(x[4]), x[3], x[2], cc2(x[1]), x[0], s, x[6] or "EUR", f(x[5]), int(f(x[7]) or 1), x[8] or None, x[9] or None)
         print("more", o.split("/")[-1], n, len(W1), flush=True)
-    WI.update(k[1] for k in W1 if k[1]); WN.update(k[2] for k in W1 if k[2])
+    UBO = {}   # contracts/ted_ubo.py: the owner of a winner, as the award notice itself states it. Newest notice per company and owner
+    for o, _ in store.ls("src/notices/ted_ubo/"):
+        for x in gzip.decompress(store.get(o)).decode().split("\n"):
+            if not x: continue
+            x = json.loads(x); c = {"UK": "GB", "EL": "GR"}.get(cc2(x.get("c")), cc2(x.get("c"))); i = national(c, x.get("no")) or official(c, x.get("no")); k = key(c, x["n"]); who = " ".join(x["o"].replace(",", " ").split())
+            if not (i or k) or BADNAME.search(who) or not 2 <= len(who.split()) <= 6 or ORG.search(" ".join(norm(who))) or " ".join(norm(who)) == " ".join(norm(x["n"])): st["owners_in_awards_left_out_(no_name_of_a_person)"] += 1; continue
+            q = (c, i, k, " ".join(sorted(norm(who)))); NM.setdefault((c, i, k), x["n"])
+            if q not in UBO or (x.get("d") or "") > (UBO[q][2] or ""): UBO[q] = (who.title() if who.isupper() or who.islower() else who, cc2(x.get("nat")) or None, x.get("d"), x.get("num"))
+    print("owners stated in European awards", len(UBO), flush=True)
+    WI.update(k[1] for k in W1 if k[1]); WN.update(k[2] for k in W1 if k[2]); WI.update(k[1] for k in UBO if k[1]); WN.update(k[2] for k in UBO if k[2])
     WN.update(k for nm, c, _ in uei.values() if c and c != "US" for k in [key(c, nm)] if k); WU.update(usname(nm) for nm, c, _ in uei.values() if c in ("US", None))
     print("pairs", len(W1), "numbers", len(WI), "names", len(WN), "US names", len(WU), flush=True)
     canon = groups.load(skip=("contracts-v1",)); lead = lambda b: canon.get(b, b); I, R, L, U = {}, {}, {}, {}
@@ -125,6 +135,22 @@ def main():
     ONLY, NEW, made = {}, {}, set()   # a name that always comes with the same number carries it where a notice leaves the number out
     for (c, i, k) in NM:
         if i and k: ONLY[(c, k)] = i if ONLY.get((c, k), i) == i else ""
+    def owners_of_winners():
+        done = set()
+        for (c, i, k, w), (who, nat, d, num) in UBO.items():
+            t = (I.get(i) if i else None) or (R[k] if k in R else L.get(k)) if k else I.get(i)
+            if not t: t = NEW.get((c, i, k))
+            if not t:
+                nm = " ".join(NM[(c, i, k)].replace("; ", ", ").split()).strip(' ,"')
+                if not c or len(nm) <= 3 or not firm(nm): st["owners_in_awards_whose_company_is_not_a_firm"] += 1; continue
+                i2 = i or (ONLY.get((c, k)) or None); t = company_bid(*i2.split(":", 1)) if i2 else foreign_bid(c, None, nm)[0]
+                if t not in made: made.add(t); W.put("entities", t, {q: x for q, x in {"bid": t, "kind": "company", "name": nm, "ids": [i2] if i2 else None, "country": c, "identity": None if i2 else "unresolved", "ev": {"src": "public-contract-awards", "seen": DAY}}.items() if x}); i2 and W.put("ids", t, {"id": i2, "bid": t, "method": "official_id"})
+                NEW[(c, i, k)] = t
+            if (t, w) in done: continue
+            done.add((t, w)); p = person_bid(f"EU-TED-LOCAL:{t}|{w}"); st["owners_named_in_European_awards"] += 1; st["owners_named_" + str(c)] += 1
+            W.put("entities", p, {q: x for q, x in {"bid": p, "kind": "person", "name": who, "nationality": nat, "method": "unresolved_local", "ev": {"src": "eu-ted-owner", "seen": DAY}}.items() if x})
+            both({q: x for q, x in {"from": p, "to": t, "type": "beneficial_owner_of", "role": "Beneficial owner", "status": "active", "as_of": d, "basis": "source_states", "conf": 0.9, "method": "unresolved_local", "ev": {"src": "eu-ted-owner", "seen": DAY, "as_of": d, "url": f"https://ted.europa.eu/en/notice/-/detail/{str(num).lstrip('0')}" if num else "https://ted.europa.eu"}}.items() if x})
+        print("owners of winners", len(done), "companies", len({t for t, _ in done}), flush=True)
     for (c, i, k, bc, buyer, src, ccy), v in W1.items():
         t = I.get(i) if i else None; m = "registration_number"
         if not t and k: t = R[k] if k in R else L.get(k); m = "country+exact_legal_name_unique"
@@ -143,6 +169,7 @@ def main():
     URL = {"eu-ted": "https://ted.europa.eu", "ca-open-contracts": "https://search.open.canada.ca/contracts/", "au-austender": "https://www.tenders.gov.au", "gb-contracts-finder": "https://www.contractsfinder.service.gov.uk", "gb-find-a-tender": "https://www.find-tender.service.gov.uk", "co-secop": "https://www.colombiacompra.gov.co/secop-ii"}
     # a public buyer has up to hundreds of thousands of suppliers: that link is kept with the supplier only
     def both(l): W.put("links", l["from"], l); W.put("links", l["to"], l)
+    owners_of_winners()
     for (t, bc, buyer, src, ccy, m), v in agg.items():
         W.put("links", t, {"from": t, "to": body(bc, buyer), "type": "government_contract", "status": "awarded", "value": round(v[0]) or None, "currency": ccy, "awards": v[1], "from_date": v[2], "to_date": v[3], "basis": "buckingham_infers" if m == "country+exact_legal_name_unique" else "source_states", "conf": {"registration_number": 1.0, "official_number_in_the_award": 1.0, "as_named_in_the_award": 0.7}.get(m, 0.8), "method": m, "ev": {"src": src, "url": URL[src], "seen": DAY}})
     # US recipients: one record per federal ID, joined to a listed company or LEI holder of the same full name when that name is unique
