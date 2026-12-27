@@ -19,6 +19,7 @@ SOURCES = {
     "uk-acc-officers-v1": ("Companies House, United Kingdom: officers named in filed accounts", "GB", P),
     "ussbs-v1": ("Small Business Administration, United States: directory of small firms that sell to the government, their owners and officers", "US", P),
     "wdnames-v1": ("Wikidata: everyday and brand names of large companies (edited by volunteers, not an official register)", "*", P),
+    "ukgaz-v1": ("The Gazette, United Kingdom: the Registrar's weekly lists since 2009, companies no longer on the live register", "GB", R),
     "cnlisted-v1": ("China: yearly reports and notices that listed companies file on the regulator's disclosure site: directors, owners, final controllers and companies of the group", "CN", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
     **{f"usorg-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
