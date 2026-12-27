@@ -4,7 +4,7 @@ Joined on official numbers only, and only for companies already in the graph. Pr
 import collections, csv, gzip, io, json, os, sys, time
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
-from fin import link
+from fin import link, history
 DAY = time.strftime("%Y-%m-%d"); A = {}; LEIS = {}; st = collections.Counter()
 def rows(o): 
     d = store.get(o)
@@ -24,6 +24,14 @@ def uk():
 def other(cc, src, url):
     for r in rows(f"src/fin/{cc}/latest.jl.gz"):
         s, _, n = r["id"].partition(":"); A[company_bid(s, n)] = (r, src, url + n); st[cc + "_companies"] += 1
+def russia():   # the file knows a company by its tax number: the register's own record gives the company
+    want = {}
+    for k in range(8):
+        for r in rows(f"src/fin/ru/part{k}.jl.gz"): want[r["id"]] = r
+    for i in range(NS):
+        for x in rows(f"src/graph/ru-v1/ids/{i:03d}.jl.gz"):
+            r = want.get(x["id"])
+            if r: A[x["bid"]] = (r, "ru-fns-accounts", "https://ofdata.ru/open-data"); st["ru_companies"] += 1
 def norway():
     for r in rows("src/fin/no/latest.jl.gz"):
         if r.get("cur"): A[company_bid("NO-ORG", r["n"])] = ({**r, "prev": {}}, "no-regnskapsregisteret", f"https://virksomhet.brreg.no/nb/oppslag/enheter/{r['n']}"); st["no_companies"] += 1
@@ -55,16 +63,19 @@ def known(t):
     return out
 if __name__ == "__main__":
     uk(); other("fr", "fr-inpi-accounts", "https://data.inpi.fr/entreprises/"); other("lv", "lv-ur-accounts", "https://info.ur.gov.lv/#/data-search?q="); other("ee", "ee-ariregister-accounts", "https://ariregister.rik.ee/eng/company/"); other("br", "br-cvm-accounts", "https://dados.cvm.gov.br/dataset/cia_aberta-doc-dfp#"); other("ec", "ec-supercias-accounts", "https://appscvsmovil.supercias.gob.ec/ranking/reporte.html#"); other("co", "co-supersociedades-accounts", "https://www.datos.gov.co/d/pfdp-zks5#"); norway(); esef()
+    other("ua", "ua-dsss-accounts", "https://data.gov.ua/dataset/6456ef0c-985c-4bb7-bf9d-16831161b416#"); russia()
     print("read", dict(st), "listed", len(LEIS), flush=True)
     with get_context("fork").Pool(4) as pool:
         for res in pool.imap_unordered(leis, [(b, i) for b in ("uk-v1", "fr-v1") for i in range(NS)]):
             for lei, b in res:
                 if b not in A: A[b] = (LEIS[lei], "esef-annual-report", f"https://filings.xbrl.org/entity/{lei}"); st["listed_joined"] += 1
-    with get_context("fork").Pool(4) as pool: have = {x for res in pool.imap_unordered(known, [(b, i) for b in ("uk-v1", "fr-v1", "lv-v1", "ee-v1", "no-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "ecmd-v1", "co-v1") for i in range(NS)]) for x in res}
+    with get_context("fork").Pool(4) as pool: have = {x for res in pool.imap_unordered(known, [(b, i) for b in ("uk-v1", "fr-v1", "lv-v1", "ee-v1", "no-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "ecmd-v1", "co-v1", "ua-v1", "ru-v1") for i in range(NS)]) for x in res}
     W = Writer("accounts-v1", ["links"])
     for b, (r, src, url) in A.items():
         if b not in have: st["not_in_graph_" + src] += 1; continue
         l = link(b, r, src, url, DAY)
         if not l: st["no_figures"] += 1; continue
+        if l["to_date"] < f"{int(DAY[:4]) - 4}": l["standing"], l["flags"] = "not_graded", []; st["too_old_to_grade"] += 1   # figures of years ago are shown with their date and never graded
+        if r.get("hist"): l = history(l, r["hist"])
         W.put("links", b, l); st["companies"] += 1; st["companies_" + src] += 1; st["standing_" + l["standing"]] += 1
     print("accounts", dict(st), flush=True); W.close(dict(st))

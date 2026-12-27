@@ -5,7 +5,9 @@ ec  Ecuador: yearly accounts of every company supervised by the Superintendency 
 co  Colombia: yearly accounts sent to the Superintendency of Companies (open data), about 29,000 larger companies, in pesos
 br  Brazil: yearly accounts of companies registered with the Securities Commission (CVM open data, ODbL), with the auditor's doubt about continuing in business
 us  SEC: annual figures of every 10-K, 20-F and 40-F filer, with listing, sector, state of incorporation and address (public domain)
-Usage: world_accounts.py fr|lv|ee|us|br|ec|co. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
+ua  Ukraine: yearly statements every company sends to the State Statistics Service (data.gov.ua, CC BY), the balance sheet and the result, in hryvnia. The names of those who signed are not kept
+ru  Russia: yearly statements 2011 to 2020 (Federal Tax Service and Rosstat, published by ofdata.ru, CC BY-SA 4.0), in roubles; nothing newer is open
+Usage: world_accounts.py fr|lv|ee|us|br|ec|co|ua|ru. Output: src/fin/<cc>/latest.jl.gz. Prints counts and field names only."""
 import collections, csv, datetime, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 from multiprocessing import get_context
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "obliged_entities")); import store
@@ -218,4 +220,80 @@ def us():
             if not r: st["no_submission_record"] += 1; continue
             out.append(r); st["with_accounts"] += "d" in r; st["with_lei"] += "lei" in r; st["listed"] += "exchanges" in r
     save("us", out, st)
-if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec, "co": co}[sys.argv[1]]()
+LINES = (("1100", "fixed_assets"), ("1200", "current_assets"), ("1250", "cash"), ("1600", "total_assets"), ("1300", "net_assets"), ("1400", "creditors_after_one_year"), ("1500", "creditors_within_one_year"), ("2110", "turnover"), ("2200", "operating_profit"), ("2300", "profit_before_tax"), ("2400", "profit_after_tax"))   # the numbers of the lines in the Russian forms
+def ru_part(names):
+    import orjson; out = []; st = collections.Counter()
+    with zipfile.ZipFile("/tmp/ru.zip") as z:
+        for n in names:
+            for r in orjson.loads(z.read(n)):
+                st["companies in the file"] += 1; i = re.sub(r"\D", "", str(r.get("inn") or "")); Y = []
+                if len(i) != 10: st["not a company's tax number"] += 1; continue   # twelve digits: a person's
+                for y, v in (r.get("data") or {}).items():
+                    c = {k: v[l] for l, k in LINES if isinstance(v.get(l), (int, float)) and v[l]}
+                    if len(c) >= 2 and y.isdigit(): Y.append((int(y), c))
+                Y.sort(reverse=True)
+                if not Y: st["only empty years"] += 1; continue
+                e = {"id": "RU-INN:" + i, "d": f"{Y[0][0]}-12-31", "ccy": "RUB", "cur": Y[0][1], "prev": Y[1][1] if len(Y) > 1 and Y[1][0] == Y[0][0] - 1 else {}}
+                if len(Y) > 1: e["hist"] = [{"to_date": f"{y}-12-31", "currency": "RUB", "figures": {k: c[k] for k in ("turnover", "profit_after_tax", "net_assets", "total_assets") if k in c}} for y, c in Y[1:7]]; e["hist"] = [h for h in e["hist"] if h["figures"]]
+                st[f"latest year {Y[0][0]}"] += 1; out.append(json.dumps(e, separators=(",", ":")))
+    return out, st
+def ru():
+    fetch("https://ofdata.ru/open-data/download/finances_2020.json.zip", "/tmp/ru.zip"); N = [n for n in zipfile.ZipFile("/tmp/ru.zip").namelist() if n.endswith(".json")]; st = collections.Counter(parts=len(N)); L = []
+    with get_context("fork").Pool(4) as pool:
+        for o, s in pool.imap_unordered(ru_part, [N[i:i + 40] for i in range(0, len(N), 40)]): L += o; st.update(s)
+    st["companies"] = len(L); print("accounts ru", dict(st), flush=True)
+    if len(L) < 1_500_000: raise SystemExit("too few: nothing stored")
+    for k in range(8): store.put(f"src/fin/ru/part{k}.jl.gz", gzip.compress(("\n".join(L[k::8]) + "\n").encode()))
+UAF = re.compile(r"<(TIN|C_DOC_SUB|PERIOD_TYPE|PERIOD_YEAR|D_FILL|[AB]\d{4}(?:_[34])?)>([^<]+)</"); UAB = {"1095": "fixed_assets", "1195": "current_assets", "1165": "cash", "1300": "total_assets", "1495": "net_assets", "1595": "creditors_after_one_year", "1695": "creditors_within_one_year"}
+def ua_part(a):
+    f, names = a; out = []; st = collections.Counter()
+    with zipfile.ZipFile(f) as z:
+        for n in names:
+            if not n.lower().endswith(".xml"): continue
+            q = dict(UAF.findall(z.read(n).decode("utf-8", "replace"))); st["statements"] += 1; i = q.get("TIN") or ""; sub = q.get("C_DOC_SUB"); y = q.get("PERIOD_YEAR") or ""
+            if q.get("PERIOD_TYPE") != "5" or sub not in ("001", "002", "100", "110") or not re.fullmatch(r"\d{6,8}", i) or not re.fullmatch(r"20\d\d", y): st["another form, or not a company"] += 1; continue
+            def v(k):
+                try: return float(q[k].replace(",", "."))
+                except (KeyError, ValueError): return None
+            cur, prev = {}, {}; small = sub in ("100", "110")
+            if sub != "002":   # column 3 is the start of the year, column 4 its end
+                for l, k in UAB.items():
+                    for o, col in ((cur, f"A{l}_4" if small else f"B{l}"), (prev, f"A{l}_3" if small else f"A{l}")):
+                        if v(col) is not None: o[k] = round(v(col) * 1000)
+            if sub != "001":   # column 3 is this year, column 4 the year before
+                for o, c in ((cur, "3"), (prev, "4")):
+                    g = lambda l: v(f"B{l}_{c}") if small else v({"3": "A", "4": "B"}[c] + l)
+                    for k, plus, minus in (("turnover", "2000", None), ("operating_profit", "2190", "2195"), ("profit_before_tax", "2290", "2295"), ("profit_after_tax", "2350", "2355")):
+                        a_, b_ = g(plus), g(minus) if minus and not small else None
+                        if a_ is None and b_ is None: continue
+                        o[k] = round(((a_ or 0) - abs(b_ or 0)) * 1000)
+            if any(cur.values()): out.append((i.zfill(8), y, (q.get("D_FILL") or "")[4:8] + (q.get("D_FILL") or "")[2:4] + (q.get("D_FILL") or "")[:2], sub, cur, prev))
+            else: st["empty"] += 1
+    return out, st
+def ua():
+    d = json.loads(urllib.request.urlopen(urllib.request.Request("https://data.gov.ua/api/3/action/package_show?id=6456ef0c-985c-4bb7-bf9d-16831161b416", headers=UA), timeout=120).read())["result"]; st = collections.Counter(); os.makedirs("/tmp/ua", exist_ok=True); D = {}
+    if "creative commons" not in str(d.get("license_title")).lower(): raise SystemExit("the licence line has changed: nothing stored")
+    R = [r for r in d["resources"] if re.search(r"fin_zvit_20\d\d", r["url"])]; print("files", [(r["url"].rsplit("/", 1)[-1], r.get("size")) for r in R], flush=True)
+    for r in R:
+        fetch(r["url"], "/tmp/ua.zip"); jobs = []
+        with zipfile.ZipFile("/tmp/ua.zip") as z:
+            for k, n in enumerate(z.namelist()):
+                if not re.search(r"S0(1001|1002|1100|1110)\d\d\.zip$", n): continue
+                f = f"/tmp/ua/{k}.zip"; open(f, "wb").write(z.read(n)); L = zipfile.ZipFile(f).namelist(); print("form", n[-12:-4], len(L), flush=True); jobs += [(f, L[i:i + 4000]) for i in range(0, len(L), 4000)]
+        os.unlink("/tmp/ua.zip")
+        with get_context("fork").Pool(4) as pool:
+            for o, s in pool.imap_unordered(ua_part, jobs):
+                st.update(s)
+                for i, y, day, sub, cur, prev in o:   # the newest statement of each form for each year
+                    e = D.setdefault(i, {}).setdefault(y, {}); 
+                    if sub not in e or day >= e[sub][0]: e[sub] = (day, cur, prev)
+        for f in {j[0] for j in jobs}: os.unlink(f)
+        print("read", r["url"].rsplit("/", 1)[-1], len(D), dict(st), flush=True)
+    out = []
+    for i, Y in D.items():
+        y = max(Y); cur, prev = {}, {}
+        for sub, (_, c, p) in sorted(Y[y].items(), key=lambda x: x[1][0]): cur.update(c); prev.update({k: v for k, v in p.items() if v is not None})
+        st["year " + y] += 1; out.append({"id": "UA-EDR:" + i, "d": y + "-12-31", "ccy": "UAH", "cur": cur, "prev": prev if any(prev.values()) else {}})
+    if len(out) < 200_000: raise SystemExit(f"too few: {len(out)}: nothing stored")
+    save("ua", out, st)
+if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec, "co": co, "ua": ua, "ru": ru}[sys.argv[1]]()

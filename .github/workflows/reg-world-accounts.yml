@@ -7,7 +7,7 @@ jobs:
   accounts:
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy: { fail-fast: false, matrix: { cc: "${{ fromJSON(inputs.cc || '[\"fr\",\"lv\",\"ee\",\"us\",\"br\",\"ec\",\"co\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { cc: "${{ fromJSON(inputs.cc || '[\"fr\",\"lv\",\"ee\",\"us\",\"br\",\"ec\",\"co\",\"ua\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 registers/world_accounts.py ${{ matrix.cc }}
+      - run: pip install -q --break-system-packages orjson && python3 registers/world_accounts.py ${{ matrix.cc }}
