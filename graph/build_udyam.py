@@ -1,17 +1,20 @@
 """udyam-v1: India's small and medium businesses as they registered with the Ministry of Micro, Small and Medium Enterprises (Udyam). Source: "List of MSME Registered Units under UDYAM", AIKosh / Open Government Data Platform India, Open Government Licence India (free for any use with the source named).
 The file is downloaded by a person who has an account; its one-time address comes in the secret UDYAM_URL (or a file's path as argument). Kept: business name, state, district, post code, day of registration, first line of trade. Not kept: the street address (many are homes).
-Left out: names that read as a private person's (a tailor or a driver registered under his own name). The list gives no registration number, so a record is the name, the post code and the day together, and stays `unresolved`.
+A tailor or a driver registered under his own name is marked as a one-person business. The list gives no registration number, so a record is the name, the post code and the day together, and stays `unresolved`.
 Prints counts only.   Usage: build_udyam.py [test] [file]"""
 import collections, csv, gzip, hashlib, io, json, os, re, subprocess, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *; import readkit
 from firmname import firm
-F = ARGS[0] if ARGS else "/tmp/udyam.bin"; st = collections.Counter()
-if not ARGS:
+F = ARGS[0] if ARGS else "/tmp/udyam.bin"; st = collections.Counter(); PIECES = [] if ARGS else sorted(k for k, _ in store.ls("src/reg/udyam/") if k.endswith(".jl.gz"))   # read piece by piece from the government's own interface (registers/udyam.py)
+if PIECES:
+    N = json.loads(store.get("src/reg/udyam/states.json")); want = sum(-(-n // 10000) for n in N["states"].values()); print("pieces", len(PIECES), "of", want, "list of", N["as_of"], flush=True)
+    if len(PIECES) < 0.98 * want and not TEST: raise SystemExit("the list has not come whole yet: nothing written")
+elif not ARGS:
     u = os.environ.get("UDYAM_URL") or ""
     if not u.startswith("https://"): raise SystemExit("no address in the secret UDYAM_URL")
     r = subprocess.run(["curl", "-sSL", "--fail", "--retry", "3", "--max-time", "14000", "-A", readkit.UA, "-o", F, "-K", "-"], input=f'url = "{u}"'.encode(), capture_output=True)   # the address never stands in the log
     if r.returncode: raise SystemExit(f"the file does not open ({r.returncode})")
-print("megabytes", os.path.getsize(F) >> 20, flush=True)
+if not PIECES: print("megabytes", os.path.getsize(F) >> 20, flush=True)
 def streams():   # a plain table, a packed one, or many in one archive
     h = open(F, "rb").read(4)
     if h[:2] == b"PK":
@@ -23,6 +26,15 @@ def streams():   # a plain table, a packed one, or many in one archive
     elif h[:2] == b"\x1f\x8b": yield F.lower().removesuffix(".gz"), gzip.open(F)
     else: yield ("x.json" if h[:1] in (b"[", b"{") else F.lower()), open(F, "rb")
 def rows():
+    from concurrent.futures import ThreadPoolExecutor
+    if PIECES:
+        L = PIECES[::200] if TEST else PIECES
+        with ThreadPoolExecutor(4) as ex:
+            for i in range(0, len(L), 16):
+                for d in ex.map(store.get, L[i:i + 16]):
+                    for l in gzip.decompress(d).decode().split("\n"):
+                        if l: yield dict(zip(("enterprisename", "state", "district", "pincode", "registrationdate", "activities"), json.loads(l)))
+        return
     for n, b in streams():
         t = io.TextIOWrapper(b, "utf-8-sig", errors="replace", newline="")
         if n.endswith(".json"):
@@ -52,12 +64,12 @@ W = writer("udyam-v1"); seen = set(); M = None
 for r in rows():
     M = M or columns(r); st["rows"] += 1; nm = clean(r.get(M["name"])).strip(" .,-*\"'")
     if len(nm) < 3 or not re.search(r"[^\W\d_]{2}", nm): st["no name"] += 1; continue
-    if person(nm): st["names that read as a person's, left out"] += 1; continue
+    own = person(nm); st["trades under the owner's own name"] += own   # a registered business all the same: kept with its name, town, trade and day, without the post code
     pin = re.sub(r"\D", "", str(r.get(M["pin"]) or ""))[:6]; d = day(clean(r.get(M["day"]))) if M["day"] else None; k = " ".join(norm(nm)) + f"|{pin}|{d}"; h = int.from_bytes(hashlib.blake2b(k.encode(), digest_size=8).digest(), "big")
     if h in seen: st["twice"] += 1; continue
     seen.add(h); b = company_bid("IN-UDYAM", k)
-    W.put("entities", b, no({"bid": b, "kind": "company", "name": nm.title() if nm.isupper() or nm.islower() else nm, "country": "IN", "identity": "unresolved", "legal_form": clean(r.get(M["org"])) or None if M["org"] else None, "status": "Registered as a small or medium business", "founded": None, "registered_since": d, "region": clean(r.get(M["state"])).title() or None if M["state"] else None,
-        "city": clean(r.get(M["district"])).title() or None if M["district"] else None, "postcode": pin if len(pin) == 6 else None, "activity": trade(r.get(M["act"])) if M["act"] else None, "ev": {"src": "in-msme-udyam", "seen": DAY, "as_of": d, "url": "https://aikosh.indiaai.gov.in/home/datasets/details/list_of_msme_registered_units_under_udyam.html"}})); st["businesses"] += 1
+    W.put("entities", b, no({"bid": b, "kind": "company", "one_person": True if own else None, "name": nm.title() if nm.isupper() or nm.islower() else nm, "country": "IN", "identity": "unresolved", "legal_form": clean(r.get(M["org"])) or None if M["org"] else None, "status": "Registered as a small or medium business", "founded": None, "registered_since": d, "region": clean(r.get(M["state"])).title() or None if M["state"] else None,
+        "city": clean(r.get(M["district"])).title() or None if M["district"] else None, "postcode": pin if len(pin) == 6 and not own else None, "activity": trade(r.get(M["act"])) if M["act"] else None, "ev": {"src": "in-msme-udyam", "seen": N["as_of"] if PIECES else DAY, "as_of": d, "url": "https://data.gov.in/resource/list-msme-registered-units-under-udyam"}})); st["businesses"] += 1
     if st["rows"] % 5_000_000 == 0: print(dict(st), flush=True)
 if not TEST and st["businesses"] < 1_000_000: raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st))

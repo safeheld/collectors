@@ -1,5 +1,5 @@
 name: Graph build UDYAM
-# India's list of small and medium businesses. The owner downloads it; its one-time address goes into the secret UDYAM_URL
+# India's list of small and medium businesses, from the pieces reg-udyam.yml has read
 on: { workflow_dispatch: {} }
 permissions: { contents: read, id-token: write }
 jobs:

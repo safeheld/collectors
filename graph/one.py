@@ -1,7 +1,7 @@
 """One-person businesses: which builds hold them, when the register's name is the owner's own name, and the check that no personal detail is ever served.
 Used by serve.py (at serving) and by check_one.py (the sample check before a build is served)."""
 import collections, gzip, json, re, unicodedata
-SOLO = re.compile(r"^(br-one-v1(-\d+)?|(au|ru|ua|cz|sk|ro|dk)-one-v1|[a-z]{2}-trader-v1|fr-full-v1)$")   # fr-full-v1 also holds closed companies: only its records marked one_person are one-person businesses
+SOLO = re.compile(r"^(br-one-v1(-\d+)?|(au|ru|ua|cz|sk|ro|dk)-one-v1|[a-z]{2}-trader-v1|udyam-v1|fr-full-v1)$")   # fr-full-v1 also holds closed companies: only its records marked one_person are one-person businesses
 LABEL = "One-person business"
 # ---- personal details that must never be shown. Read over the words of a record (names, trading name, town), never over its official number
 SEP = r"[ .\-/()*]{0,2}"
