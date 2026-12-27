@@ -33,7 +33,7 @@ class Canon:   # record id -> leading record id, in sorted lists of numbers: a d
     def arrays(self, p="co_"):   # record numbers and the numbers of their leading records, as numpy lists
         K, L = self.m.get(p, (array("Q"), array("Q"))); return np.frombuffer(K, "u8") if len(K) else np.zeros(0, "u8"), np.frombuffer(L, "u8") if len(L) else np.zeros(0, "u8")
 ROW = re.compile(r'^\{"from": ?"([a-z]{2}_)([0-9a-f]{16})", ?"to": ?"([a-z]{2}_)([0-9a-f]{16})", ?"type": ?"same_as"[^\n]*?"method": ?"([^"\n]*)"', re.M)
-WEIGHT = {**{m: 2 if m in ("lei_registry_number", "country+registration_number") else 1 for m in STRONG}, **{m: 0 if m in PLACE else 3 for m in STUB}}; MN = {m: i for i, m in enumerate(sorted(WEIGHT))}; MW = [WEIGHT[m] for m in sorted(WEIGHT)]; MS = [m in STUB for m in sorted(WEIGHT)]
+WEIGHT = {**{m: 2 if m in ("lei_registry_number", "country+registration_number", "us_legal_name+formation_state") else 1 for m in STRONG}, **{m: 0 if m in PLACE else 3 for m in STUB}}; MN = {m: i for i, m in enumerate(sorted(WEIGHT))}; MW = [WEIGHT[m] for m in sorted(WEIGHT)]; MS = [m in STUB for m in sorted(WEIGHT)]
 def _file(t):   # one file of links: the pairs that say "the same company", as numbers
     b, i = t; d = store.get(f"src/graph/{b}/links/{i:03d}.jl.gz"); kids = collections.Counter(); P = collections.defaultdict(lambda: ([], [], [])); odd = []
     if not d: return kids, {}, odd
@@ -86,6 +86,8 @@ def load(skip=()):
         seen = np.zeros(n, bool); seen[f[~s]] = True; seen[t[~s]] = True; root = _join(n, f[~s], t[~s])
         use = s & ~seen[f]; root = _join(n, f[use], t[use], root); total += int((~s).sum() + use.sum())   # a name only speaks for a record its number has not already placed: Zurich Insurance Group is not Zurich Insurance Company
         on = ~s | use; score = np.bincount(t[on], weights=w[on], minlength=n).astype("i8"); there = seen.copy(); there[f[use]] = True; there[t[use]] = True; del f, t, M, s, w, on, use, seen   # the "to" end is the register's own record
+        if p == "co_" and KIDS:   # of two that stand equal, the one with companies under it leads: Walmart Inc., not its registration as a foreign company in Virginia
+            kk = np.fromiter((int(x[3:], 16) for x in KIDS if x[:3] == "co_"), "u8"); kv = np.fromiter((min(v, 999) for x, v in KIDS.items() if x[:3] == "co_"), "i8"); at = np.minimum(np.searchsorted(ids, kk), n - 1); ok = ids[at] == kk; score *= 1000; score[at[ok]] += kv[ok]
         o = np.lexsort((np.arange(n), score, root)); r = root[o]; last = np.ones(n, bool); last[:-1] = r[1:] != r[:-1]; lead = np.zeros(n, np.int64); lead[r[last]] = o[last]; L = ids[lead[root]]; size = np.bincount(root[there], minlength=1); groups_ += int((size > 0).sum())
         for g in np.argsort(size)[::-1][:12]:
             if size[g]: big.append((int(size[g]), f"{p}{int(ids[lead[g]]):016x}"))
