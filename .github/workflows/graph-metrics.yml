@@ -7,8 +7,9 @@ concurrency: { group: graph-metrics, cancel-in-progress: true }
 jobs:
   metrics:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; sudo fallocate -l 40G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; free -g
       - run: pip install -q --break-system-packages numpy && python3 graph/metrics.py
         env: { ONLY_LIVE: "${{ github.event_name == 'push' && '1' || inputs.live }}" }
