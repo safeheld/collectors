@@ -7,6 +7,7 @@ country, or for a name with its legal form one in the whole file, carries exactl
 Prints counts only.   Usage: build_frseuil.py | build_frseuil.py test <folder with .txt of decisions and list.json>"""
 import collections, concurrent.futures as cf, gzip, json, os, re, subprocess, sys, time, urllib.parse
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]; from readkit import *
+import dated
 import foreign, leibid, leinames; from frseuil_parse import parse
 SITE = "https://www.info-financiere.gouv.fr"; API = SITE + "/api/explore/v2.1/catalog/datasets/flux-amf-new-prod/records?"; st = collections.Counter(); DIR = ARGS[0] if TEST else None
 SEL = "uin_idt_uin,uin_dat_amf,identificationsociete_iso_nom_soc,identificationsociete_iso_cd_lei,identificationsociete_iso_cd_isi,url_de_recuperation"
@@ -81,7 +82,7 @@ def man(name, near, ev):
     x = person_bid(f"FR-AMF-LOCAL:{near}|{' '.join(norm(name))}")
     if x not in seen: seen.add(x); W.put("entities", x, {"bid": x, "kind": "person", "name": name, "method": "unresolved_local", "ev": ev})
     return x, "unresolved_local", .5
-live = set()
+live = set(); FRESH = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 425 * 86400))   # who stands behind a holder does not depend on the holding: true for 14 months after the notice
 for (co, hk), o in sorted(H.items()):
     ev = {"src": "fr-amf-seuils", "seen": DAY, "url": o["url"], "as_of": o["day"]}; b = of(co) if not co.startswith("N:") else foreign.bid("FR", None, NAME[co])[0]
     if b not in seen:
@@ -89,11 +90,11 @@ for (co, hk), o in sorted(H.items()):
     x, how, sure = man(o["holder"], b, ev) if o["person"] else firm(o["holder"], o["land"], ev)
     if x == b: continue
     cap, votes = o["capital"], o["votes"]; top = max(cap or 0, votes or 0); on = top >= 5; big = top >= 25; now = on and co in ALIVE; st["holdings of 5% or more that stand" if now else "last holdings of companies that have left the exchange" if on else "holdings that fell below 5%"] += 1; st["of these 25% or more"] += now and big
-    link(W, {"from": x, "to": b, "type": "controls" if big else "holds_shares", "role": "Shareholder" + (", acting together with others" if o.get("concert") else ""), "share_pct": cap if big else None, "pct": None if big else cap, "votes_band": f"{votes:g}%" if votes is not None and votes != cap else None, "as_of": o["day"], "status": "active" if now else "stated_on_date" if on else "ended", "basis": "source_states", "conf": sure, "method": how, "ev": ev})
+    link(W, {"from": x, "to": b, "type": "controls" if big else "holds_shares", "role": "Shareholder" + (", acting together with others" if o.get("concert") else ""), "share_pct": cap if big else None, "pct": None if big else cap, "votes_band": f"{votes:g}%" if votes is not None and votes != cap else None, "as_of": o["day"], "status": "active" if now else "ended", **(dated.owner(o["day"], o["holder"], NAME[co], top, "A notice of the French markets authority", "the shares" if (cap or 0) >= (votes or 0) else "the votes") if on and not now else {}), "basis": "source_states", "conf": sure, "method": how, "ev": ev})
     if now: live.add(b)
     if o.get("behind") and x != b:
         y, m2, s2 = man(o["behind"][0], x, ev) if o["behind"][1] else firm(o["behind"][0], o["land"] or "FR", ev)
-        if y not in (x, b): st["who controls the holder"] += 1; link(W, {"from": y, "to": x, "type": "controls", "role": "Controls, as stated to the markets authority", "as_of": o["day"], "status": "active" if now else "stated_on_date", "basis": "source_states", "conf": min(s2, sure), "method": m2, "ev": ev})
+        if y not in (x, b): st["who controls the holder"] += 1; link(W, {"from": y, "to": x, "type": "controls", "role": "Controls, as stated to the markets authority", "as_of": o["day"], "status": "active", **({} if now or o["day"] >= FRESH else dated.owner(o["day"], o["behind"][0], o["holder"], None, "A notice of the French markets authority")), "basis": "source_states", "conf": min(s2, sure), "method": m2, "ev": ev})
 st["companies with a holder of 5% or more"] = len(live)
 if not TEST and (st["decisions read"] < 7500 or len(live) < 250): raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st))

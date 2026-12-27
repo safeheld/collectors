@@ -29,6 +29,8 @@ SOURCES = {
     "hatvp-v1": ("High Authority for Transparency in Public Life, France: leaders of organisations that lobby the State", "FR", P), "lda-v1": ("United States Senate, lobbying register: owners abroad of companies that lobby", "US", P),
     "clprob-v1": ("Council for Transparency, Chile: stakes in companies declared by public officials", "CL", P),
     "imprint-v1": ("Legal notices companies must show on their own websites, Germany, Austria and Switzerland: directors of today and the web address", "DE AT CH", P),
+    "itpa-v1": ("Ministry of Economy and Finance, Italy: companies public bodies hold a part of, with shares and boards, as of 31 December 2023", "IT", P),
+    "torlobby-v1": ("City of Toronto: lobbyist register, businesses and their senior officers", "CA", P), "bclobby-v1": ("Office of the Registrar of Lobbyists, British Columbia: organisations and their most senior officers", "CA", P),
     "cnlisted-v1": ("China: yearly reports and notices that listed companies file on the regulator's disclosure site: directors, owners, final controllers and companies of the group", "CN", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
     **{f"usorg-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
