@@ -9,7 +9,7 @@ from resolve_keys import key, skey, abroad, SUF
 from firmname import ENDS
 DRY = "count" in sys.argv; h64 = lambda s: int.from_bytes(hashlib.blake2b(s.encode(), digest_size=8).digest(), "big") >> 1
 DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdr[ae]w|merged|cancel|delinq|revok|void|expired|struck|removed|closed|ceased|liquidat|radi[eé]|deleted|bankrupt|wound", re.I)
-OUT = ("places", "resolve-", "br-one-", "au-one-", "ru-one-", "usppp-", "usloans-", "ustm-", "usorg-", "usown-", "fcc-", "ocds-", "contracts-", "news-", "address-", "failed-", "icij-", "wdlead-", "uk-trade-", "co-trade-", "co-imports-", "pe-trade-", "ar-trade-", "epaorgs-", "cfpb-", "labour-", "sanctions-", "pep-", "accounts-", "exposure-")
+OUT = ("places", "resolve-", "br-one-", "au-one-", "ru-one-", "ua-one-", "cz-one-", "sk-one-", "ro-one-", "dk-one-", "usppp-", "usloans-", "ustm-", "usorg-", "usown-", "fcc-", "ocds-", "contracts-", "news-", "address-", "failed-", "icij-", "wdlead-", "uk-trade-", "co-trade-", "co-imports-", "pe-trade-", "ar-trade-", "epaorgs-", "cfpb-", "labour-", "sanctions-", "pep-", "accounts-", "exposure-")
 SHOPS = ("krshops-", "mxshops-", "ukfood-"); OUT += (*SHOPS, "krsell-", "krins-", "usshops-", "ecruc-", "coshops-", "fsq-")   # official lists of shops: a map place that no company claims is joined to the one shop of that name in that postcode or town, so the same shop counts once
 zipkey = lambda c, z: re.sub(r"\W", "", str(z or "").upper())[:5 if c == "US" else 12]
 def keys(e):   # name with postcode, name with town, name alone where the sign carries a company form

@@ -4,7 +4,7 @@ import collections, gzip, json, os, re, sys
 import numpy as np
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *
-C = sys.argv[1]; OUT = ("br-one-", "au-one-", "ru-one-", "usppp-", "usloans-", "fr-full-", "resolve-", "places-", "usorg-"); OWN = {"controls", "holds_shares", "beneficial_owner_of", "parent_of", "ultimate_parent_of"}; num = lambda b: int(b[3:], 16)
+C = sys.argv[1]; OUT = ("br-one-", "au-one-", "ru-one-", "ua-one-", "cz-one-", "sk-one-", "ro-one-", "dk-one-", "usppp-", "usloans-", "fr-full-", "resolve-", "places-", "usorg-"); OWN = {"controls", "holds_shares", "beneficial_owner_of", "parent_of", "ultimate_parent_of"}; num = lambda b: int(b[3:], 16)
 def read(b, kind, i):
     d = store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz"); return gzip.decompress(d).decode().split("\n") if d else []
 def ents(t):
