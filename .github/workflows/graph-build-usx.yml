@@ -1,5 +1,6 @@
 name: Graph build USX
-on: { workflow_dispatch: {} }
+# shrink=1 once, on 27 December 2026: motor carriers moved whole to fmcsa-v1, charity officers to irs990-v1
+on: { workflow_dispatch: { inputs: { build: { default: "usx" }, shrink: { default: "" } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
@@ -7,4 +8,4 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/build_usx.py
+      - run: ALLOW_SHRINK=${{ inputs.shrink }} python3 graph/build_${{ inputs.build }}.py

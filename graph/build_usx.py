@@ -1,4 +1,4 @@
-"""US federal registers into the graph: motor carriers (FMCSA census: name, address, fleet, drivers, company officers), tax-exempt
+"""US federal registers into the graph: tax-exempt
 organisations (IRS master file, with directors from Form 990) and employers that sponsor a benefit plan (Department of Labor Form 5500).
 The employer number (EIN) ties the last two to each other and to SEC filers. Individuals trading in their own name are left out."""
 import collections, csv, gzip, io, json, os, re, subprocess, sys, tarfile, time, zipfile
@@ -21,24 +21,7 @@ def curl(u, out=None):
         if r.returncode == 0: return out or r.stdout
         time.sleep(10 * (t + 1))
     raise SystemExit("not reachable: " + u[:120])
-# --- motor carriers on the active census
-F = "dot_number,legal_name,dba_name,phy_street,phy_city,phy_state,phy_zip,phy_country,company_officer_1,company_officer_2,business_org_desc,add_date,power_units,total_drivers,safety_rating,safety_rating_date,hm_ind"; last = "0"; cc = {"US": "US", "CA": "CA", "MX": "MX"}
-RATE = {"S": "Satisfactory", "C": "Conditional", "U": "Unsatisfactory"}; seen = set()
-while True:
-    rows = json.loads(curl(f"https://data.transportation.gov/resource/az4n-8mr2.json?$select={F}&$where=status_code='A'%20AND%20dot_number%3E'{last}'&$order=dot_number&$limit=50000"))
-    if not rows: break
-    last = rows[-1]["dot_number"]
-    for r in rows:
-        n, nm = r["dot_number"].strip(), clean(r.get("legal_name")); org = r.get("business_org_desc")
-        if n in seen or len(nm) < 3: continue
-        seen.add(n)
-        if org == "INDIVIDUAL" or org not in ("CORPORATION", "PARTNERSHIP") and not CO.search(" ".join(norm(nm))): st["individuals_left_out"] += 1; continue
-        a = r.get("add_date") or ""; v, d = int(float(r.get("power_units") or 0)), int(float(r.get("total_drivers") or 0)); c = cc.get(r.get("phy_country") or "US", "US")
-        b = put("US-DOT", n, nm, "us-fmcsa", f"https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string={n}", country=c, region="DOT", legal_form={"CORPORATION": "Corporation", "PARTNERSHIP": "Partnership"}.get(org), status="Active motor carrier", registered=f"{a[:4]}-{a[4:6]}-{a[6:8]}" if len(a) >= 8 else None,
-                address=clean(r.get("phy_street")) or None, city=clean(r.get("phy_city")) or None, state=r.get("phy_state"), postcode=r.get("phy_zip"), trading_name=clean(r.get("dba_name")) or None, fleet={"vehicles": v, "drivers": d} if v or d else None, safety_rating=RATE.get(r.get("safety_rating")), hazardous_goods=r.get("hm_ind") == "Y" or None); st["carriers"] += 1
-        for k in ("company_officer_1", "company_officer_2"): officer(b, f"US-DOT-LOCAL:{n}", r.get(k), "Company officer", "us-fmcsa")
-    print("carriers", st["carriers"], last, flush=True)
-if st["carriers"] < 500_000: raise SystemExit("carrier census broke off")
+# motor carriers have a build of their own since 27 December 2026 (fmcsa-v1, the whole register with officers): read here as well, every officer stood in the graph twice
 # --- employer numbers: exempt organisations and plan sponsors
 E = {}; SUB = {"03": "charitable, educational or religious (501(c)(3))", "04": "social welfare (501(c)(4))", "05": "labour or agricultural (501(c)(5))", "06": "business league (501(c)(6))", "07": "social club (501(c)(7))", "14": "credit union (501(c)(14))", "92": "charitable trust (4947(a)(1))"}
 for k in (1, 2, 3, 4):
