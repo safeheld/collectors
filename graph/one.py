@@ -1,7 +1,7 @@
 """One-person businesses: which builds hold them, when the register's name is the owner's own name, and the check that no personal detail is ever served.
 Used by serve.py (at serving) and by check_one.py (the sample check before a build is served)."""
 import collections, gzip, json, re, unicodedata
-SOLO = re.compile(r"^(br-one-v1(-\d+)?|(au|ru|ua|cz|sk|ro|dk)-one-v1|fr-full-v1)$")   # fr-full-v1 also holds closed companies: only its records marked one_person are one-person businesses
+SOLO = re.compile(r"^(br-one-v1(-\d+)?|(au|ru|ua|cz|sk|ro|dk)-one-v1|[a-z]{2}-trader-v1|fr-full-v1)$")   # fr-full-v1 also holds closed companies: only its records marked one_person are one-person businesses
 LABEL = "One-person business"
 # ---- personal details that must never be shown. Read over the words of a record (names, trading name, town), never over its official number
 SEP = r"[ .\-/()*]{0,2}"
@@ -65,7 +65,7 @@ def own_name(e, br=None):
     Brazil: the register has one name field, so it is judged by its words, and any doubt means no."""
     c, src = e.get("country"), (e.get("ev") or {}).get("src")
     if not e.get("one_person"): return False
-    if c == "FR" and src in ("fr-insee-sirene", "fr-recherche-entreprises") or c == "AU" and src == "au-abr" or c == "RU" and src == "ru-egrip" or src == "ua-edr-fop": return True
+    if c == "FR" and src in ("fr-insee-sirene", "fr-recherche-entreprises") or c == "AU" and src == "au-abr" or c == "RU" and src == "ru-egrip" or src == "ua-edr-fop" or e.get("identity") == "number_withheld" and c in ("AR", "PE", "EC", "DO") or src == "co-rues-comerciantes": return True
     if src in ("cz-csu-res", "sk-rpo"): return not re.search(r"[-\u2013,(\"\u201e&+\d]", re.sub(r",\s*(Ph\.?D|CSc|MBA|DiS|Dr|LL\.?M|MSc|DrSc|MPA|BA)\.?.*$", "", str(e.get("name") or ""))) and len(str(e.get("name") or "").split()) <= 5
     if c != "BR" or not br: return False
     n = flat(e.get("name")).upper()
