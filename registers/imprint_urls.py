@@ -13,12 +13,13 @@ K = int(os.environ.get("CRAWLS") or 1); CS = [x.decode() for x in sorted(set(re.
 for x in CS: P.append([l for l in gzip.decompress(web(D + f"crawl-data/{x}/cc-index-table.paths.gz")).decode().split() if "subset=warc" in l])
 print(CS, "index files", [len(p) for p in P], flush=True); WORK = [(k, i) for k, p in enumerate(P) for i in (TRIAL or range(J, len(p), N))]
 c = duckdb.connect(); c.execute("INSTALL httpfs; LOAD httpfs; SET http_retries=8; SET http_retry_wait_ms=2000; SET threads=2; SET enable_progress_bar=false"); B = {}
+PATH_TR = r'(?i)bilgi[-_]?toplum'   # Turkey: the page of "information society services" on which larger companies must name their board (Commercial Code, article 1524)
 # two passes: German, Austrian, Swiss and Liechtenstein addresses (quick, few files hold them), and German-language sites under every other ending
-MODE = os.environ.get("MODE") or "home"; HOME_ = "url_host_tld in ('de', 'at', 'ch', 'li')"; PLACE = HOME_ if MODE == "home" else f"not ({HOME_}) and content_languages like '%deu%'"
+MODE = os.environ.get("MODE") or "home"; HOME_ = "url_host_tld in ('de', 'at', 'ch', 'li')"; PLACE = HOME_ if MODE == "home" else "url_host_tld = 'tr'" if MODE == "tr" else f"not ({HOME_}) and content_languages like '%deu%'"
 for k, i in WORK:
     for t in range(8):
         try:
-            R = c.execute("""select coalesce(url_host_private_domain, url_host_name), url_host_name, url from read_parquet(?) where fetch_status = 200 and regexp_matches(url_path, '(?i)(impress?um|imprint|offenlegung|anbieterkennzeichnung)[^/]{0,24}/?$')
+            R = c.execute("""select coalesce(url_host_private_domain, url_host_name), url_host_name, url from read_parquet(?) where fetch_status = 200 and regexp_matches(url_path, '""" + (PATH_TR if MODE == "tr" else r"(?i)(impress?um|imprint|offenlegung|anbieterkennzeichnung)[^/]{0,24}/?$") + """')
                               and """ + PLACE, [D + P[k][i]]).fetchall(); break
         except Exception as e: print("waiting", i, str(e)[-90:], flush=True); time.sleep(30 * (t + 1))
     else: st["files_not_read"] += 1; continue
@@ -34,4 +35,4 @@ import store
 if st["files_not_read"] > 3 * K: raise SystemExit("too many index files not read")
 O = collections.defaultdict(list)
 for d, (h, u, _) in B.items(): O[int(hashlib.sha1(d.encode()).hexdigest()[:8], 16) % 64].append(json.dumps([d, h, u]))
-for k in range(64): store.put(f"src/names/imprint/urls/{k:02d}/{J + (0 if MODE == 'home' else 40):02d}.jl.gz", gzip.compress("\n".join(sorted(O[k])).encode()))
+for k in range(64): store.put(f"src/names/{'trnotice' if MODE == 'tr' else 'imprint'}/urls/{k:02d}/{J + (0 if MODE == 'home' else 40):02d}.jl.gz", gzip.compress("\n".join(sorted(O[k])).encode()))
