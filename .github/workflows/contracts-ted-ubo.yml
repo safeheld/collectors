@@ -1,0 +1,11 @@
+name: Owners named in European contract awards
+on: { workflow_dispatch: { inputs: { groups: { default: '["probe 2026-11"]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, max-parallel: 6, matrix: { g: "${{ fromJSON(inputs.groups) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 contracts/ted_ubo.py ${{ matrix.g }}
