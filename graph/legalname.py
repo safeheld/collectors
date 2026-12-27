@@ -76,7 +76,7 @@ def variants(c, n):
     y = x; m = TAIL.match(x)   # "Invacare Corporation (Ohio corporation)": what follows the legal form is an explanation. "Old Navy (ITM) Inc." and "The Walt Disney Company (France) S.A.S." are companies of their own: a bracket inside a name is part of it
     if m and len(m[1]) > 4 and (legal(c, m[1])[1] or len(words(x[len(m[1]):])) >= 4): y = m[1]; add(y, "name without its bracket", .76)
     s = " ".join(words(y)); m = _of(c)[1].search(s)
-    if m and m.start() > 4 and (UNIT.search(s[m.end():]) or re.search(r",.*\d", y)): add(s[:m.end()], "name up to its legal form", .74)
+    if m and m.start() > 4 and (UNIT.search(s[m.end():]) or re.search(r",.*\d|,\s*[^\W\d][\w.\- ]{2,24}$", y)): add(s[:m.end()], "name up to its legal form", .74)
     return out
 def winners(n):   # an award to several firms at once names them all in one field, three dashes between them
     p = [x.strip(" ,;-") for x in re.split(r"\s*-{3,}\s*", str(n or ""))]; return [x for x in p if len(x) > 2] or [str(n or "")]
