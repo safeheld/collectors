@@ -35,7 +35,7 @@ def day(s): m = re.match(r"(\d\d?)/(\d\d?)/(\d{4})", s or ""); return f"{m.group
 latest, sched = {}, collections.defaultdict(list); L = zips("/foia-services/frequently-requested-documents/form-adv-data")
 print("adviser files", len(L), flush=True); keep = [u for u in L if re.search(r"adv[-_]filing[-_]data", u, re.I) and not re.search(r"part2|20111104", u, re.I)]
 import json   # filings since January 2025 are published on the regulator's adviser site, month by month: "public information and may be distributed or copied" (https://adviserinfo.sec.gov)
-F25 = "https://reports.adviserinfo.sec.gov/reports/foia/"; META = json.loads(curl(F25 + "reports_metadata.json"))["advFilingData"]; keep += [f"{F25}advFilingData/{y}/{f['fileName']}" for y in sorted(META) if y >= "2025" for f in META[y]["files"]]; print("with the months since 2025", len(keep), flush=True)
+F25 = "https://reports.adviserinfo.sec.gov/reports/foia/"; META = json.loads(curl(F25 + "reports_metadata.json"))["advFilingData"]; keep += [f"{F25}advFilingData/{y}/{f['fileName']}" for y in sorted(META) if y.isdigit() and y >= "2025" for f in META[y]["files"]]; print("with the months since 2025", len(keep), flush=True)
 def members(z, rx): return [n for n in z.namelist() if re.search(rx, n, re.I) and n.lower().endswith(".csv")]
 for u in keep:
     try: z = zipfile.ZipFile(curl(u, "/tmp/adv.zip"))

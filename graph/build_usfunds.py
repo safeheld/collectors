@@ -13,7 +13,7 @@ def iso2(x):
 def day(s): m = re.match(r"(\d\d?)/(\d\d?)/(\d{4})", s or ""); return f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else ""
 if ARGS: Z = sorted(os.path.join(ARGS[0], f) for f in os.listdir(ARGS[0]) if f.startswith("ADV_Filing_Data") and f.endswith(".zip"))
 else:
-    META = json.loads(curl(F25 + "reports_metadata.json"))["advFilingData"]; Z = [f"{F25}advFilingData/{y}/{f['fileName']}" for y in sorted(META) if y >= "2025" for f in META[y]["files"]]
+    META = json.loads(curl(F25 + "reports_metadata.json"))["advFilingData"]; Z = [f"{F25}advFilingData/{y}/{f['fileName']}" for y in sorted(META) if y.isdigit() and y >= "2025" for f in META[y]["files"]]
 NEW, FUND, GP = {}, collections.defaultdict(dict), {}
 for u in Z:
     z = zipfile.ZipFile(u if ARGS else (curl(u, 1500, "/tmp/adv.zip") and None) or "/tmp/adv.zip"); rows = lambda rx: (r for n in z.namelist() if re.search(rx, n) for r in csv.DictReader(io.TextIOWrapper(z.open(n), encoding="latin1"))); fresh = {}
