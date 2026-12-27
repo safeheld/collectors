@@ -1,0 +1,11 @@
+name: Graph resolve, companies with two LEIs
+# one company that holds two or more LEIs
+on: { workflow_dispatch: {}, schedule: [{ cron: "51 9 * * 1" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy && python3 graph/resolve_leidup.py
