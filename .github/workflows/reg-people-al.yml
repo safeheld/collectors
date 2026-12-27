@@ -1,0 +1,19 @@
+name: Register, Albania (who owns and runs its companies)
+on: { workflow_dispatch: { inputs: { extracts: { default: "" , description: "yes also reads the official extracts with percentages" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q poppler-utils >/dev/null; python3 registers/al_register.py list companies && python3 graph/build_al.py
+  extracts:
+    if: ${{ inputs.extracts == 'yes' }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, max-parallel: 3, matrix: { k: [0, 1, 2, 3, 4, 5] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q poppler-utils >/dev/null; python3 registers/al_register.py extracts ${{ matrix.k }} 6

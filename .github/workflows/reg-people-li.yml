@@ -1,0 +1,18 @@
+name: Register, Liechtenstein gazette (who runs its companies and foundations)
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { b: ["7 18", "19 30", "31 40"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/li_gazette.py ${{ matrix.b }}
+  build:
+    needs: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_li.py

@@ -102,5 +102,5 @@ if __name__ == "__main__":
         print("pl gazette", y, len(L), "issues", len(lines), "entries", dict(st), round(time.time() - T0), "s", flush=True)
         if OUT: open(os.path.join(OUT, f"{y}.jl"), "w").write("\n".join(lines))
         if not TEST:
-            if len(L) > 200 and len(lines) < 5000: raise SystemExit(f"{y}: only {len(lines)} entries read, nothing saved")
+            if len(L) > 200 and len(lines) < (1000 if y == time.strftime("%Y") else 5000): raise SystemExit(f"{y}: only {len(lines)} entries read, nothing saved")
             store.put(f"src/pl-gazette/{y}.jl.gz", gzip.compress("\n".join(lines).encode(), 6))
