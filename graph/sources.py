@@ -18,6 +18,7 @@ SOURCES = {
     "epaorgs-v1": ("Environmental Protection Agency, United States: owners, operators and parent companies of regulated sites", "US", E),
     "uk-acc-officers-v1": ("Companies House, United Kingdom: officers named in filed accounts", "GB", P),
     "ussbs-v1": ("Small Business Administration, United States: directory of small firms that sell to the government, their owners and officers", "US", P),
+    "wdnames-v1": ("Wikidata: everyday and brand names of large companies (edited by volunteers, not an official register)", "*", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
     **{f"usorg-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
     # licences: India GODL (compiled copy CC BY 4.0); People Data Labs, Climate TRACE CC BY 4.0; Canada OGL-Canada; Germany DL-DE-BY 2.0; France Licence Ouverte 2.0; South Korea no restriction; vPIC US government work
