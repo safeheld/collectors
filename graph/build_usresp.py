@@ -73,9 +73,10 @@ def sb():
         k = company(r["Company"], None, r["City"], s, r["Zip"], "us-sbir", d, "Research firm funded by the United States government", f"US-UEI:{u}" if re.fullmatch(r"[A-Z0-9]{12}", u) else None); t = " ".join(norm(r["Contact Title"]))
         if OFFICE.search(t) and not NOTHEAD.search(t): own = re.search(r"\b(OWNER|MANAGING MEMBER)\b", t); person(k, r["Contact Name"], "controls" if own else "officer_of", clean(r["Contact Title"])[:60] + (" (share not stated)" if own else ""), "us-sbir", d)
 URL = {"us-fl-dbpr": "https://www2.myfloridalicense.com/instant-public-records/", "us-ca-dre": "https://www.dre.ca.gov/Licensees/ExamineeLicenseeListDataFiles.html", "us-or-ccb": "https://data.oregon.gov/d/g77e-6bhs", "us-philadelphia": "https://opendataphilly.org/datasets/licenses-and-inspections-business-licenses/", "us-sbir": "https://www.sbir.gov/data-resources"}
+# Florida's department refuses our jobs' machines (403, 27 December 2026): its lists are left out
 LISTS = {"fl": fl, "ca": ca, "or": or_, "ph": ph, "sb": sb}
 for n, f in LISTS.items():
-    if n in ARGS or not ARGS: f(); print(n, len(CO), "companies", len({k for k, _ in P}), "with a person", flush=True)
+    if n in ARGS or (not ARGS and n != "fl"): f(); print(n, len(CO), "companies", len({k for k, _ in P}), "with a person", flush=True)
 W = writer("usresp-v1"); ev = lambda s, d: no({"src": s, "as_of": d, "seen": DAY, "url": URL[s]}); OLD = f"{int(DAY[:4]) - 8}"; by = collections.defaultdict(list)
 for (k, w), o in P.items(): by[k].append((o[5] or "", w, o))
 for k, o in CO.items():
@@ -87,5 +88,5 @@ for k, o in CO.items():
         x = person_bid(f"US-LOCAL-RECORD:{k[0]}|{k[1]}|{w}"); W.put("entities", x, {"bid": x, "kind": "person", "name": who.title() if who.isupper() or who.islower() else who, "method": "unresolved_local"}); past = bool(z_) and z_ < OLD
         link(W, {"from": x, "to": b, "type": kind, "role": role, "from_date": a if a != DAY else None, "as_of": z_, "status": "historic" if past else "active", "basis": "source_states", "conf": 0.6 if kind == "controls" else 0.5, "method": "unresolved_local", "ev": ev(src, z_)}); st[kind] += 1
 if ARGS and not TEST: raise SystemExit("one list alone is for a trial: nothing written")
-if not TEST and st["companies"] < 100_000: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST and st["companies"] < 50_000: raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st))
