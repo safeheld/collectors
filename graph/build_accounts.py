@@ -27,7 +27,9 @@ def other(cc, src, url):
 def russia():   # the file knows a company by its tax number: the register's own record gives the company
     want = {}
     for k in range(8):
-        for r in rows(f"src/fin/ru/part{k}.jl.gz"): want[r["id"]] = r
+        d = store.get(f"src/fin/ru/part{k}.jl.gz")   # kept as the written line: four million of them opened at once do not fit in the machine
+        for x in gzip.decompress(d).decode().split("\n") if d else ():
+            if x: want[json.loads(x)["id"]] = x
     for i in range(NS):
         for x in rows(f"src/graph/ru-v1/ids/{i:03d}.jl.gz"):
             r = want.get(x["id"])
@@ -61,21 +63,30 @@ def known(t):
         p = line.find('"bid":"co_'); x = line[p + 7:p + 26]
         if p >= 0 and x in A and '"kind":"company"' in line: out.append(x)
     return out
-if __name__ == "__main__":
-    uk(); other("fr", "fr-inpi-accounts", "https://data.inpi.fr/entreprises/"); other("lv", "lv-ur-accounts", "https://info.ur.gov.lv/#/data-search?q="); other("ee", "ee-ariregister-accounts", "https://ariregister.rik.ee/eng/company/"); other("br", "br-cvm-accounts", "https://dados.cvm.gov.br/dataset/cia_aberta-doc-dfp#"); other("ec", "ec-supercias-accounts", "https://appscvsmovil.supercias.gob.ec/ranking/reporte.html#"); other("co", "co-supersociedades-accounts", "https://www.datos.gov.co/d/pfdp-zks5#"); norway(); esef()
-    other("ua", "ua-dsss-accounts", "https://data.gov.ua/dataset/6456ef0c-985c-4bb7-bf9d-16831161b416#"); other("ro", "ro-mfinante-accounts", "https://mfinante.gov.ro/domenii/informatii-contribuabili/persoane-juridice/info-pj-selectie-dupa-cui#"); russia()
-    print("read", dict(st), "listed", len(LEIS), flush=True)
-    with get_context("fork").Pool(4) as pool:
-        for res in pool.imap_unordered(leis, [(b, i) for b in ("uk-v1", "fr-v1") for i in range(NS)]):
-            for lei, b in res:
-                if b not in A: A[b] = (LEIS[lei], "esef-annual-report", f"https://filings.xbrl.org/entity/{lei}"); st["listed_joined"] += 1
-    with get_context("fork").Pool(4) as pool: have = {x for res in pool.imap_unordered(known, [(b, i) for b in ("uk-v1", "fr-v1", "lv-v1", "ee-v1", "no-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "ecmd-v1", "co-v1", "ua-v1", "ru-v1", "ro-v1") for i in range(NS)]) for x in res}
-    W = Writer("accounts-v1", ["links"])
+def stage(builds):   # one country at a time: read, kept only where the company is in the graph, written, and let go before the next is read
+    with get_context("fork").Pool(4) as pool: have = {x for res in pool.imap_unordered(known, [(b, i) for b in builds for i in range(NS)]) for x in res}
     for b, (r, src, url) in A.items():
         if b not in have: st["not_in_graph_" + src] += 1; continue
+        if isinstance(r, str): r = json.loads(r)
         l = link(b, r, src, url, DAY)
         if not l: st["no_figures"] += 1; continue
         if l["to_date"] < f"{int(DAY[:4]) - 4}": l["standing"], l["flags"] = "not_graded", []; st["too_old_to_grade"] += 1   # figures of years ago are shown with their date and never graded
         if r.get("hist"): l = history(l, r["hist"])
         W.put("links", b, l); st["companies"] += 1; st["companies_" + src] += 1; st["standing_" + l["standing"]] += 1
+    if builds[0] in ("uk-v1", "fr-v1"): DONE.update(A)
+    print(builds[0], "companies so far", st["companies"], flush=True); A.clear()
+if __name__ == "__main__":
+    W = Writer("accounts-v1", ["links"]); DONE = set()
+    uk(); stage(["uk-v1"])
+    for cc, src, url, builds in (("fr", "fr-inpi-accounts", "https://data.inpi.fr/entreprises/", ["fr-v1"]), ("lv", "lv-ur-accounts", "https://info.ur.gov.lv/#/data-search?q=", ["lv-v1"]),
+        ("ee", "ee-ariregister-accounts", "https://ariregister.rik.ee/eng/company/", ["ee-v1"]), ("br", "br-cvm-accounts", "https://dados.cvm.gov.br/dataset/cia_aberta-doc-dfp#", [f"br-v1-{k}" for k in range(4)]),
+        ("ec", "ec-supercias-accounts", "https://appscvsmovil.supercias.gob.ec/ranking/reporte.html#", ["ecmd-v1"]), ("co", "co-supersociedades-accounts", "https://www.datos.gov.co/d/pfdp-zks5#", ["co-v1"]),
+        ("ua", "ua-dsss-accounts", "https://data.gov.ua/dataset/6456ef0c-985c-4bb7-bf9d-16831161b416#", ["ua-v1"]), ("ro", "ro-mfinante-accounts", "https://mfinante.gov.ro/domenii/informatii-contribuabili/persoane-juridice/info-pj-selectie-dupa-cui#", ["ro-v1"])):
+        other(cc, src, url); stage(builds)
+    norway(); stage(["no-v1"]); russia(); stage(["ru-v1"]); esef()
+    with get_context("fork").Pool(4) as pool:
+        for res in pool.imap_unordered(leis, [(b, i) for b in ("uk-v1", "fr-v1") for i in range(NS)]):
+            for lei, b in res:
+                if b not in DONE: A[b] = (LEIS[lei], "esef-annual-report", f"https://filings.xbrl.org/entity/{lei}"); st["listed_joined"] += 1
+    stage(["uk-v1", "fr-v1"])
     print("accounts", dict(st), flush=True); W.close(dict(st))
