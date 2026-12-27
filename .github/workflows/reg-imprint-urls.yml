@@ -11,3 +11,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install -q --break-system-packages duckdb && python3 registers/imprint_urls.py ${{ matrix.j }} 6
         env: { CRAWLS: "${{ inputs.crawls }}" }
+  own:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/imprint_own.py
