@@ -98,7 +98,7 @@ def main():
     except Exception: old = []
     had = collections.defaultdict(list)
     for r in old: had[r[1]].append(r)
-    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma", "ie", "it", "sec", "dfpi"]:
+    for c in sys.argv[1:] or ["au", "be", "jp", "jpcold", "in_", "hkma", "ie", "it", "sec"]:   # dfpi paused 28 December 2026: the site's robots.txt now shuts out AI programs by name; what was read before stays as last read until the state answers
         try: globals()[c]()
         except Exception as e: print("NOT READ", c, type(e).__name__, flush=True)
     for reg, R in had.items():
