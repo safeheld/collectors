@@ -14,10 +14,11 @@ def _read(b, i):
 def _unresolved(t):
     out = []
     for line in _read(*t):
-        if '"unresolved"' not in line: continue
+        if '"unresolved"' not in line and not (t[0] in ("usfin-v1", "usfunds-v1") and '"country":"US"' not in line.replace('": "', '":"')): continue
         try: e = json.loads(line)
         except ValueError: continue
-        if e.get("identity") == "unresolved" and e.get("kind") == "company": out.append((e["bid"], e.get("country"), "~" + str(e.get("website")) if e.get("method") == "web_domain" else e.get("name"), t[0]))
+        adviser = t[0] in ("usfin-v1", "usfunds-v1") and str(e.get("country") or "US")[:2] != "US" and all(str(x).startswith(("US-CRD:", "SEC-CIK:")) for x in e.get("ids") or ["-"])   # a firm abroad that files in America: its home record lists no directors, the filing does
+        if (e.get("identity") == "unresolved" or adviser) and e.get("kind") == "company": out.append((e["bid"], e.get("country"), "~" + str(e.get("website")) if e.get("method") == "web_domain" else e.get("name"), t[0]))
     return out
 def _registered(t):
     out = []
@@ -40,7 +41,7 @@ def pass1():
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]
     with ctx.Pool(4, maxtasksperchild=64) as pool:
-        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "licences-v1", "itrui-v1", "jpfund-v1", "uksign-v1", "catm-v1", "sec-v1"]), chunksize=4): todo += r
+        for r in pool.imap_unordered(_unresolved, tasks(REG_BUILDS + ["co-trade-v1", "pe-trade-v1", "co-imports-v1", "usfin-v1", "usfunds-v1", "licences-v1", "itrui-v1", "jpfund-v1", "uksign-v1", "catm-v1", "sec-v1"]), chunksize=4): todo += r
         for r in pool.imap_unordered(_unresolved, tasks(buying()), chunksize=4): todo += [x for x in r if str(x[1] or "")[:2].upper() != "US"]   # an American name can belong to a company in a state whose register is not held: not joined by name alone
     def want(c, n):   # (key, form) pairs; a supplier known by its web domain has one key and no form
         c = (c or "")[:2].upper(); d = domain_key(c, n[1:]) if str(n or "").startswith("~") else None; return [(d, None)] if d else [] if str(n or "").startswith("~") else [x[:2] for x in wanted(c, n)]
