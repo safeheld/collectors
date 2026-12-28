@@ -1,0 +1,12 @@
+name: News, every company (find)
+# headlines in every language that accuse an organisation they name: read again for all companies, not only the well-known ones. Counts only
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy; python3 graph/smallnews.py find ${{ matrix.job }} 12
