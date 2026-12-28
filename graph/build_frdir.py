@@ -4,7 +4,7 @@ Each link says the day of that notice; for a closed company it is marked "record
 Usage: build_frdir.py | build_frdir.py test <folder of .taz files>"""
 import os, sys
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H); s = open(os.path.join(H, "build_fr_partners.py")).read(); cut = "CO, REL = {}, {}"; assert s.count(cut) == 1; exec(compile(s[:s.index(cut)], "build_fr_partners", "exec"), globals())
-BOSS = re.compile(r"(?i)pr[ée]sident|g[ée]rant|directeur|directrice|administrat|directoire|surveillance|dirigeant"); NOT = re.compile(r"(?i)commissaire|contr[ôo]leur|liquidat|repr[ée]sentant permanent|judiciaire|provisoire|mandataire"); LEFT = re.compile(r"(?i)(d[ée]part|d[ée]mission|cessation|fin de fonctions?|ancien(ne)?|n'est plus|r[ée]vocation)[^.;:]{0,18}$")
+BOSS = re.compile(r"(?i)pr[ée]sident|g[ée]rant|directeur|directrice|administrat|directoire|surveillance|dirigeant"); NOT = re.compile(r"(?i)commissaire|contr[ôo]leur|liquidat|repr[ée]sentant permanent|judiciaire|provisoire|mandataire|partant|sortant|ancien|d[ée]missionnaire"); LEFT = re.compile(r"(?i)(d[ée]part|d[ée]mission|cessation|fin de fonctions?|ancien(ne)?|n'est plus|r[ée]vocation)[^.;:]{0,18}$")
 def managers(text):
     t = clean(text); M = list(SPLIT.finditer(t)); out = []
     for i, m in enumerate(M):
