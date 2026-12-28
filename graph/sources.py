@@ -38,6 +38,7 @@ SOURCES = {
     "usfunds-v1": ("Securities and Exchange Commission, United States, Form ADV: private funds of every country, their adviser, general partner and directors", "*", P),
     "cnlisted-v1": ("China: yearly reports and notices that listed companies file on the regulator's disclosure site: directors, owners, final controllers and companies of the group", "CN", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
+    **{f"uspeople-v1-{i}": ("OpenData.org, executives of American organisations as that file lists them (not a register, not stated to be owners)", "US", R) for i in range(8)},
     **{f"usorg-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
     # licences: India GODL (compiled copy CC BY 4.0); People Data Labs, Climate TRACE CC BY 4.0; Canada OGL-Canada; Germany DL-DE-BY 2.0; France Licence Ouverte 2.0; South Korea no restriction; vPIC US government work
     "in2-v1": ("Ministry of Corporate Affairs, India: every registered company, October 2026", "IN", R), "pdlorg-v1": ("People Data Labs, free company dataset: firms with staff online in countries whose register is closed (not a register)", "*", M),
@@ -106,4 +107,4 @@ SOURCES = {
 EVERY = {**{b: 1 for b in "notices-v1 es-v1 news-v1 cases-v1 sanctions-v1 accounts-v1 failed-v1 leifacts-v1 licences-v1 pl-v1 uk-acc-officers-v1".split()},
          **{b: 7 for b in ("uk-v1 fr-v1 ee-v1 no-v1 fi-v1 lv-v1 cz-v1 se-v1 ch-v1 sk-v1 au-v1 ca-v1 us-v1 cysi-v1 uk-hmrc-v1 br-v1-0 br-v1-1 br-v1-2 br-v1-3 sec-v1 sec-owners-v1 listings-v1 usx-v1 usfin-v1 uscare-v1 charity-v1 icij-v1 env-v1 "
                              "ecmd-v1 ny-v1 hk-v1 dk-v1 ukgone-v1 fmcsa-v1 nppes-v1 uswho-v1 usbank-v1 wacon-v1 usown-v1 fcc-v1 ussbs-v1 wdlead-v1 nyall-v1 reg2-v1 reg3-v1 reg4-v1 reg5-v1 reg8-v1 uk-trade-v1 co-trade-v1 co-imports-v1 pe-trade-v1 cfpb-v1 address-v1 labour-v1 resolve-lei-v1").split()}}
-ONE_DAY = {"fsq-v1", "lt-v1", "in2-v1", "pdlorg-v1", "catm-v1", "cnepr-v1", *(f"usorg-v1-{i}" for i in range(8)), "places-v1", "usppp-v1", "usloans-v1", "ustm-v1", "ru-v1", "ru-one-v1", "in-v1", "de-v1", "de-trader-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read
+ONE_DAY = {"fsq-v1", "lt-v1", "in2-v1", "pdlorg-v1", "catm-v1", "cnepr-v1", *(f"usorg-v1-{i}" for i in range(8)), *(f"uspeople-v1-{i}" for i in range(8)), "places-v1", "usppp-v1", "usloans-v1", "ustm-v1", "ru-v1", "ru-one-v1", "in-v1", "de-v1", "de-trader-v1", "ru-decrees-v1"}   # a copy as it stood on one day, with no newer file to read
