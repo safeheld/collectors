@@ -22,8 +22,8 @@ def read(t):
         except ValueError: continue
         c = str(e.get("country") or "")[:2].upper()
         if c not in CC or e.get("one_person") or int(e.get("outlets") or 1) > 3 or re.search(r"dissol|closed|removed|ceased|terminat|struck|inactive", str(e.get("status") or "").lower()): continue
-        k = key(e["bid"]); p = np.searchsorted(NAMED, k)
-        if p < len(NAMED) and int(NAMED[p]) == k: continue
+        k = np.uint64(key(e["bid"])); p = np.searchsorted(NAMED, k)   # a plain Python number would turn the whole list of 67 million into another kind at every question: 200 minutes lost twice on 28 December 2026
+        if p < len(NAMED) and NAMED[p] == k: continue
         for u in (e["website"] if isinstance(e.get("website"), list) else [e.get("website")])[:1]:
             s = site(u); n = (e.get("ids") or [None])[0]
             if s and e.get("name"): out.append((s, e["bid"], e["name"], c, n.split(":", 1)[1] if n else None, e.get("city"), 0 if n else 1))
@@ -32,7 +32,9 @@ if __name__ == "__main__" and PART:
     NAMED = named(); print("companies with a person already", len(NAMED), flush=True); j, n = int(PART[1]), int(PART[2])
     B = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); T = [(b, i) for b in B for i in range(NS)][j::n]; C = collections.Counter(); O = []
     with get_context("fork").Pool(4) as pool:
-        for b, L in pool.imap_unordered(read, T, chunksize=4): O += L; C[b] += len(L)
+        for q, (b, L) in enumerate(pool.imap_unordered(read, T, chunksize=4)):
+            O += L; C[b] += len(L)
+            if q % 500 == 499: print(q + 1, "of", len(T), len(O), flush=True)
     store.put(f"src/names/leaders/own/{j:02d}.jl.gz", gzip.compress("\n".join(json.dumps(x, ensure_ascii=False) for x in O).encode())); print("part", j, "companies with a website and nobody named", len(O), C.most_common(10), flush=True)
 elif __name__ == "__main__" and MERGE:
     S = collections.defaultdict(dict); L_ = collections.Counter(); K = sorted(k for k, _ in store.ls("src/names/leaders/own/")); print("parts", len(K), flush=True)
