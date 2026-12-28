@@ -66,7 +66,7 @@ for (b, k), o in B.items():
     if not b and k in BR and len(BR[k]) == 1: b = next(iter(BR[k])); st["number found in another list"] += 1
     z = M.setdefault(b or k, o)
     if z is not o: z["w"].update(o["w"]); z["pv"] = z["pv"] or o["pv"]; z["t"] = z["t"] or o["t"]; z["ac"] = z["ac"] or o["ac"]
-W = writer("krreps-v1"); nums = sum(isinstance(i, str) for i in M)
+W = writer("krreps-v2"); nums = sum(isinstance(i, str) for i in M)
 for i, o in M.items():
     num = isinstance(i, str); b = company_bid("KR-BRN", i) if num else company_bid("KR-NAME-REP", "|".join(i)); ev = {"src": "kr-official-lists", "as_of": o["d"], "seen": DAY, "url": f"https://www.data.go.kr/data/{o['u']}/fileData.do"}
     W.put("entities", b, no({"bid": b, "kind": "company", "name": o["n"], "ids": [f"KR-BRN:{i}"] if num else None, "country": "KR", "region": o["pv"], "city": o["t"], "activity": o["ac"] or None, "identity": None if num else "unresolved", "ev": ev})); num and W.put("ids", b, {"id": f"KR-BRN:{i}", "bid": b, "method": "official_id"}); st["businesses"] += 1; st["with a company form in the name"] += bool(CORP.search(o["n"]))
