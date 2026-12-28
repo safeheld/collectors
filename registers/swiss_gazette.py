@@ -6,12 +6,15 @@ import calendar, collections, concurrent.futures as cf, datetime, gzip, html, js
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "obliged_entities")); import store
 API = "https://amtsblattportal.ch/api/v1/publications"; UA = {"User-Agent": "Buckingham-Intelligence/1.0 (hello@safeheld.com)"}; T0 = time.time()
 def get(u):
+    last = ""
     for a in range(7):
         try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=90).read().decode("utf-8", "replace")
         except Exception as e:
             if getattr(e, "code", 0) == 404: return ""
+            last = str(getattr(e, "code", 0) or type(e).__name__)
+            if last in ("401", "403"): raise SystemExit("the gazette refused us: " + last)   # a refusal is final
             time.sleep(min(60, 3 * 2 ** a))
-    raise SystemExit("the gazette stopped answering")
+    raise SystemExit("the gazette stopped answering: " + last)
 def day_refs(d):
     out, p = [], 0
     while True:
