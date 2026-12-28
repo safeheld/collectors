@@ -87,8 +87,21 @@ CE:LK SU:SD NS:SR WZ:SZ SW:SE SZ:CH SY:SY TW:TW TI:TJ TZ:TZ TH:TH TO:TG TD:TT TS
 TLD = {"uk": "GB", "ie": "IE", "au": "AU", "nz": "NZ", "ca": "CA", "in": "IN", "za": "ZA", "ng": "NG", "ke": "KE", "gh": "GH", "my": "MY", "sg": "SG", "ph": "PH", "pk": "PK", "bd": "BD", "lk": "LK", "de": "DE", "at": "AT", "ch": "CH", "fr": "FR", "be": "BE", "nl": "NL", "it": "IT", "es": "ES", "pt": "PT", "br": "BR", "mx": "MX", "ar": "AR", "cl": "CL", "pe": "PE", "pl": "PL", "cz": "CZ", "sk": "SK", "hu": "HU", "ro": "RO", "bg": "BG", "gr": "GR", "tr": "TR", "ua": "UA", "ru": "RU", "rs": "RS", "hr": "HR", "si": "SI", "dk": "DK", "se": "SE", "no": "NO", "fi": "FI", "ee": "EE", "lv": "LV", "lt": "LT", "jp": "JP", "kr": "KR", "tw": "TW", "hk": "HK", "cn": "CN", "id": "ID", "th": "TH", "vn": "VN", "il": "IL"}
 def plain_name(q):   # "technology solutions", "must be", "national rail": everyday words, not a name of one company
     from wordfreq import zipf_frequency as z
-    return all(len(x) < 3 or x.isdigit() or z(x, "en") >= 3.9 for x in q.split())
-def decide(rows, match, canon=None, st=None):
+    return all(len(x) < 3 or x.isdigit() or z(x, "en") >= 3.4 for x in q.split())
+AFTER = re.compile(r"^\W*(?:[\w.&'-]+\W+){0,4}?(?:was |is |has been |were |to be |to pay|pays?|paid|agrees|settles?|must|faces?|facing|accused|charged|guilty|convicted|sentenced|fined|penali[sz]ed|sued|under (?:\w+ )?(?:investigation|probe|scrutiny)|raided|hit (?:by|with)|hacked|breach|data|ransomware|cyber|recalls?|recalled|products?|brand|files? for|filed for|bankrupt\w*|insolven\w*|collapse|administration|liquidation|wound up|fraud|scam|scandal|probe|investigat\w*|case|lawsuit|chief|ceo|boss|executives?|directors?|president|manager|staff|workers?|employees?|strike|launch strike|over )", re.I)
+BEFORE = re.compile(r"(?:\bfin(?:e|es|ed|ing)\b|penalt\w*|sanction\w*|charg\w+|sue[sd]?\b|suing|lawsuits?|suit|action|case|complaints?|probe[sd]?|investigat\w+|raid\w*|arrest\w*|accus\w+|against|convict\w*|orders?|bans?|bars?|recall\w*|breach\w*|hack\w*|attack\w*|bankrupt\w*|insolven\w*|insolvenz\w*|fraud|scam|embezzl\w*|jail\w*|strike|crackdown|slaps?|imposes?|former|ex)\b(?:\W+[\w.&'-]+){0,7}\W*$", re.I)
+NOTIT = re.compile(r"(?i)workshop|partnership|to mitigate|to fight|recovery services|report sheds|joins with|resigns? |defends|questions |helps?|study|webinar|\breveals\b|sheds light|market research|demand for|how to|awareness|warns? (?:of|about)|launches? .{0,20}lawsuit|sues |files .{0,30}lawsuit against|completes|denies|reaffirm|not guilty|spoofed|zero tolerance|says no |concerns? over|phone scam|scam calls|investigators report|file[s]? class action|anuncia demanda|cleared of|acquit|dismiss")
+def against(h, lang, q):   # the headline says something was done to the company or by it, not that it speaks, studies, warns or sues
+    f = " " + " ".join(stem(y) for y in tok(nf(h))) + " "; i = f.find(f" {q} ")
+    if i < 0: return False
+    b, a = f[:i], f[i + len(q) + 1:]
+    if NOTIT.search(h) and not re.search(r"(?i)\bfin(?:e|es|ed)\b|penalt|guilty|convict", h): return False
+    if lang != "eng": return bool(re.search(r"(?i)bu(?:ss|ß)geld|ermittl|anklage|verurteilt|insolven|staatsanwalt|razzia|strafe|amend[ăa]t|amend[eé]|faliment|insolv|perchezi|condamn|enqu[eê]te|proc[eè]s|faillite|liquidation|redressement|gr[eè]ve|multa|sanci|investiga|demanda|quiebra|concurso|huelga|condena|indaga|inchiesta|fallimento|sciopero|sequestr|штраф|банкрот|уголов|дело|обыск|b[ií]rs[aá]g|ceza|soru[sş]turma|kar[aă]|denda|pailit|korupsi|falência|falencia|greve|kazn|steč|istrag", h))
+    return bool(AFTER.search(a) or BEFORE.search(b))
+LAWYERS = re.compile(r"\blaw\b|\blawyers?\b|attorneys?|\blegal\b|solicitors|advocates|barristers|whistleblower|\bllp\b|committee|commission|\bparty\b|\bagency\b|\bbureau\b|\bcentre for\b|\bcenter for\b|\bcenters? for\b|\bislands\b|\bservices administration\b|association|society|federation|\bunion\b|\bproject\b|\bcampaign\b")
+FORMOF = [("ltd", r"\b(ltd|limited|pvt|pte|pty|bhd)\b"), ("inc", r"\b(inc|incorporated|corp|corporation)\b"), ("llc", r"\bl\.?l\.?c\b"), ("plc", r"\bp\.?l\.?c\b"), ("gmbh", r"\bgmbh\b"), ("ag", r"\bag\b"), ("bv", r"\bb\.?v\b"), ("nv", r"\bn\.?v\b"), ("srl", r"\bs\.?r\.?l\b"), ("spa", r"\bs\.?p\.?a\b"), ("sa", r"\bs\.?a\b"), ("sas", r"\bs\.?a\.?s\b"), ("ab", r"\bab\b"), ("as", r"\ba/?s\b")]
+def forms(n): n = f" {str(n or '').lower()} "; return {k for k, r in FORMOF if re.search(r, n)}
+def decide(rows, match, canon=None, st=None, known=frozenset()):
     """rows: what find kept; match: what match kept. Returns {record: [(date, issues, lang, headline, url, publisher, fips, name key)]} and {record: (name, country, key)}."""
     from case_match import GIVEN
     st = st if st is not None else collections.Counter(); C = collections.defaultdict(lambda: collections.defaultdict(dict)); lead = (lambda b: canon.get(b, b)) if canon else (lambda b: b)
@@ -106,14 +119,48 @@ def decide(rows, match, canon=None, st=None):
         for q in [q0, *tails(q0, form)]:
             if q not in C: continue
             t = q.split()
-            if len(t) < 2 and not form or len(t) == 2 and t[0] in GIVEN and not form: st["a name too short or a person's"] += 1; break
+            if len(t) < 2 and (not form or q != q0 or plain_name(q)) or len(t) == 2 and t[0] in GIVEN and not form: st["a name too short or a person's"] += 1; break
+            if LAWYERS.search(q) or LAWYERS.search(f"{q} {form or ''}".lower()): st["a law firm: it brings cases, it is not accused"] += 1; break
+            if q in known: st["a well-known company: build_cases.py reads it"] += 1; break
             if plain_name(q) and not form: st["ordinary words, no legal form in the headline"] += 1; break
             S = {(q, c) for c in W if (q, c) in ONE}
             if len(S) > 1 and T: S = {x for x in S if x[1] == T} or S
             if len(S) > 1: st["one in each of two countries"] += 1; break
             if not S: st["name shared, or company not in the article's country"] += 1; break
+            nm1 = ONE[next(iter(S))][1]; f1, f2 = forms(form), forms(nm1)
+            if not (f1 or f2 or re.search(r"(?i)\b(?:bank|group|corp\w*|company|co|plc|holdings?|airlines?|industries)\b|公司|株式会社|회사", nm1)): st["the record's own name carries no legal form"] += 1; break
+            if q != q0 and len(q) < 9: st["a piece of a longer name"] += 1; break
+            if f1 and f2 and not f1 & f2: st["another legal form in the headline"] += 1; break   # "Curatis AG" is not Curatis GmbH
+            if re.search(r"(?i)\bholdings?\b|\bbranch\b|\b(?:uk|usa|deutschland|france|italia|espana|india|nigeria)\b", nm1) and not re.search(r"(?i)\bholdings?\b|\bbranch\b|\b(?:uk|usa|deutschland|france|italia|espana|india|nigeria)\b", h): st["a local arm or holding of the name, not the company itself"] += 1; break
+            if len(W) > 2 and T != next(iter(S))[1]: st["article about several countries"] += 1; break
             hit = (q, *ONE[next(iter(S))], next(iter(S))[1]); break
         else:
             if not hit: st["no company of that name held"] += 1
+        if hit and not against(h, lang, hit[0]): st["the company speaks, studies, warns or sues"] += 1; continue
         if hit: q, b, nm, cc = hit; E[b].append((d, I, lang, h, url, src, fips[:4], q)); N[b] = (nm, cc, q); st["headline tied to one company"] += 1
     return E, N
+
+if __name__ == "__main__" and sys.argv[1] == "write":
+    import datetime, groups
+    from case_match import confirmed, stories
+    from news_lang import ISSUES, STAGE
+    from build_news_title import headline as _h
+    rd = lambda p: [json.loads(l) for k, _ in store.ls(p) for l in gzip.decompress(store.get(k)).decode().split("\n") if l]
+    F, M = rd("src/names/smallnews/find/"), rd("src/names/smallnews/match/"); wk = json.loads(gzip.decompress(store.get("src/names/wikidata.json.gz"))); known = {norm_(n[1]) for r in wk.values() for n in r["n"]}; known |= {" ".join(k.split()[:2]) for k in known if len(k.split()) > 2}
+    st, canon = collections.Counter(), groups.load(); E, N = decide(F, M, canon, st, known); print(dict(st), "companies named", len(E), flush=True); assert len(F) > 200_000 and len(M) > 100_000, "too little was read"
+    iso = lambda s: f"{s[:4]}-{s[4:6]}-{s[6:]}"; STG = ["reported", "investigation", "court_case", "criminal_action", "penalty"]; w = Writer("smallcases-v1", ["links"]); same = lambda h: re.sub(r"\W", "", h.lower()); got, rows = set(), []
+    for b, A in E.items():
+        for c in stories(confirmed(A)):
+            A_ = c["a"]; pubs = {x[5] for x in A_}
+            if len(pubs) < 2 or len(pubs) < 3 and len({same(x[3]) for x in A_}) < 2: st["one publisher, or one text printed twice: left out"] += 1; continue
+            K = [x for x in A_ if c["key"] in x[1]] or A_; lead = max(K, key=lambda x: (x[8] * (1.5 if x[2] == "eng" else 1), len(x[1]))); S = {}
+            for x in A_:
+                for i in x[1]:
+                    if i in STAGE: S.setdefault(STAGE[i], x[0])
+            stage = max(S, key=STG.index) if S else "reported"; langs = collections.Counter(x[2] for x in A_); ev, us = [], set()
+            for x in [lead] + A_[:3] + A_[-3:]:
+                if x[4] not in us and x[5] not in {e["publisher"] for e in ev}: us.add(x[4]); ev.append({"date": iso(x[0]), "language": x[2], "headline": x[3], "publisher": x[5], "url": x[4]})
+            fam, plain = ISSUES.get(c["key"], ("legal_action", "Legal action")); nm, cc, q = N[b]; got.add(b); st["cases"] += 1; st["case_" + c["key"]] += 1; st["country_" + cc] += 1; rows.append([nm, cc, c["key"], len(pubs), lead[3]])
+            w.put("links", b, {"from": b, "to": b, "type": "event", "event": "conduct_case", "issue": c["key"], "issue_name": plain, "categories": [fam], "headline": lead[3], "headline_language": lead[2], "stage": stage, "stages": {k: iso(v) for k, v in S.items()}, "from_date": iso(A_[0][0]), "last_date": iso(A_[-1][0]), "articles": len(A_), "publishers": len(pubs), "languages": len(langs), "language_list": [l for l, _ in langs.most_common(8)],
+                "countries": [x for x, _ in collections.Counter(z for y in A_ for z in y[6]).most_common(6)], "sources": ev[:6], "status": "reported", "matched_by": f"name: the only company called this that we hold in {cc}", "basis": "buckingham_infers", "conf": 0.7, "q": 2 if len(pubs) >= 3 else 0, "ev": {"src": "gdelt-gkg", "url": lead[4], "publisher": lead[5]}})
+    st["COMPANIES"] = len(got); store.put("src/names/smallnews/check.jl.gz", gzip.compress("\n".join(json.dumps(x, ensure_ascii=False) for x in rows).encode(), 6)); print(dict(st), flush=True); w.close(dict(st))

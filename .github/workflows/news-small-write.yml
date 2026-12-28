@@ -1,0 +1,11 @@
+name: News, every company (write)
+# the cases two publishers bear out, tied to the one company of that name in the country. Counts only
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo fallocate -l 24G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig; pip install -q --break-system-packages numpy wordfreq; python3 graph/smallnews.py write
