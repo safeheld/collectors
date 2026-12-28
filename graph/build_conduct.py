@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # list -> reader, what the event is called, fewest events to accept, address of the list for a person to check
 L = {"br-barred": ("read_br_cgu", "public_contract_ban", 12_000), "br-labour": ("read_br_labour", "labour_record", 150_000), "us-excluded": ("read_us_sam", "public_contract_ban", 5_000), "us-health-excluded": ("read_us_leie", "health_programme_ban", 2_000),
      "mx-fake-invoices": ("read_mx_sat69b", "tax_authority_list", 6_000), "uk-disqualified-directors": ("read_uk_disqualified", "director_ban", 4_000), "uk-illegal-working": ("read_uk_illegal_working", "illegal_working_penalty", 100), "uk-employment-tribunal": ("read_uk_tribunal", "employment_tribunal_decision", 60_000),
-     "cz-unreliable-vat": ("read_cz_vat", "tax_authority_list", 2_500), "ee-tax-debt": ("read_ee_taxdebt", "tax_debt", 5_000), "us-recalls": ("read_us_recalls", "product_recall", 40_000)}
+     "cz-unreliable-vat": ("read_cz_vat", "tax_authority_list", 2_500), "us-recalls": ("read_us_recalls", "product_recall", 40_000)}
 A = [a for a in ARGS if a != "people"]; PEOPLE = "people" in ARGS or A[:1] == ["uk-disqualified-directors"]
 if len(A) != 1 or A[0] not in L: raise SystemExit("one list needed: " + " ".join(L))
 CODE = A[0]; READER, EVENT, FLOOR = L[CODE]; st = collections.Counter(); TODAY = DAY
