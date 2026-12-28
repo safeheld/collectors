@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__)); from core import *
 import groups, one; from pack import pack, places, slot
 VER = os.environ.get("VER") or os.environ["GITHUB_RUN_ID"]; assert re.match(r"\d+$", VER); ROOT = f"src/serve/pack/{VER}"
-builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3})
+builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3 and not k.split("/")[2].startswith(tuple(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "not_yet.json")))))})   # not_yet.json: builds that wait for their joining to the registers
 have = {k for k, _ in store.ls("src/graph/")}
 ALL = sys.argv[1:2] == ["all"]; JOB, JOBS = (0 if ALL else int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (0, 1)
 builds.sort(key=lambda b: (not one.SOLO.match(b), b != "fr-v1", b))   # one-person businesses first, so that another source's mention of one is known for what it is
