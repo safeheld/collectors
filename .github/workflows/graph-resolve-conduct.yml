@@ -1,0 +1,10 @@
+name: Graph resolve, companies named by conduct sources
+on: { workflow_dispatch: { inputs: { mode: { default: '', description: 'test: only count, write nothing' } } }, schedule: [{ cron: "27 10 * * 1" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy && python3 graph/resolve_conduct.py ${{ inputs.mode }}

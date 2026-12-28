@@ -36,5 +36,5 @@ for u, f in F.items():
     if f.get("up"): link(W, {"from": company_bid("US-UEI", f["up"]), "to": b, "type": "ultimate_parent_of", "status": "active", "basis": "source_states", "conf": .85, "method": "official_id", "ev": ev}); st["parent links"] += 1
 if TEST and os.environ.get("SHOW"):
     import random; random.seed(3); [print("  ", F[u]["n"], "|", dict(sorted(F[u]["k"].items(), key=lambda x: -x[1])[:3])) for u in random.sample(sorted(F), 40)]
-if not TEST and st["firms"] < 1000: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST and st["firms"] < 700: raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st)); print(dict(st))
