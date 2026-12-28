@@ -1,0 +1,11 @@
+name: Register, China polluting sites (companies with their official code)
+# Ministry of Ecology and Environment, public register. Read province by province, one call a second, stops at any refusal. Owner's yes: 28 December 2026.
+on: { workflow_dispatch: { inputs: { provinces: { default: "65,66" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb pycountry numpy pypinyin && python3 graph/build_cnplant.py ${{ inputs.provinces }}
