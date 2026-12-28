@@ -9,7 +9,7 @@ MAP = dict(zip("αβγδεζηθικλμνξοπρσςτυφχψω", "a v g d e 
 def latin(x):
     y = flat(x).lower(); y = re.sub(r"(^|(?<=\W))μπ", "b", y); y = y.replace("ου", "ou").replace("γγ", "ng").replace("γξ", "nx").replace("γχ", "nch"); y = re.sub(r"([αεη])υ(?=[αεηιουωβγδζλμνρ])", r"\1v", y); y = re.sub(r"([αεη])υ", r"\1f", y); y = "".join(MAP.get(c, c) for c in y)
     return re.sub(r"(^|[\s\-−.(«\"&/])([a-z])", lambda m: m[1] + m[2].upper(), y)
-for f in (glob.glob(os.path.join(ARGS[0], "*.jl")) if ARGS else store.ls("src/gr-gazette/")):
+for f in (glob.glob(os.path.join(ARGS[0], "*.jl")) if ARGS else [k for k, _ in store.ls("src/gr-gazette/")]):
     for l in (open(f, encoding="utf-8") if ARGS else gzip.decompress(store.get(f)).decode().split("\n")):
         if len(l) < 10: continue
         o = json.loads(l); st["notices"] += 1; i = re.sub(r"[()]", "", o.get("id") or "")
