@@ -1,6 +1,6 @@
 name: News, every company (match)
 # which company we hold is the one each accusing headline names: every record is read once. Counts only
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { what: { default: 'smallnews', description: 'smallnews: names in accusing headlines; fined: names in regulators and prosecutors actions' } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   match:
@@ -9,4 +9,4 @@ jobs:
     strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } }
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q --break-system-packages numpy; python3 graph/smallnews.py match ${{ matrix.job }} 10
+      - run: pip install -q --break-system-packages numpy; python3 graph/smallnews.py match ${{ matrix.job }} 10 ${{ inputs.what }}
