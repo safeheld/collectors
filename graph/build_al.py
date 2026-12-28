@@ -5,7 +5,7 @@ import collections, glob, gzip, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 URL = "https://format.qkb.gov.al/kerko-per-subjekt/"; st = collections.Counter(); ev = {"src": "al-qkb", "seen": DAY, "url": URL}; un = lambda b: [json.loads(x) for x in gzip.decompress(b).decode().split("\n") if x]
 if ARGS: LIST = un(open(os.path.join(ARGS[0], "list-companies.jl.gz"), "rb").read()); EXT = [x for f in glob.glob(os.path.join(ARGS[0], "extracts-*.jl.gz")) for x in un(open(f, "rb").read())]
-else: LIST = un(store.get("src/al/list-companies.jl.gz")); EXT = [x for f in store.ls("src/al/") if "/extracts-" in f for x in un(store.get(f))]
+else: LIST = un(store.get("src/al/list-companies.jl.gz")); EXT = [x for f, _ in store.ls("src/al/") if "/extracts-" in f for x in un(store.get(f))]
 E = {x["i"]: x for x in EXT}
 FORM = {"SHPK": "Limited liability company (SHPK)", "SHA": "Joint-stock company (SHA)", "Dege/Zyre": "Branch or office of a foreign company", "SHBB": "Agricultural cooperation company (SHBB)"}; STAT = {"Aktiv": "Active", "Aprovuar": None, "Pezulluar": "Suspended", "Çregjistruar": "Removed from the register", "Cregjistruar": "Removed from the register", "Likuiduar": "In liquidation", "Ne likuidim": "In liquidation"}
 ORGAL = re.compile(r"\b(SHPK|SH\.?P\.?K\.?|SHA|SH\.?A\.?|SRL|S\.?R\.?L\.?S?|SPA|S\.?P\.?A\.?|LTD|LIMITED|LLC|INC|GMBH|AG|B\.?V\.?|N\.?V\.?|S\.?A\.?|SARL|D\.?O\.?O\.?|SHOQERI\w*|KOMPANI\w*|BASHKIA|MINISTRI\w*|FONDACION\w*|OJF|DEGA|HOLDINGS?|GROUP|COMPANY|CORPORATION|A\.?S\.?|KFT|PLC|UNIVERSITET\w*|BANKA?|INVEST\w*|SHTET\w*)(?=\W|$)", re.I); key = lambda n: " ".join(sorted(norm(n))) or n.casefold(); W = writer("al-v1"); seen = set(); NM = collections.defaultdict(list)

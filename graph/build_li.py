@@ -3,7 +3,7 @@ read by registers/li_gazette.py into src/li-gazette/: https://apps.llv.li/amtsbl
 import collections, glob, gzip, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from readkit import *
 URL = "https://apps.llv.li/amtsblatt/"; st = collections.Counter(); E = collections.defaultdict(list)
-for f in (sorted(glob.glob(os.path.join(ARGS[0], "*.jl"))) if ARGS else sorted(store.ls("src/li-gazette/"))):
+for f in (sorted(glob.glob(os.path.join(ARGS[0], "*.jl"))) if ARGS else sorted(k for k, _ in store.ls("src/li-gazette/"))):
     for l in (open(f, encoding="utf-8") if ARGS else gzip.decompress(store.get(f)).decode().split("\n")):
         if len(l) > 10: o = json.loads(l); E[o["id"]].append(o); st["entries"] += 1
 EN = [(r"nachtragsliquidator|liquidator", "Liquidator"), (r"revisionsstelle|prüfer", "Auditor"), (r"gesellschafter", "Partner"), (r"vizepräsident", "Deputy chair"), (r"präsident\w*.*verwaltungsrat", "Chair of the board"), (r"präsident\w*.*stiftungsrat", "Chair of the foundation council"), (r"mitglied des verwaltungsrat", "Director"), (r"stiftungsrat", "Member of the foundation council"), (r"treuhänderrat|treuhänder", "Trustee"), (r"verwahr", "Custodian of the bearer shares"), (r"verwaltungsgesellschaft", "Fund management company"), (r"repräsentan", "Legal representative at the address for service"), (r"zustell", "Agent for service"), (r"vorstand", "Member of the committee"), (r"geschäftsführer|geschäftsleitung", "Managing director"), (r"direktor", "Executive"), (r"inhaber", "Owner"), (r"kassier", "Treasurer"), (r"präsident", "Chair"), (r"beistand|kurator", "Court-appointed guardian"), (r"mitglied", "Member of the governing body")]; EN = [(re.compile(a, re.I), b) for a, b in EN]
