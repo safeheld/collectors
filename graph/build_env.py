@@ -12,6 +12,9 @@ from resolve_us import name as usname, DEAD
 from resolve_keys import key, abroad
 from foreign import national
 import groups
+from firmname import firm
+_u = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_usorg.py")).read(); exec(compile("import re\n" + _u[_u.index("LEX = "):_u.index("W = writer(")], "usorg", "exec"), globals())
+from readkit import is_org
 DAY = time.strftime("%Y-%m-%d"); csv.field_size_limit(1 << 26)
 def fetch(u, f):
     for t in range(5):
@@ -86,7 +89,7 @@ for r in R("CASE_DEFENDANTS.csv"):
     o = C.get(r["CASE_NUMBER"]); nm = (r["DEFENDANT_NAME"] or "").strip()
     if not o or len(nm) < 4: continue
     s = SITE.get(r["CASE_NUMBER"], ("", "", "")); law = sorted(LAW.get(x, x) for x in o["law"] if x); st["epa_defendants"] += 1
-    FACT.append(([("U", usname(nm)), ("S", f"{usname(nm)}|{s[2]}")], {"type": "event", "event": "environmental_enforcement", "from_date": o["d"], "to_date": o["d"], "status": "concluded", "penalty": round(o["p"]) or None, "currency": "USD", "remedy_cost": round(o["act"]) or None, "law": law, "case": r["CASE_NUMBER"], "site": ", ".join(x.title() for x in s[:2] if x) + (f", {s[2]}" if s[2] else ""),
+    FACT.append(([("U", usname(nm)), ("S", f"{usname(nm)}|{s[2]}"), ("O", f"{usname(nm)}|{s[2]}")], {"type": "event", "event": "environmental_enforcement", "from_date": o["d"], "to_date": o["d"], "status": "concluded", "penalty": round(o["p"]) or None, "currency": "USD", "remedy_cost": round(o["act"]) or None, "law": law, "_at": (nm, s[2], (s[1] or "").title()), "case": r["CASE_NUMBER"], "site": ", ".join(x.title() for x in s[:2] if x) + (f", {s[2]}" if s[2] else ""),
                  "ev": {"src": "us-epa-echo", "url": f"https://echo.epa.gov/enforcement-case-report?id={r['CASE_NUMBER']}", "seen": DAY}}))
 print("facts", len(FACT), dict(st), flush=True)
 WANT = {k for ks, _ in FACT for k in ks if k[1]}
@@ -98,8 +101,11 @@ def scan(t):
             r = json.loads(line)
             if ("I", r["id"]) in WANT: out.append((("I", r["id"]), r["bid"], True))
             continue
-        if '"kind":"company"' not in line or '"unresolved"' in line: continue
+        if '"kind":"company"' not in line or '"unresolved"' in line and b[:5] != "usorg": continue
         e = json.loads(line)
+        if b[:5] == "usorg":   # the open list of American organisations, used only where no register knows the company
+            if ("O", f"{usname(e.get('name'))}|{e.get('region')}") in WANT: out.append((("O", f"{usname(e.get('name'))}|{e.get('region')}"), e["bid"], True))
+            continue
         if abroad(e) == 1: continue
         c = str(e.get("country") or "")[:2]; live = not DEAD.search(str(e.get("status") or ""))
         if c == "US":
@@ -114,15 +120,20 @@ if __name__ == "__main__":
     canon = groups.load(); lead = lambda b: canon.get(b, b); hit = collections.defaultdict(dict)
     NAT = ("uk-v1", "fr-v1", "no-v1", "fi-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "es-v1", "ee-v1", "lv-v1", "ro-v1", "ww-v1", "pl-v1", "de-v1", "cysi-v1")
     with get_context("fork").Pool(4, maxtasksperchild=64) as pool:
-        for res in pool.imap_unordered(scan, [(b, "ids", i) for b in NAT for i in range(NS)] + [(b, "entities", i) for b in NAT + ("us-v1", "sec-v1") for i in range(NS)], chunksize=4):
+        for res in pool.imap_unordered(scan, [(b, "ids", i) for b in NAT for i in range(NS)] + [(b, "entities", i) for b in NAT + ("us-v1", "sec-v1", *(f"{x}-v1-{q}" for x in ("usorg", "usorgx") for q in range(8))) for i in range(NS)], chunksize=4):
             for k, b, live in res: hit[k][lead(b)] = hit[k].get(lead(b), False) or live
     def pick(k):
         x = hit.get(k) or {}; w = [b for b, l in x.items() if l] or list(x); return w[0] if len(w) == 1 else None
-    W = Writer("env-v1", ["links"]); em = {}
+    W = Writer("env-v1", ["entities", "links"]); em = {}
     for ks, l in FACT:
         k, b = next(((k, b) for k in ks for b in (pick(k),) if b), (None, None)); kind = l.get("event") or l["type"]
+        at = l.pop("_at", None)
+        if not b and at and at[1] and at[2]:   # nobody else knows it: the defendant the agency names becomes a record of its own
+            w = norm(at[0])
+            if not (firm(at[0]) or is_org(at[0]) or LEX.search(" ".join(w))) and len(w) in (1, 2, 3): st["may be a person's name: left out"] += 1
+            elif w and len(at[0]) <= 160: b, k = company_bid("US-ORG", f"{' '.join(w)}|{at[1]}|{at[2].casefold()}"), ("D",); W.put("entities", b, {"bid": b, "kind": "company", "name": at[0], "country": "US", "region": at[1], "city": at[2], "identity": "unresolved", "ev": l["ev"]}); st["defendants kept as records of their own"] += 1
         if not b: st["no_match_" + kind] += 1; continue
-        st[f"{kind}_{k[0]}"] += 1; l = {"from": b, "to": b, **l, "basis": "source_states" if k[0] == "I" else "buckingham_infers", "conf": 1.0 if k[0] == "I" else 0.85, "method": {"I": "official_number", "U": "us_full_legal_name_unique", "S": "state+full_legal_name_unique", "N": "country+exact_legal_name_unique"}[k[0]]}
+        st[f"{kind}_{k[0]}"] += 1; l = {"from": b, "to": b, **l, "basis": "source_states" if k[0] == "I" else "buckingham_infers", "conf": {"I": 1.0, "O": 0.75, "D": 0.95}.get(k[0], 0.85), "method": {"O": "state+name_in_open_list", "D": "named_by_the_regulator", "I": "official_number", "U": "us_full_legal_name_unique", "S": "state+full_legal_name_unique", "N": "country+exact_legal_name_unique"}[k[0]]}
         if l["type"] == "emissions":   # one operator can hold several accounts
             o = em.get((b, l["scheme"]))
             if o: o["tonnes_co2e"] += l["tonnes_co2e"]; o["previous_tonnes"] = (o["previous_tonnes"] or 0) + (l["previous_tonnes"] or 0) or None; o["sites"] += l["sites"]
