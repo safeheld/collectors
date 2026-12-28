@@ -69,15 +69,17 @@ def dc():
         if not F or MOST and last > MOST: return
 agents("CO", colorado(), "us-co-sos", "https://data.colorado.gov/d/4ykn-tg5h"); agents("VA", virginia(), "us-va-scc", "https://data.virginia.gov/organization/scc"); agents("IA", iowa(), "us-ia-sos", "https://data.iowa.gov/catalog/dataset/554")
 agents("OR", oregon(), "us-or-sos", "https://data.oregon.gov/d/tckn-sxa6"); agents("DC", dc(), "us-dc-dlcp", "https://opendata.dc.gov/datasets/corporate-registration")
-live = {int(r["dos_id"]) for r in soda("data.ny.gov", "n9v6-gdp6", "dos_id") if r["dos_id"].isdigit()}   # open companies carry their chief executive already (ny-v1)
+live, told = set(), set()   # open companies, and those of them whose chief executive is on the list of open companies already (ny-v1)
+for r in soda("data.ny.gov", "n9v6-gdp6", "dos_id,chairman_name"):
+    if r["dos_id"].isdigit(): live.add(int(r["dos_id"])); clean(r["chairman_name"]) and told.add(int(r["dos_id"]))
 if not TEST and len(live) < 4_000_000: raise SystemExit("New York's active list is short: nothing written")
 X = {}
 for r in soda("data.ny.gov", "2tms-hftb", "corpid_num,date_filed,name", "addr_type='3'"):
     i = r["corpid_num"]; st["NY chief executives filed"] += 1
-    if not i.isdigit() or int(i) in live: continue
+    if not i.isdigit() or int(i) in told: continue
     nm, d = person(r["name"]), (r["date_filed"] or "")[:10]
     if nm and d >= X.get(int(i), ("",))[0]: X[int(i)] = (d, nm)
 ev = {"src": "us-ny-dos", "seen": DAY, "url": "https://data.ny.gov/d/2tms-hftb"}
-for i, (d, nm) in X.items(): write(company_bid("US-NY", str(i)), "US-NY", i, nm, "Chief executive officer, last filed before the company closed", "recorded", 0.9, ev, as_of=d or None); st["NY closed companies NAMED"] += 1; st["NAMED"] += 1
+for i, (d, nm) in X.items(): write(company_bid("US-NY", str(i)), "US-NY", i, nm, "Chief executive officer, as last filed with the State" if i in live else "Chief executive officer, last filed before the company closed", "active" if i in live else "recorded", 0.9, ev, as_of=d or None); st["NY open companies NAMED" if i in live else "NY closed companies NAMED"] += 1; st["NAMED"] += 1
 if not TEST and st["NAMED"] < 2_300_000: raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st)); print(dict(st))
