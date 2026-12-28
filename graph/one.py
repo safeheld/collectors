@@ -42,7 +42,7 @@ def guard(e, st=None):   # the last look before a one-person business is served:
             e.pop(k)
     return e
 # ---- is the register's name the owner's own name?
-PART = {"DE", "DA", "DO", "DOS", "DAS", "E", "DI", "DEL", "D"}; TAIL = {"ME", "MEI", "EPP"}; NOONE = {"LTDA", "CIA", "EIRELI", "ESPOLIO", "HERDEIROS", "SUCESSORES", "SUCESSOR", "FILHOS", "IRMAOS", "SA"}   # words of a firm, an estate or a family, not of one owner
+PART = {"DE", "DA", "DO", "DOS", "DAS", "E", "DI", "DEL", "D"}; TAIL = {"ME", "MEI", "EPP"}; NOONE = {"LTDA", "CIA", "EIRELI", "ESPOLIO", "HERDEIROS", "SUCESSORES", "SUCESSOR", "FILHOS", "IRMAOS"}   # words of a firm, an estate or a family, not of one owner
 def br_words(get, near=range(32)):
     """Which words are used in people's names in Brazil: counted from the named partners of its companies, against how often the same words stand in one-person business names.
     A word far more common in business names than in people's names ("MODAS", "LANCHES") is a trade word. Always read from the same 32 of 256 files, so that every part of a run decides alike."""
@@ -77,4 +77,4 @@ def own_name(e, br=None):
     w = _w(n)
     while w and w[-1] in TAIL: w.pop()
     k = [x for x in w if x not in PART]
-    return 2 <= len(k) <= 7 and len(w[0]) > 1 and len(k[0]) > 2 and len(k[-1]) > 2 and not any(x in br["trade"] for x in k if len(x) > 1) and (k[0] in br["first"] or any(x in br["any"] for x in k if len(x) > 1))
+    return 2 <= len(k) <= 7 and len(w[0]) > 1 and len(k[0]) > 2 and (len(k[-1]) > 2 or k[-1] == "SA") and not any(x in br["trade"] for x in k if len(x) > 1) and (k[0] in br["first"] or any(x in br["any"] for x in k if len(x) > 1))
