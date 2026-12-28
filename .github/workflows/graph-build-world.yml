@@ -10,4 +10,4 @@ jobs:
     strategy: { fail-fast: false, matrix: { b: "${{ fromJSON(inputs.what || '[\"in2\",\"lt\",\"wdnames\",\"pdlorg\",\"catm\",\"krnps\",\"mastr\",\"plantown\",\"vehmakers\",\"krshops\",\"krsell\",\"mxshops\",\"ge\",\"usshops\",\"krins\",\"ukfood\",\"ecruc\",\"inllp\",\"do\",\"mn\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages duckdb pycountry numpy pypinyin && python3 graph/build_${{ matrix.b }}.py
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; pip install -q --break-system-packages duckdb pycountry numpy pypinyin openpyxl && python3 graph/build_${{ matrix.b }}.py
