@@ -101,6 +101,7 @@ def against(h, lang, q):   # the headline says something was done to the company
     return bool(AFTER.search(a) or BEFORE.search(b))
 LAWYERS = re.compile(r"\blaw\b|\blawyers?\b|attorneys?|\blegal\b|solicitors|advocates|barristers|whistleblower|\bllp\b|committee|commission|\bparty\b|\bagency\b|\bbureau\b|\bcentre for\b|\bcenter for\b|\bcenters? for\b|\bislands\b|\bservices administration\b|association|society|federation|\bunion\b|\bproject\b|\bcampaign\b")
 FORMOF = [("ltd", r"\b(ltd|limited|pvt|pte|pty|bhd)\b"), ("inc", r"\b(inc|incorporated|corp|corporation)\b"), ("llc", r"\bl\.?l\.?c\b"), ("plc", r"\bp\.?l\.?c\b"), ("gmbh", r"\bgmbh\b"), ("ag", r"\bag\b"), ("bv", r"\bb\.?v\b"), ("nv", r"\bn\.?v\b"), ("srl", r"\bs\.?r\.?l\b"), ("spa", r"\bs\.?p\.?a\b"), ("sa", r"\bs\.?a\b"), ("sas", r"\bs\.?a\.?s\b"), ("ab", r"\bab\b"), ("as", r"\ba/?s\b")]
+NOTTHESE = {"hindenburg research", "kylie jenner", "sauder schelkopf", "automotives", "oat solutions", "terravest industries", "nirav modi", "montgomery ponder", "harwood feffer", "infiniti research", "manolete partners", "one square advisory services"}   # accusers, law firms, researchers, a person's name: read by eye on 28 December 2026
 def forms(n): n = f" {str(n or '').lower()} "; return {k for k, r in FORMOF if re.search(r, n)}
 def decide(rows, match, canon=None, st=None, known=frozenset()):
     """rows: what find kept; match: what match kept. Returns {record: [(date, issues, lang, headline, url, publisher, fips, name key)]} and {record: (name, country, key)}."""
@@ -122,6 +123,7 @@ def decide(rows, match, canon=None, st=None, known=frozenset()):
             t = q.split()
             if len(t) < 2 and (not form or q != q0 or plain_name(q)) or len(t) == 2 and t[0] in GIVEN and not form: st["a name too short or a person's"] += 1; break
             if LAWYERS.search(q) or LAWYERS.search(f"{q} {form or ''}".lower()): st["a law firm: it brings cases, it is not accused"] += 1; break
+            if q in NOTTHESE: st["read by eye and left out"] += 1; break
             if q in known: st["a well-known company: build_cases.py reads it"] += 1; break
             if plain_name(q) and not form: st["ordinary words, no legal form in the headline"] += 1; break
             S = {(q, c) for c in W if (q, c) in ONE}
