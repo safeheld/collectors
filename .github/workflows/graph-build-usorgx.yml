@@ -1,0 +1,12 @@
+name: Graph build USORGX
+# American organisations left out of the first reading: state found inside the address line, or an ordinary trade name (OpenData.org, CDLA Permissive 2.0)
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_usorgx.py ${{ matrix.job }} 8
