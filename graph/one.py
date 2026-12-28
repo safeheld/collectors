@@ -42,11 +42,11 @@ def guard(e, st=None):   # the last look before a one-person business is served:
             e.pop(k)
     return e
 # ---- is the register's name the owner's own name?
-PART = {"DE", "DA", "DO", "DOS", "DAS", "E", "DI", "DEL", "D"}; TAIL = {"ME", "MEI", "EPP"}
+PART = {"DE", "DA", "DO", "DOS", "DAS", "E", "DI", "DEL", "D"}; TAIL = {"ME", "MEI", "EPP"}; NOONE = {"LTDA", "CIA", "EIRELI", "ESPOLIO", "HERDEIROS", "SUCESSORES", "SUCESSOR", "FILHOS", "IRMAOS", "SA"}   # words of a firm, an estate or a family, not of one owner
 def br_words(get, near=range(32)):
     """Which words are used in people's names in Brazil: counted from the named partners of its companies, against how often the same words stand in one-person business names.
     A word far more common in business names than in people's names ("MODAS", "LANCHES") is a trade word. Always read from the same 32 of 256 files, so that every part of a run decides alike."""
-    F, A, B = collections.Counter(), collections.Counter(), collections.Counter(); np = nb = 0
+    F, A, B, H = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter(); np = nb = 0   # H: how often a word opens a business name
     for i in near:
         d = get(f"src/graph/br-v1-{i % 4}/entities/{i:03d}.jl.gz")
         for line in gzip.decompress(d).decode().split("\n") if d else []:
@@ -55,14 +55,18 @@ def br_words(get, near=range(32)):
             if w: F[w[0]] += 1; A.update(w); np += 1
         d = get(f"src/graph/br-one-v1-{i % 4}/entities/{i:03d}.jl.gz")
         for line in gzip.decompress(d).decode().split("\n") if d else []:
-            if line: B.update(_w(json.loads(line).get("name"))); nb += 1
+            if line:
+                w = _w(json.loads(line).get("name")); B.update(w); nb += 1
+                if w: H[w[0]] += 1
     if np < 100_000 or nb < 100_000: return None   # not enough to judge by: no Brazilian name is then said to be the owner's
     ok = {w for w, n in A.items() if n >= max(15, np // 200_000) and B[w] / nb <= 4 * n / np}
-    return {"first": {w for w in ok if F[w] >= max(15, np // 200_000)}, "any": ok, "people_read": np, "businesses_read": nb}
+    # A word far more common in business names than among partners is a trade word ("CONFECCOES"), unless it mostly opens the name: those are the first names of a younger generation ("KAMILLY"). Counted on 726,472 names on 28 December 2026: trade words open a name in 0 to 6 of 100 cases
+    much = {w for w, n in B.items() if n >= max(12, nb // 100_000) and n / nb > 4 * (A[w] + .5) / np and w not in ok}; young = {w for w in much if len(w) > 2 and H[w] / B[w] >= .5} - NOONE
+    return {"first": {w for w in ok if F[w] >= max(15, np // 200_000)} | young, "any": ok | young, "trade": (much - young) | NOONE, "people_read": np, "businesses_read": nb}
 def _w(s): return re.sub(r"[^A-Z ]+", " ", flat(s).upper()).split()
 def own_name(e, br=None):
     """True only where the name on the register is the owner's own. France and Australia: the reader took it from the register's fields for a person's first and last name.
-    Brazil: the register has one name field, so it is judged by its words, and any doubt means no."""
+    Brazil: a sole trader trades by law under his own name, in full or shortened, and may add his line of work (Civil Code, article 1156), so the register's one name field is the owner's unless a word in it is a trade word; a name shortened to initials is not counted."""
     c, src = e.get("country"), (e.get("ev") or {}).get("src")
     if not e.get("one_person"): return False
     if c == "FR" and src in ("fr-insee-sirene", "fr-recherche-entreprises") or c == "AU" and src == "au-abr" or c == "RU" and src == "ru-egrip" or src == "ua-edr-fop" or e.get("identity") == "number_withheld" and c in ("AR", "PE", "EC", "DO") or src == "co-rues-comerciantes": return True
@@ -73,4 +77,4 @@ def own_name(e, br=None):
     w = _w(n)
     while w and w[-1] in TAIL: w.pop()
     k = [x for x in w if x not in PART]
-    return 2 <= len(k) <= 7 and len(k[0]) > 2 and len(k[-1]) > 2 and k[0] in br["first"] and all(len(x) == 1 or x in br["any"] for x in k)
+    return 2 <= len(k) <= 7 and len(w[0]) > 1 and len(k[0]) > 2 and len(k[-1]) > 2 and not any(x in br["trade"] for x in k if len(x) > 1) and (k[0] in br["first"] or any(x in br["any"] for x in k if len(x) > 1))
