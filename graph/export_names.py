@@ -1,7 +1,7 @@
 """exposure-export-names-v1: which registered company each party on the US export lists is (Entity List and Military End-User List, Bureau of Industry and Security, Department of Commerce).
 Those two lists print a name and an address and no official number, so nothing on them can be tied to a register by number. A party is tied here only where exactly one registered company in its country carries the same legal name
 (the main name or any alias, read by legalname.py; Russian and neighbouring names also by one spelling of their letters), and, where both the list and the register give a town, the towns agree. Two companies of the name: no tie.
-A company that ended before the party was listed is not a candidate. Parties that are not the name of a firm (people, bare addresses) are never tied by name.
+A company that ended before the party was listed, or was formed after it, is not a candidate. Parties that are not the name of a firm (people, bare addresses) are never tied by name.
 The link is of a type of its own, named_on_export_list, never sanctioned_as: it says "same name, same country, to confirm", as the service does for every warning matched by name. Prints counts only.
 Usage: export_names.py [count]   (count: nothing is saved)"""
 import collections, gzip, json, os, re, sys, time, unicodedata, urllib.request
@@ -17,7 +17,7 @@ CYR = dict(zip("абвгдеёжзийклмнопрстуфхцчшщъыьэю
 HAN = re.compile(r"[\u4e00-\u9fff]+")
 def latin(s):   # Cyrillic letters written out; anything else in another script stays and is not compared
     s = str(s or ""); return "".join((lambda y: y.upper() if ch.isupper() else y)(CYR[ch.lower()]) if ch.lower() in CYR else ch for ch in s) if re.search(r"[\u0400-\u04ff]", s) else s
-FOLD = [(re.compile(a), b) for a, b in (("SHCH|SCH", "SH"), ("KH", "H"), ("ZH", "J"), ("T[SZ]|CZ", "C"), ("PH", "F"), ("W", "V"), ("KS", "X"), ("CK", "K"), (r"[YJ][OE]", "E"), (r"[YJ]([AU])", r"I\1"), (r"[YJ](?![AEOU])", "I"), (r"([A-Z])\1+", r"\1"))]
+FOLD = [(re.compile(a), b) for a, b in (("SHCH|SCH", "SH"), ("KH", "H"), ("ZH", "J"), ("T[SZ]|CZ", "C"), ("PH", "F"), ("W", "V"), ("KS", "X"), ("CK", "K"), (r"[YJ][OE]", "E"), (r"[YJ]([AU])", r"I\1"), (r"[YJ](?![AEOU])", "I"), (r"(?<=[A-Z]{2})([A-Z])\1+|([A-Z])\2+(?=[A-Z]{3})", r"\1\2"))]
 @lru_cache(300_000)
 def fold(w):   # one spelling for a Russian word however it was put into Latin letters
     w = w.replace("ZH", "J#") if "ZH" in w else w
@@ -83,7 +83,7 @@ def look(t):   # one file of one build: the registered companies that carry a wa
             if k and long_(k) in NEED[c]: hit[(k, f)] = 1
         if not hit and not no and e["bid"] not in WANT: continue
         end = day(e.get("ended") or e.get("dissolved")); gone = bool(end) or bool(GONE.search(str(e.get("status") or "")))
-        out.append((kind, c, e["bid"], list(hit), squash(" ".join(str(e.get(q) or "") for q in ("address", "city", "region"))), re.sub(r"\D", "", str(e.get("postcode") or "")) or (re.match(r"(\d{6})\b", str(e.get("address") or "")) or [0, ""])[1], gone, end, no))
+        out.append((kind, c, e["bid"], list(hit), squash(" ".join(str(e.get(q) or "") for q in ("address", "city", "region"))), re.sub(r"\D", "", str(e.get("postcode") or "")) or (re.match(r"(\d{6})\b", str(e.get("address") or "")) or [0, ""])[1], gone, end, no, day(e.get("founded"))))
     return out
 def parties():   # the two lists as published, with the towns
     J = json.loads(urllib.request.urlopen(urllib.request.Request("https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.json", headers={"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}), timeout=600).read())["results"]; P = {}
@@ -135,20 +135,22 @@ def main():
     REC, IX = collections.defaultdict(list), collections.defaultdict(lambda: collections.defaultdict(set)); by = collections.Counter(); OF = collections.defaultdict(set)
     with get_context("fork").Pool(int(os.environ.get("AT_ONCE", "4")), maxtasksperchild=64) as pool:
         for j, r in enumerate(pool.imap_unordered(look, [(b, i) for b in B for i in range(NS)], chunksize=4)):
-            for kind, c, bid, H, place, code, gone, end, no in r:
-                x = lead(bid); REC[x].append((place, code, gone, end, bid, kind)); by[(kind, c)] += 1
+            for kind, c, bid, H, place, code, gone, end, no, born in r:
+                x = lead(bid); REC[x].append((place, code, gone, end, bid, kind, born)); by[(kind, c)] += 1
                 for n in no: OF[(c, n)].add(x)
                 if kind:
                     for k, f in H: IX[(c, k)][kind].add((f, x))
             if j % 5120 == 5119: print("files", j + 1, "of", len(B) * NS, "records with a wanted name", sum(by.values()), flush=True)
-    def alive(x, since):   # a company that ended before the party was listed is not the party
+    def alive(x, since):   # a company that ended before the party was listed, or was formed after it, is not the party
+        B_ = [r[6] for r in REC.get(x, ()) if r[5] and r[6]]
+        if since and B_ and min(B_) > since: return False
         R = [r for r in REC.get(x, ()) if r[5] or r[2]]; ends = [r[3] for r in R if r[2]]
         return not (R and ends and all(r[2] for r in R) and since and all(e and e < since for e in ends))
     def dead(x): R = REC.get(x, ()); return bool(R) and all(r[2] for r in R)
-    def pick(O, f):   # those that carry the name: the same legal form, or no form given on one side
+    def pick(O, f, whole_name):   # those that carry the name: the same legal form, or no form given on one side
         S = {x for g, x in O if g == f}
         if S and f: return S | {x for g, x in O if g is None}
-        return {x for g, x in O if g is None or f is None}
+        return {x for g, x in O if f is None or g is None and whole_name}   # a register that states no form: only where the name is long enough to stand alone
     def numbered_as(G):   # the companies other lists mean by the numbers they print: the register's own records where it holds the number, else the bare numbers, one group for each party
         reg = {x for _, F, N in G for x in {lead(y) for y in F if any(q[5] == 1 for q in REC.get(lead(y), ()))} | {x for n in N for x in OF.get(n, ())}}
         if reg: return reg, True
@@ -166,8 +168,8 @@ def main():
         if b not in todo: continue
         got, many, C = {}, 0, {}
         for (c, k, f), main_ in todo[b].items():
-            H = IX.get((c, k), {}); one = {x for x in pick(H.get(1, ()), f) if alive(x, p["since"])}; tier = 1
-            if not one: one = {x for x in pick(H.get(2, ()), f) if alive(x, p["since"])}; tier = 2
+            H = IX.get((c, k), {}); one = {x for x in pick(H.get(1, ()), f, len(k) >= 12) if alive(x, p["since"])}; tier = 1
+            if not one: one = {x for x in pick(H.get(2, ()), f, len(k) >= 12) if alive(x, p["since"])}; tier = 2
             if len(one) > 1: many += 1; continue
             for x in one: got.setdefault(x, (c, k, tier)); 
             for q in other.get((c, k), ()):

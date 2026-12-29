@@ -142,7 +142,7 @@ def write_export(F, T, S, P, raw, level, blocked, pb, ties, people, canon, told,
     def root(x):
         while par.get(x, x) != x: x = par[x]
         return x
-    with get_context("fork").Pool(4, maxtasksperchild=64) as pool:
+    with get_context("fork").Pool(int(os.environ.get("AT_ONCE", "4")), maxtasksperchild=64) as pool:
         for J in pool.imap_unordered(same, [(b, i) for b in groups.BUILDS for i in range(NS)], chunksize=8):
             for a, b in J:
                 a, b = root(a), root(b)
