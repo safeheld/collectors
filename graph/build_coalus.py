@@ -43,6 +43,7 @@ for i, p in PL.items():
 st["owners named"] = sum("owner" in v for v in ROLE.values()); st["highest American parents named"] = sum("parent" in v for v in ROLE.values())
 WORDS = re.compile(r"\b(POWER|ENERGY|ELECTRIC|UTILIT(Y|IES)|LIGHT|GENERATION|GENERATING|PROJECT|WATER|LESSORS|PAPER|CITY|AGENCY|COOP(ERATIVE)?)\b")
 for k in list(O):
+    if re.match(r"(US|UNITED STATES) GOVERNMENT|STATE OF |.*TRIBAL GOVERNMENT|UNIFIED GOVERNMENT", k): del O[k]; st["governments: left out"] += 1; continue
     if len(k.split()) in (2, 3) and not is_org(NM[k]) and not WORDS.search(k) or re.search(r"\b(LESSORS|TRUSTEE)\b", k): del O[k]; st["reads as a person's name, or no name: left out"] += 1
 print(dict(st), "years", y, yr, flush=True)
 import groups
@@ -86,5 +87,6 @@ for p, Q in UP.items():
     thr = {i: NM[sorted(q, key=lambda k: -len(O[k]))[0]] for i, q in Q.items()}; c_, m_, u_ = HOW[p]; names = [NM[k] for k in sorted({k for q in Q.values() for k in q}, key=lambda k: -len(O[k]))]
     fact(p, c_, m_, body({i: max([O[k][i] or 0 for k in q]) or None for i, q in Q.items()}, thr), through=names[:12], held_by="companies it owns", parent_source={"url": u_} if u_ else None); st["PARENTS given the fact, beyond those the source names"] += 1; st["LISTED PARENTS given the fact, beyond those the source names"] += market(p)
 st["LISTED COMPANIES that carry the fact"] = len({lead(b) for b in done if market(b)}); st["companies that carry the fact"] = len({lead(b) for b in done})
-asked({k: f"{'joined' if JOIN[k] else 'on a record of its own'}, {len(O[k])} plants, {round(sum(MW[i] for i in O[k]))} MW" for k in O}, {key((N.get(p) or [""])[0]): len(Q) for p, Q in UP.items()})
+MISS = lambda k: "joined" if JOIN[k] else f"on a record of its own ({len(C.get(k, []))} records of the name, in {sorted({s for x in C.get(k, []) for s in x[2]})}, closed {sum(x[4] for x in C.get(k, []))}, state agrees {sum(bool(set(x[3]) & PLACE[k]) for x in C.get(k, []))})"
+asked({k: f"{MISS(k)}, {len(O[k])} plants, {round(sum(MW[i] for i in O[k]))} MW" for k in O}, {key((N.get(p) or [""])[0]): len(Q) for p, Q in UP.items()})
 print(dict(st), flush=True); W.close(dict(st))
