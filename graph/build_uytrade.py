@@ -9,6 +9,7 @@ from legalname import legal
 SRC = "uy-customs-declarations"; URL = "ftp://ftp.aduanas.gub.uy/DUA%20Diarios%20XML/"; BASIS = "customs value in the declarations, in US dollars"; st = collections.Counter()
 C = json.loads(store.get("oe/uy-dua/countries.json")); FIX = {"249": "FR", "705": "SI", "895": "PA", "898": "AR", "899": "BR", "902": "AR"}
 def place(c):   # the office's country number -> (country, is one of Uruguay's own free zones)
+    c = c.zfill(3)   # some years are written without the zeros in front
     if "980" <= c <= "997" and c != "984": return "UY", True
     x = FIX.get(c) or (C.get(c) or [""])[0]; return (x, False) if re.fullmatch(r"[A-Z]{2}", x) else ("", False)
 keys = sorted(k for k, _ in store.ls("oe/uy-dua/") if re.fullmatch(r"oe/uy-dua/\d{6}\.jl\.gz", k)); months = [k[10:16] for k in keys]; print("months held", len(keys), months[:1], months[-1:], flush=True); assert keys
@@ -28,6 +29,7 @@ def add(d, k, v, kg, z): q = d.setdefault(k, [0, 0.0, 0.0, "", "9"]); q[0] += 1;
 def tally(d, L):   # one declaration into the totals of its company: each product and each country counts the declaration once
     P, Q, S, X = {}, {}, {}, {}; imp = d["flow"] == "import"
     for h, o, s, v, kg in L[6]:
+        if len(h) != 10: st[f"product written with {len(h)} digits"] += 1; h = h.zfill(10) if len(h) == 9 else h
         a, b = place(o), place(s); c = a if imp else b
         for c_, m in ((o, a), (s, b)):
             if not m[0]: strange[c_] += 1
@@ -59,18 +61,21 @@ HELD = ["ocds-uruguay-releases-v1", "ocds-uruguay-historical-v1", "uk-v1", "ww-v
 def scan(t):
     out = []; d = store.get(f"src/graph/{t[0]}/entities/{t[1]:03d}.jl.gz")
     for x in gzip.decompress(d).decode().split("\n") if d else []:
-        if '"UY' not in x or '"unresolved"' in x: continue
+        if '"UY' not in x: continue
         e = json.loads(x)
+        if e.get("identity") == "unresolved": out.append((None, t[0], [], None)); continue
         if e.get("kind") == "company" and str(e.get("country") or "")[:2] == "UY": out.append((e["bid"], t[0], sorted({m for i in [*(e.get("ids") or []), e.get("reg_no")] for m in re.findall(r"(?<!\d)\d{12}(?!\d)", re.sub(r"(?<=\d)[ .\-](?=\d)", "", str(i or "").split(":", 1)[-1]))}), full(e.get("name"))))
     return out
 by_rut, by_name, own, held = collections.defaultdict(set), collections.defaultdict(set), {}, collections.Counter()
 with get_context("fork").Pool(4) as pool:
     for o in pool.imap_unordered(scan, [(b, i) for b in HELD for i in range(NS)], chunksize=4):
         for b, src, R, nm in o:
-            held[src] += 1; own.setdefault(b, set()).update(R)
+            held[src + ("" if b else ", known by name alone")] += 1
+            if not b: continue
+            own.setdefault(b, set()).update(R)
             for r in R: by_rut[r].add(b)
             if nm: by_name[nm].add(b)
-print("Uruguayan companies held", dict(held), "| tax numbers", len(by_rut), "| names", len(by_name), flush=True)
+print("builds not found", [b for b in HELD if not store.get(f"src/graph/{b}/meta.json")]); print("Uruguayan companies held", dict(held), "| tax numbers", len(by_rut), "| names", len(by_name), flush=True)
 mine = collections.Counter(full(nm) for _, nm in NAME.values()); HS = json.loads(store.get("src/ref/hs4.json") or b"{}"); recent = f"{int(day1[:4]) - 1}{day1[4:]}"; R = {}
 for f, (_, nm) in NAME.items():
     b = company_bid("UY-RUT", f) if f.isdigit() else company_bid("UY-TRADER", f); h = by_rut.get(f) or set(); x = full(nm); q = {c for c in by_name.get(x) or () if not own[c] - {f}} if x and mine[x] == 1 else set()
@@ -115,5 +120,5 @@ for k in keys:
         elif fkey(r) in want: D[r[1]] = r
         else: D.pop(r[1], None)
 for n, p in enumerate(pick, 1):
-    L = [r for r in D.values() if fkey(r) == p[0] and r[3] == p[1] and r[2] >= "2016"]; l = got.get(p) or {}; v = sum(i[3] for r in L for i in r[6]); same = (len(L), len({i[0] for r in L for i in r[6]}), sorted({r[2][:4] for r in L})) == (l.get("declarations"), l.get("product_lines"), l.get("active_years")) and abs(v - l["value_usd"]) < 2
+    L = [r for r in D.values() if fkey(r) == p[0] and r[3] == p[1] and r[2] >= "2016"]; l = got.get(p) or {}; v = sum(i[3] for r in L for i in r[6]); same = (len(L), len({i[0].zfill(10) if len(i[0]) == 9 else i[0] for r in L for i in r[6]}), sorted({r[2][:4] for r in L})) == (l.get("declarations"), l.get("product_lines"), l.get("active_years")) and abs(v - l["value_usd"]) < 2
     print(f"check {n}", p[1], "declarations", l.get("declarations"), "again", len(L), "| products", l.get("product_lines"), "| countries", len(l.get("origins") or l.get("destinations") or []), "| years", l.get("years"), "| names used", len({r[5] for r in L}), "|", R[p[0]][1], "| agrees" if same else "| DIFFERS", flush=True)
