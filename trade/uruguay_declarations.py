@@ -40,6 +40,11 @@ def test(ym):   # counts only: how the later files change the first one, whether
     sys.path.insert(1, __file__.rsplit("/", 2)[0] + "/graph"); import firmname; from core import norm
     f = connect(); z = fetch(f, f"{CODES}/rgpais.zip"); T = list(rows(z, "rgpais.xml")); print("country codes", len(T), "without a two letter code", [(r.get("RGPAIS"), r.get("RGPAISDSC")) for r in T if not r.get("RGPAISISO") and r.get("RGPAISFCFI", "") > "2026"], flush=True)
     n = [x for x, _, _ in listing(f, f"{ROOT}/{ym[:4]}") if x.lower() == f"dm{ym}.zip"][0]; z = fetch(f, f"{ROOT}/{ym[:4]}/{n}"); f.quit(); N = {re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]: i.filename for i in z.infolist()}; print("files", N, flush=True)
+    for part in ("anu", "ing", "mod"):   # how the file is built, by its field names alone
+        c = collections.Counter(); one = {}
+        for ev, e in ET.iterparse(z.open(N[part])):
+            c[e.tag] += 1; one.setdefault(e.tag, len(e)); e.clear()
+        print(part, z.getinfo(N[part]).file_size, "bytes, fields", len(c), [(a, b, one[a]) for a, b in c.items()][:220], flush=True)
     G = {}; signs, no, tax = collections.Counter(), collections.Counter(), collections.Counter(); seen = set(); fl = lambda r, k: float(r.get(k) or 0)
     for part in ("ing", "mod"):
         D = G[part] = {}; k = 0; runs = collections.Counter(); last = None; same = collections.Counter(); fields = set()
