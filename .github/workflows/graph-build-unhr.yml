@@ -1,0 +1,12 @@
+name: Graph build, companies named in UN Human Rights Council documents
+# four PDF documents on www.un.org; run by hand, and again when a new report is out
+on: { workflow_dispatch: { inputs: { mode: { default: 'test', description: 'test: only count, write nothing; write: write' }, check: { default: '', description: 'the hand check: hashes of name and number, commas between; only how many agree is printed' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: set -o pipefail; sudo apt-get install -y -qq poppler-utils > /dev/null; pip install -q --break-system-packages numpy pdfplumber && python3 graph/build_unhr.py ${{ inputs.mode }} | grep -v '^  row'
+        env: { CHECK: "${{ inputs.check }}" }
