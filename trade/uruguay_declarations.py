@@ -43,11 +43,12 @@ PERSONS = re.compile(r"\b(DE HECHO|CONYUGAL|CONDOMINIO|SUCESION|SUCESORES)\b|\b(
 def is_firm(n):
     if n not in KNOWN: KNOWN[n] = firm(n) and not PERSONS.search(" ".join(norm(n)))
     return KNOWN[n]
+ORG = re.compile(r"\b(MINISTERIO|INTENDENCIA|ADMINISTRACION|EMBAJADA|DIRECCION|EJERCITO|ARMADA|SECRETARIA|PODER|COMISION|CORPORACION|USINAS)\b")   # only counted: these are left out as well
 def num(x):
     try: return float((x or "0").replace(",", "."))
     except ValueError: return 0.0
 def month(z):   # the three files of one month as short lines, and the counts
-    st = collections.Counter(); out = []; firms, others = set(), set(); N = {re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]: i.filename for i in z.infolist()}
+    st = collections.Counter(); out = []; big, org = {}, {}; firms, others = set(), set(); N = {re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]: i.filename for i in z.infolist()}
     if not {"ing", "mod", "anu"} <= set(N): st["a file is missing"] += 1
     for part, mark in (("ing", "I"), ("mod", "M")):
         D = {}; first = part == "ing"
@@ -56,8 +57,9 @@ def month(z):   # the three files of one month as short lines, and the counts
             if q not in D:
                 nm = clean(r.get("DDDNOMBRE")); st["longest name"] = max(st["longest name"], len(nm)); D[q] = None
                 if not flow: st["in transit" if r.get("DDTIPO_REGI") == "T" else "of no known kind"] += first
-                elif not is_firm(nm): st["of traders left out"] += first; others.add(nm)
+                elif not is_firm(nm): st["of traders left out"] += first; others.add(nm); org[q] = bool(ORG.search(" ".join(norm(nm))))
                 else: t = rut(r.get("DDTIPO_DOCUM"), r.get("DDLIBR_TRIBU") or ""); st["without a tax number"] += not t; D[q] = ((r.get("DDFECH_INGSI") or "")[:10], flow, t, nm, {}); firms.add(t or nm)
+            if first and flow and not D[q]: big[q] = big.get(q, 0) + num(r.get("DDVAD_INCR"))
             if D[q]:
                 a = D[q][4].setdefault((r.get("DDPART_NANDI") or "", r.get("DDPAIS_ORIGE") or "", r.get("DDPUER_EMBAR") or ""), [0.0, 0.0]); v = num(r.get("DDVAD_INCR")); a[0] += v; a[1] += num(r.get("DDPESO_NETO")); st["lines without a value"] += not v
                 if first: st[flow + " million dollars"] += v / 1e6
@@ -67,6 +69,7 @@ def month(z):   # the three files of one month as short lines, and the counts
             elif not first: out.append(["X", q])
     for r in rows(z, N["anu"]) if "anu" in N else ():
         if r.get("DDNUME_CORRE_PUBLICO"): out.append(["X", f"{r.get('DFANOPRE')}-{r['DDNUME_CORRE_PUBLICO']}"]); st["cancelled"] += 1
+    st["left out million dollars"] = sum(big.values()) / 1e6; st["of it under the name of a public body"] = sum(v for q, v in big.items() if org.get(q)) / 1e6
     return out, st, firms, others
 def show(ym, st, firms, others): print(ym, {k: round(v) for k, v in st.items()}, "| firms", len(firms), "| traders left out, possibly private persons", len(others), flush=True)
 def test(ym):
