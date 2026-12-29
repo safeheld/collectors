@@ -1,5 +1,5 @@
 name: Trade - US natural gas imports and exports
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: {}, schedule: [{ cron: "41 3 22 * *" }] }   # the Department of Energy renews its monthly file; the graph build follows at once
 permissions: { contents: read, id-token: write }
 jobs:
   collect:
@@ -9,3 +9,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install -q openpyxl
       - run: python3 trade/us_gas_trades.py
+  build:
+    needs: collect
+    uses: ./.github/workflows/graph-build-usgas.yml
