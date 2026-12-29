@@ -120,7 +120,8 @@ def checked(J, st, C=None):   # the hand check: a person has worked out, away fr
     T = collections.Counter()
     for k, ids in J.items():
         h = hashlib.sha256(k.encode()).hexdigest()[:12]
-        if h in W: T["checked by hand and joined"] += 1; T["right" if W[h] in {digest(k, i) for i in ids} else "not the number worked out by hand"] += 1
+        if h in W:
+            T["checked by hand and joined"] += 1; T["right" if W[h] in {digest(k, i) for i in ids} else "not the number worked out by hand"] += 1
             if W[h] not in {digest(k, i) for i in ids}:   # which question it was, by its place, and what kind of record was taken instead
                 L = (C or {}).get(k, []); own = [x for x in L if W[h] in {digest(k, i) for i in x[5]}]
                 print("HAND CHECK question", list(W).index(h) + 1, "joined to records of", sorted({i.partition(":")[0] for i in ids}), "| the right number is held:", bool(own), "closed:", [x[4] for x in own], "states", [x[3] for x in own], "| records of the name", len(L), flush=True)
