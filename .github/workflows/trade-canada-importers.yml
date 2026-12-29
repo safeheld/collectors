@@ -1,0 +1,13 @@
+name: Trade - Canada major importers
+on:
+  workflow_dispatch: { inputs: { years: { default: "2024 2023 2022 2021 2020 2019 2018 2017 2016 2015 2014 2013 2012", description: "years, set apart by spaces; add the word again to replace a year already held" } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q openpyxl
+      - env: { Y: "${{ inputs.years }}" }
+        run: python3 trade/canada_importers.py $Y

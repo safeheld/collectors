@@ -1,0 +1,11 @@
+name: Trade - US natural gas imports and exports
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q openpyxl
+      - run: python3 trade/us_gas_trades.py
