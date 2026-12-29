@@ -65,7 +65,9 @@ for i, (ns, c, ev) in enumerate(F):   # the countries to look in: the row's own,
 # The document's short or older name and the legal name of the same company, read one by one on 29 December 2026 against the document's own footnotes and the row's facts. A group, a brand or a name that could be two companies is not here and stays unjoined (Yutong, Viettel, Schiebel, Newtec, Rostec).
 ALSO = {"Altice International Ltd.": "Altice International S.à r.l.", "Infosys": "Infosys Limited", "Olam": "Olam International Limited", "LafargeHolcim": "LafargeHolcim Ltd", "COSCO": "China COSCO Shipping Corporation Limited", "Siam Cement Group": "The Siam Cement Public Company Limited", "Kirin Holdings": "Kirin Holdings Company, Limited",
         "Jotron": "Jotron AS", "Dejero": "Dejero Labs Inc.", "Japan Credit Bureau": "JCB Co., Ltd.", "Irkutsk Corporation": "Irkut Corporation", "Hexacon Construction Ltd": "Hexacon Construction Pte Ltd"}
-HAND = {"Egis": "969500Q6Z7W28PINQW67", "Egis S.A.": "969500Q6Z7W28PINQW67", "Bezeq, the Israeli Telecommunications Corp. Ltd.": "213800XCGZCFSWY9U863", "Bezeq, the Israel Telecommunication Corp Ltd.": "213800XCGZCFSWY9U863"}   # the global ID (LEI) read by hand, where the record prints no legal form or an older translation of the same Hebrew name
+HAND = {"Egis": "969500Q6Z7W28PINQW67", "Egis S.A.": "969500Q6Z7W28PINQW67", "Bezeq, the Israeli Telecommunications Corp. Ltd.": "213800XCGZCFSWY9U863", "Bezeq, the Israel Telecommunication Corp Ltd.": "213800XCGZCFSWY9U863", "Ingeniería y Economía del Transporte S.M.E. M.P, S.A. (Ineco)": "95980020140005563224", "LafargeHolcim": "529900EHPFPYHV6IQO98",
+        "Amot Investments Ltd.": "520026683", "Israel Railways Corporation Ltd.": "520043613", "Mekorot Water Company Ltd.": "520010869", "Electra Afikim Ltd.": "510917388", "Dan Public Transportation Company Ltd.": "513183046", "Kavim Public Transportation Ltd.": "513000877", "Export Investment Company Ltd.": "520025156", "Comasco Ltd.": "510407869", "Villar International Ltd.": "520038910",
+        "Modi’in Ezrachi Group Ltd.": "510421027", "Bank Otsar Ha-Hayal Ltd.": "520016106", "Motorola Solutions Israel Ltd.": "510180029", "Ashtrom Industries Ltd.": "520037151", "Ashtrom Properties Ltd.": "520036617", "C. Mer Industries Ltd.": "520037805"}   # the global ID (LEI) or, nine digits, the number in Israel's register, read by hand on 29 December 2026: the record prints no legal form, an older or no English name, and its own name says the same
 def BM(f):   # B.M. is the Hebrew for Ltd; "Company Ltd" and "Ltd" are one form
     f = {"LTD" if x == "BM" else x for x in f}; return frozenset(f - {"CO"} if len(f) > 1 else f)
 near = lambda f, g: bool(f) and (f == g or f < g and g - f <= {"LTD"})   # "... Corporation" printed for "... Corporation Limited"
@@ -111,7 +113,7 @@ def match(names, cs):   # (records, numbers, the way) or (None, None, why not)
     why = "nobody of that name and country held"
     if not cs: return None, None, "no register held for that country, or none stated"
     for n in names:
-        if n in HAND: r = of(HAND[n]); return sorted({r, lead(r)}), {HAND[n]}, "global ID read by hand"
+        if n in HAND: r = company_bid("IL-RC", HAND[n]) if HAND[n].isdigit() else of(HAND[n]); return sorted({r, lead(r)}), {HAND[n]}, "official number read by hand"
         for past in (False, True):
             for k, f in asked(n):
                 C = {i: v for i, v in HAVE[past].get(k, {}).items() if v["lands"] & cs and (cs != {"CN", "HK"} or "CN" in v["lands"] or v["traded"])}; C = {i: v for i, v in C.items() if v["live"]} or C   # a Chinese group's listed company is often a Hong Kong one
@@ -119,6 +121,7 @@ def match(names, cs):   # (records, numbers, the way) or (None, None, why not)
                 long = len(k.split()) >= 2; E = {i: v for i, v in C.items() if any(x == f for x in v["forms"]) and f or not f and long} or {i: v for i, v in C.items() if long and any(near(f, x) for x in v["forms"]) or v["traded"] and frozenset() in v["forms"]}   # the same form, or a name of two words or more printed without one; or a traded company whose record prints no form ("ALSTOM")
                 if not E: why = "the legal form differs, or the name is one short word"; continue
                 G = collections.defaultdict(list); [G[lead(rec(i))].append(i) for i in E]
+                if len(G) == 2 and len(P := [g for g, L in G.items() if all(i[0] == "LEI" and E[i]["ids"] == {i[1]} or not any(E[i]["ids"] - {i[1], ""}) and i[0] == "LEI" for i in L)]) == 1: q = next(g for g in G if g != P[0]); G = {q: G[q] + G[P[0]]}   # an LEI record without a register number and the one registered company of the same name: one company
                 if len(G) > 1 and len(T_ := [g for g, L in G.items() if any(E[i]["traded"] for i in L)]) == 1: G = {T_[0]: G[T_[0]]}   # two companies of the name: the one whose securities are traded
                 if len(G) > 1: why = "two or more fit"; continue
                 g, L = next(iter(G.items())); return sorted({g, *(rec(i) for i in L if i[0] == "LEI")}), set().union(*(E[i]["ids"] for i in L)), "former name" if past else "legal name read by hand" if n in ALSO else "legal name and country"
