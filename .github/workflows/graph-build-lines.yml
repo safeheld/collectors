@@ -1,10 +1,12 @@
 name: Graph build, business lines (cannabis licences, coal power owners)
-# robots: reads the robots file of each source and stops. test: counts, writes nothing. write: writes. The robots file is read first, in a step of its own
+# robots: reads the robots file of each source and stops. test: counts, writes nothing. write: writes. The robots files are read first, in a step of their own. Prints counts only
 on:
   workflow_dispatch:
     inputs:
-      what: { description: "cannabis, coalus or both", default: "both" }
+      what: { description: "the builds, as a list", default: '["cannabis","coalus"]' }
       mode: { description: "robots, test or write", default: "test" }
+      check: { description: "hand check: fingerprints of names and of their right numbers", default: "" }
+      ask: { description: "fingerprints of a few names to look for", default: "" }
 permissions: { contents: read, id-token: write }
 jobs:
   robots:
@@ -12,12 +14,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: |
-          for h in www.canada.ca www.epa.gov data.epa.gov api.epa.gov; do echo "== $h"; curl -sSL -m 60 -A "Buckingham-Intelligence/1.0" -o r.txt -w '%{http_code} %{size_download} bytes\n' "https://$h/robots.txt" || true; grep -iE "^(user-agent|disallow|allow|crawl-delay)" r.txt | head -80 || true; done
-  look:
-    if: inputs.mode == 'look'
+          for h in www.canada.ca www.epa.gov api.epa.gov; do echo "== $h"; curl -sSL -m 60 -A "Buckingham-Intelligence/1.0" -o r.txt -w '%{http_code} %{size_download} bytes\n' "https://$h/robots.txt" || true; grep -iE "^(user-agent|disallow|allow|crawl-delay)" r.txt | head -80 || true; done
+  build:
+    if: inputs.mode != 'robots'
     needs: robots
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what) }}" } }
+    env: { CHECK: "${{ inputs.check }}", ASK: "${{ inputs.ask }}" }
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/look_lines.py
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo fallocate -l 12G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig
+      - run: set -o pipefail; pip install -q --break-system-packages numpy openpyxl pyxlsb pycountry && python3 graph/build_${{ matrix.what }}.py ${{ inputs.mode }} | grep -v '^  row'
