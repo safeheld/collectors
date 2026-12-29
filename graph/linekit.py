@@ -114,13 +114,16 @@ def traded():   # records that stand on a market in the listings we hold
         L |= {json.loads(x)["from"] for x in gzip.decompress(d).decode().split("\n") if '"listed_on"' in x} if d else set()
     return L
 def digest(name, i): return hashlib.sha256(f"{key(name)}|{i}".encode()).hexdigest()[:12]
-def checked(J, st):   # the hand check: a person has worked out, away from here, which official number each of a few names belongs to; only fingerprints of those answers arrive (CHECK), and only counts leave
+def checked(J, st, C=None):   # the hand check: a person has worked out, away from here, which official number each of a few names belongs to; only fingerprints of those answers arrive (CHECK), and only counts leave
     W = dict(x.split(":") for x in (os.environ.get("CHECK") or "").split(",") if ":" in x)   # fingerprint of the name -> fingerprint of name and right number
     if not W: return
     T = collections.Counter()
     for k, ids in J.items():
         h = hashlib.sha256(k.encode()).hexdigest()[:12]
         if h in W: T["checked by hand and joined"] += 1; T["right" if W[h] in {digest(k, i) for i in ids} else "not the number worked out by hand"] += 1
+            if W[h] not in {digest(k, i) for i in ids}:   # which question it was, by its place, and what kind of record was taken instead
+                L = (C or {}).get(k, []); own = [x for x in L if W[h] in {digest(k, i) for i in x[5]}]
+                print("HAND CHECK question", list(W).index(h) + 1, "joined to records of", sorted({i.partition(":")[0] for i in ids}), "| the right number is held:", bool(own), "closed:", [x[4] for x in own], "states", [x[3] for x in own], "| records of the name", len(L), flush=True)
     T["asked"] = len(W); print("HAND CHECK", dict(T), flush=True)
 def asked(own, up):   # did the general rule reach a few companies? They are asked by the fingerprint of their name (ASK) and answered by their place in the question
     for n, h in enumerate(filter(None, (os.environ.get("ASK") or "").split(",")), 1):

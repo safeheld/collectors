@@ -40,7 +40,7 @@ for k, o in H.items():
     if n: JOIN[k] = [(n[0][1], "official_id")]; st["join: the name is the company's number"] += 1
     else: JOIN[k] = choose(C.get(k, []), "CA", o["p"], lead, st)
     if JOIN[k]: st["HOLDERS JOINED"] += 1; IDS[k] = {i for x in C[k] if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]) for i in x[5]}
-checked(IDS, st)
+checked(IDS, st, C)
 W = writer("cannabis-v1"); ev = {"src": "ca-health-cannabis-licences", "seen": SEEN, "url": U}; done = set(); say = lambda o: [x for x, _ in o["k"].most_common()]
 def fact(b, conf, method, **k):
     for z in {b, lead(b)}: link(W, {"from": z, "to": z, "type": "event", "event": "licensed_activity", "activity": "cannabis", "authority": "Health Canada", "status": "licensed", "basis": "source_states", "conf": conf, "method": method, "ev": ev, **k})

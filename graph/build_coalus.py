@@ -53,7 +53,7 @@ for k in sorted(O, key=lambda k: "parent" not in ROLE[k]):   # the parents first
     up = {q for i in O[k] for q in TOP.get(i, {})}; lists = {lead(filer[c]) for c in P.get(k, {})}; agree = bool(lists & {lead(b) for q in up for b, _ in JOIN.get(q, [])}) or any(key(by[c]["name"]) in up for c in P.get(k, {}) if c in by)
     JOIN[k] = choose(C.get(k, []), "US", PLACE[k], lead, st, also=lambda b: agree)
     if JOIN[k]: st["OWNERS JOINED"] += 1; IDS[k] = {i for x in C[k] if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]) for i in x[5]}; st["joined, " + JOIN[k][0][1]] += 1
-checked(IDS, st)
+checked(IDS, st, C)
 W = writer("coalus-v1"); ev = {"src": "us-epa-camd", "seen": DAY, "url": "https://campd.epa.gov/data/bulk-data-files"}; done = set()
 def body(Q, thr=None):   # Q: plant -> share in percent or None
     k = sorted(Q, key=lambda i: -MW[i] * (Q[i] or 100)); f = {"plants": len(Q), "units": sum(PL[i]["units"] for i in Q), "coal_is_the_main_fuel": True, "capacity_mw": round(sum(MW[i] for i in Q)), "its_share_mw": round(sum(MW[i] * Q[i] / 100 for i in Q if Q[i])) or None, "plants_whose_share_is_not_stated": sum(not Q[i] for i in Q) or None}
