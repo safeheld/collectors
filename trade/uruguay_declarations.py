@@ -1,10 +1,15 @@
 """Uruguay: every import and export declaration since 2016, with the Uruguayan importer or exporter. National Customs Directorate (DNA), public file server ftp.aduanas.gub.uy, folder "DUA Diarios XML", no password.
-Law 19.438, article 43, lets the office publish date, tax number, name, product, value, countries and weight; the office's letter of 10 December 2024 (file 2024-5-1-0006876) gives the server and the fields.
-The foreign seller or buyer is not published. Firms only: a trader whose name carries no sign of a firm may be a private person and is left out.
-Prints counts only. Usage: uruguay_declarations.py look | test [YYYYMM] | YEAR ...
-One connection, a pause between files, and a stop at the first refusal or dropped line: nothing is asked for twice."""
-import collections, ftplib, io, re, sys, time, zipfile
+Law 19.438, article 43, lets the office publish date, tax number, name, product, value, countries and weight; the office's letter of 10 December 2024 (file 2024-5-1-0006876) gives the server and the fields. Only those are kept, though older files hold more.
+One zip a month with three files: declarations that came in (as they stood at the end of the month), declarations of earlier months that were changed (each replaces the earlier one under the same public number), and cancelled ones. Checked on October and November 2026: every declaration of October changed in November carried the number it came in with.
+Kept: oe/uy-dua/YYYYMM.jl.gz, one line for each declaration: ["I" came in or "M" changed, number, date, "import" or "export", tax number, name, [[product to ten digits, country of origin, country it came from or goes to, customs value in dollars, net kilos], ...]], and ["X", number] for one that no longer counts. Countries carry the office's own numbers: oe/uy-dua/countries.json.
+Value: the letter does not name the currency of the customs value, but the sales tax, which it states in dollars, divided by its rate gives back the customs value and duties in 99 of 100 lines, so the value is in dollars.
+The foreign seller or buyer is not published. Goods in transit are left out. Firms only: a trader whose name carries no sign of a firm may be a private person and is left out, and only a tax number with a right check digit is kept.
+Prints counts only. Usage: uruguay_declarations.py look | test [YYYYMM] | newest | YEAR ...   (newest: the two latest months; a month is read again only if it was saved before it had ended)
+One connection for each month, a pause between files, and a stop at the first refusal or dropped line: nothing is asked for twice."""
+import datetime, ftplib, zipfile
 import xml.etree.ElementTree as ET
+from kit import *
+from core import norm, store
 HOST, ROOT, CODES = "ftp.aduanas.gub.uy", "/DUA Diarios XML", "/Datos Basicos"; PAUSE = 2
 def connect():
     f = ftplib.FTP(HOST, timeout=120, encoding="latin-1"); f.login(); f.set_pasv(True); return f
@@ -17,16 +22,10 @@ def listing(f, d):   # (name, is a folder, bytes), for the two ways a server wri
         if m: out.append((m[3], m[1] == "d", int(m[2])))
         elif not x.startswith("total"): print("  a line of the list was not understood, length", len(x), flush=True)
     return out
-def look():
-    f = connect(); top = listing(f, "/"); print("top:", [(n, "folder" if d else s) for n, d, s in top][:60], flush=True)
-    print("codes:", [(n, "folder" if d else s) for n, d, s in listing(f, CODES)][:120], flush=True)
-    n = size = 0; root = listing(f, ROOT); print("declarations folder:", [(x, "folder" if d else s) for x, d, s in root][:60], "entries", len(root), flush=True)
-    for x, d, s in root:
-        if not d: n += 1; size += s; continue
-        L = listing(f, f"{ROOT}/{x}"); kinds = collections.Counter(re.sub(r"\d", "#", a) for a, _, _ in L); mb = collections.Counter()
-        for a, _, s2 in L: mb[re.sub(r"\d", "#", a)] += s2 / 1e6
-        n += len(L); size += sum(s2 for _, _, s2 in L); print(" ", x, "files", len(L), {k: (v, f"{mb[k]:.0f} MB") for k, v in kinds.most_common(14)}, flush=True)
-        print("    monthly:", [(a, round(s2 / 1e6, 1)) for a, dd, s2 in sorted(L) if re.match(r"(?i)DM", a) or dd][:50], flush=True)
+def look():   # what lies in the folder, without reading a file
+    f = connect(); n = size = 0
+    for x, d, s in listing(f, ROOT):
+        L = listing(f, f"{ROOT}/{x}") if d else [(x, d, s)]; kinds = collections.Counter(re.sub(r"\d", "#", a).lower() for a, _, _ in L); mb = sum(s2 for _, _, s2 in L); n += len(L); size += mb; print(" ", x, "files", len(L), f"{mb / 1e6:.0f} MB", dict(kinds.most_common(8)), flush=True)
     print("all files", n, f"{size / 1e9:.2f} GB", flush=True); f.quit()
 def fetch(f, path):
     b = io.BytesIO(); f.retrbinary("RETR " + path, b.write, 1 << 16); time.sleep(PAUSE); return zipfile.ZipFile(b)
@@ -35,56 +34,64 @@ def rows(z, name):   # one dictionary for each line of the file, one in memory a
     for ev, e in ET.iterparse(z.open(name), events=("start", "end")):
         if ev == "start":
             if root is None: root = e
-        elif e.tag.startswith("ROW") and not e.tag.startswith("ROWSET"): yield {c.tag: (c.text or "").strip() for c in e}; e.clear(); root.clear()
-def test(ym):   # counts only: how the later files change the first one, whether the value is in dollars, and which sign of a firm the names carry
-    sys.path.insert(1, __file__.rsplit("/", 2)[0] + "/graph"); import firmname; from core import norm
-    f = connect(); z = fetch(f, f"{CODES}/rgpais.zip"); T = list(rows(z, "rgpais.xml")); print("country codes", len(T), "without a two letter code", [(r.get("RGPAIS"), r.get("RGPAISDSC")) for r in T if not r.get("RGPAISISO") and r.get("RGPAISFCFI", "") > "2026"], flush=True)
-    n = [x for x, _, _ in listing(f, f"{ROOT}/{ym[:4]}") if x.lower() == f"dm{ym}.zip"][0]; z = fetch(f, f"{ROOT}/{ym[:4]}/{n}"); f.quit(); N = {re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]: i.filename for i in z.infolist()}; print("files", N, flush=True)
-    for part in ("anu", "ing", "mod"):   # how the file is built, by its field names alone
-        c = collections.Counter(); one = {}
-        for ev, e in ET.iterparse(z.open(N[part])):
-            c[e.tag] += 1; one.setdefault(e.tag, len(e)); e.clear()
-        print(part, z.getinfo(N[part]).file_size, "bytes, fields", len(c), [(a, b, one[a]) for a, b in c.items()][:220], flush=True)
-    G = {}; signs, no, tax = collections.Counter(), collections.Counter(), collections.Counter(); seen = set(); fl = lambda r, k: float(r.get(k) or 0)
-    for part in ("ing", "mod"):
-        D = G[part] = {}; k = 0; runs = collections.Counter(); last = None; same = collections.Counter(); fields = set()
-        for r in rows(z, N[part]):
-            k += 1; q = (r["DDANO_PRESE"], r["DDNUME_CORRE_PUBLICO"]); fields |= set(r); d = D.setdefault(q, [0, 0.0, r["DDTIPO_REGI"], hash(r.get("DDDNOMBRE"))]); d[0] += 1; d[1] += fl(r, "DDVAD_INCR")
-            if q != last: runs[q] += 1; last = q
-            same[hash((q, tuple(r.values())))] += 1
-            if r["DDTIPO_REGI"] == "I" and fl(r, "DDPOR_IVA") > 0 and fl(r, "DDVAD_INCR") > 100:
-                duty = sum(fl(r, x) for x in ("DDIMA_DOLAR", "DDLIMA_DOLAR", "DDRMI_DOLAR", "DDLRMI_DOLAR", "DDRAD_DOLAR", "DDLRAD_DOLAR")); base = (fl(r, "DDIVA_DOLAR") + fl(r, "DDLIVA_DOLAR")) / fl(r, "DDPOR_IVA") * 100
-                tax[round(base / (fl(r, "DDVAD_INCR") + duty), 1)] += 1
-            nm = r.get("DDDNOMBRE") or ""
-            if nm in seen: continue
-            seen.add(nm); w = norm(" ".join(re.sub(r"(?<=\b[A-Za-z])[.\s]+(?=[A-Za-z]\b)", "", nm).split()))
-            if firmname.firm(nm): signs[" ".join(sorted({x for x in w[1:] if x in firmname.ENDS} | ({"last:" + w[-1]} if w[-1] in firmname.LAST else set()))) or "word:" + (firmname.WORDS.search(" ".join(w)) or [""])[0]] += 1; signs["ends DE SA"] += w[-2:] in (["DE", "SA"], ["DA", "SA"]); signs["DE HECHO or CONYUGAL"] += bool(re.search(r"\b(HECHO|CONYUGAL|SDH|CONDOMINIO)\b", " ".join(w)))
-            else: no[(r["DDTIPO_DOCUM"], "comma" if "," in nm else "", min(len(w), 6), "organisation word" if re.search(r"\b(MINISTERIO|INTENDENCIA|ADMINISTRACION|EMBAJADA|LABORATORIOS?|SOC|CLUB|COLEGIO|DIRECCION|EJERCITO|ARMADA|SUCURSAL|CIA|S A S|COMISION|FEDERACION|IGLESIA|CENTRO|CORPORACION|AGENCIA|SECRETARIA|PODER|USUARIO|FARMACIA|ORGANIZACION|EMPRESA)\b", " ".join(w)) else "")] += 1
-        print(part, "lines", k, "declarations", len(D), "fields", len(fields), "in more than one block", sum(v > 1 for v in runs.values()), "lines repeated word for word", sum(v - 1 for v in same.values()), flush=True)
-    b = [(G["mod"][q], G["ing"][q]) for q in G["mod"] if q in G["ing"]]; print("changed declarations also in the first file", len(b), "lines, new over old", collections.Counter(round(x[0] / y[0], 1) for x, y in b).most_common(8), "value, new over old", collections.Counter(round(x[1] / y[1], 1) if y[1] else None for x, y in b).most_common(8), "same trader", sum(x[3] == y[3] for x, y in b))
-    print("changed declarations not in the first file", collections.Counter((q[0], v[2]) for q, v in G["mod"].items() if q not in G["ing"]).most_common(12))
-    print("tax base stated in dollars over (customs value and duties)", tax.most_common(12)); print("sign of a firm", signs.most_common(60)); print("no sign", no.most_common(40), flush=True)
-def cross(a, b):   # do the changed declarations of month b carry the numbers they had when they came in, in month a or b? counts only
-    I, M = {}, {}; day = collections.defaultdict(set)
-    for ym in (a, b):
-        f = connect(); n = [x for x, _, _ in listing(f, f"{ROOT}/{ym[:4]}") if x.lower() == f"dm{ym}.zip"][0]; z = fetch(f, f"{ROOT}/{ym[:4]}/{n}"); f.quit()
-        for i in z.infolist():
-            part = re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]
-            if part == "anu": print(ym, "cancelled", len(X := {(r["DFANOPRE"], r["DDNUME_CORRE_PUBLICO"]) for r in rows(z, i.filename) if r.get("DDNUME_CORRE_PUBLICO")}), "of them known", len(X & set(I)), flush=True); continue
-            D = I if part == "ing" else M.setdefault(ym, {})
-            for r in rows(z, i.filename):
-                d = D.setdefault((r["DDANO_PRESE"], r["DDNUME_CORRE_PUBLICO"]), [r["DDFECH_INGSI"], r["DDTIPO_REGI"], hash(r.get("DDDNOMBRE")), 0.0, 0, ym]); d[3] += float(r.get("DDVAD_INCR") or 0); d[4] += 1
-        print(ym, "came in, so far", len(I), "changed", len(M.get(ym, {})), flush=True)
-    for d in I.values(): day[(d[0], d[1], d[2])].add(round(d[3]))
-    for ym, D in M.items():
-        c = collections.Counter()
+        elif e.tag.startswith("ROW") and not e.tag.startswith("ROWSET"): yield {c.tag: (c.text or "").strip() for c in e}; e.clear(); root[-1].clear() if len(root) else None
+def month_files(f, y): return {x[2:8]: f"{ROOT}/{y}/{x}" for x, d, _ in listing(f, f"{ROOT}/{y}") if not d and re.fullmatch(r"(?i)dm\d{6}\.zip", x)}
+def rut(kind, x):   # the tax number of a business: document type 4, twelve digits, check digit right. An identity card (type 2) or a passport (6) is never kept
+    if kind != "4" or not re.fullmatch(r"\d{12}", x) or not "01" <= x[:2] <= "22": return ""
+    c = -sum(int(a) * b for a, b in zip(x, (4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2))) % 11; return x if c == int(x[11]) else ""
+PERSONS = re.compile(r"\b(DE HECHO|CONYUGAL|CONDOMINIO|SUCESION|SUCESORES)\b|\b(DE|DA) S ?A$"); KNOWN = {}
+def is_firm(n):
+    if n not in KNOWN: KNOWN[n] = firm(n) and not PERSONS.search(" ".join(norm(n)))
+    return KNOWN[n]
+def num(x):
+    try: return float((x or "0").replace(",", "."))
+    except ValueError: return 0.0
+def month(z):   # the three files of one month as short lines, and the counts
+    st = collections.Counter(); out = []; firms, others = set(), set(); N = {re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]: i.filename for i in z.infolist()}
+    if not {"ing", "mod", "anu"} <= set(N): st["a file is missing"] += 1
+    for part, mark in (("ing", "I"), ("mod", "M")):
+        D = {}; first = part == "ing"
+        for r in rows(z, N[part]) if part in N else ():
+            q = f"{r.get('DDANO_PRESE')}-{r.get('DDNUME_CORRE_PUBLICO')}"; flow = {"I": "import", "E": "export"}.get(r.get("DDTIPO_REGI")); st["lines"] += 1
+            if q not in D:
+                nm = clean(r.get("DDDNOMBRE")); st["longest name"] = max(st["longest name"], len(nm)); D[q] = None
+                if not flow: st["in transit" if r.get("DDTIPO_REGI") == "T" else "of no known kind"] += first
+                elif not is_firm(nm): st["of traders left out"] += first; others.add(nm)
+                else: t = rut(r.get("DDTIPO_DOCUM"), r.get("DDLIBR_TRIBU") or ""); st["without a tax number"] += not t; D[q] = ((r.get("DDFECH_INGSI") or "")[:10], flow, t, nm, {}); firms.add(t or nm)
+            if D[q]:
+                a = D[q][4].setdefault((r.get("DDPART_NANDI") or "", r.get("DDPAIS_ORIGE") or "", r.get("DDPUER_EMBAR") or ""), [0.0, 0.0]); v = num(r.get("DDVAD_INCR")); a[0] += v; a[1] += num(r.get("DDPESO_NETO")); st["lines without a value"] += not v
+                if first: st[flow + " million dollars"] += v / 1e6
+        st["came in" if first else "changed"] += len(D)
         for q, d in D.items():
-            o = I.get(q); w = d[0][:7] if d[0][:7] >= f"{a[:4]}-{a[4:]}" else "older"
-            c[(w, d[1], "number known" if o else "number not known", ("same trader, day" if (o[2], o[0]) == (d[2], d[0]) else "other trader or day") if o else ("same trader, day and value under another number" if round(d[3]) in day.get((d[0], d[1], d[2]), ()) else "same trader and day" if (d[0], d[1], d[2]) in day else "no trace"))] += 1
-        print("changed in", ym, c.most_common(40), flush=True)
+            if d: out.append([mark, q, *d[:4], [[*k, round(a[0], 2), round(a[1], 1)] for k, a in d[4].items()]]); st[d[1]] += first
+            elif not first: out.append(["X", q])
+    for r in rows(z, N["anu"]) if "anu" in N else ():
+        if r.get("DDNUME_CORRE_PUBLICO"): out.append(["X", f"{r.get('DFANOPRE')}-{r['DDNUME_CORRE_PUBLICO']}"]); st["cancelled"] += 1
+    return out, st, firms, others
+def show(ym, st, firms, others): print(ym, {k: round(v) for k, v in st.items()}, "| firms", len(firms), "| traders left out, possibly private persons", len(others), flush=True)
+def test(ym):
+    f = connect(); z = fetch(f, month_files(f, ym[:4])[ym]); f.quit(); out, *c = month(z); show(ym, *c)
+    print("lines that would be saved", len(out), f"{len(gzip.compress(json.dumps(out).encode())) / 1e6:.1f} MB; product digits", collections.Counter(len(i[0]) for x in out if x[0] != "X" for i in x[6]).most_common(5))
+def collect(months):
+    H = json.loads(store.get("oe/uy-dua/held.json") or b"{}"); Y = {}; have = {}
+    def ended(ym): y, m = int(ym[:4]), int(ym[4:]); return str(datetime.date(y + m // 12, m % 12 + 1, 2))
+    if not store.get("oe/uy-dua/countries.json"):
+        f = connect(); z = fetch(f, f"{CODES}/rgpais.zip"); f.quit(); C = {r["RGPAIS"]: [r.get("RGPAISISO") or "", clean(r.get("RGPAISDSC"))] for r in rows(z, z.namelist()[0]) if r.get("RGPAISFCFI", "") > "2026"}
+        store.put("oe/uy-dua/countries.json", json.dumps(C, ensure_ascii=False).encode()); print("countries", len(C), flush=True)
+    for ym in months:
+        if H.get(ym, "") >= ended(ym): print(ym, "already held", flush=True); continue
+        f = connect()
+        if ym[:4] not in have: have[ym[:4]] = month_files(f, ym[:4])
+        if ym not in have[ym[:4]]: print(ym, "not on the server", flush=True); f.quit(); continue
+        z = fetch(f, have[ym[:4]][ym]); f.quit(); out, st, firms, others = month(z); show(ym, st, firms, others)
+        if len(out) < 5000 and ended(ym) <= time.strftime("%Y-%m-%d"): raise SystemExit(f"{ym}: only {len(out)} lines, not saved")
+        save(f"oe/uy-dua/{ym}.jl.gz", out); H[ym] = time.strftime("%Y-%m-%d", time.gmtime()); store.put("oe/uy-dua/held.json", json.dumps(H).encode())
+        y = Y.setdefault(ym[:4], [collections.Counter(), set(), set()]); st.pop("longest name", 0); y[0] += st; y[1] |= firms; y[2] |= others
+    for y, c in sorted(Y.items()): show("year " + y, *c)
 if __name__ == "__main__":
-    A = sys.argv[1:]
+    A = sys.argv[1:]; T = datetime.date.today(); P = T.replace(day=1) - datetime.timedelta(days=1)
     if A[:1] == ["look"]: look()
-    elif A[:1] == ["test"]: test(A[1] if len(A) > 1 else time.strftime("%Y%m", time.gmtime(time.time() - 40 * 86400)))
-    elif A[:1] == ["cross"]: cross(A[1], A[2])
-    else: raise SystemExit("not yet")
+    elif A[:1] == ["test"]: test(A[1] if len(A) > 1 else f"{P:%Y%m}")
+    elif A[:1] == ["newest"]: collect([f"{P:%Y%m}", f"{T:%Y%m}"])
+    elif A and all(re.fullmatch(r"20[12]\d", a) for a in A): collect([f"{y}{m:02d}" for y in A for m in range(1, 13) if f"{y}{m:02d}" <= f"{T:%Y%m}"])
+    else: raise SystemExit("look, test [YYYYMM], newest, or years")
