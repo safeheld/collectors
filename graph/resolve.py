@@ -163,7 +163,7 @@ def pass3():
     global FOREIGN, LREG; FOREIGN, LREG = foreign, lei_reg; import gc; gc.freeze()   # shared with the four workers, not copied
     from multiprocessing import get_context
     F = Writer("resolve-foreign-v1", ["links"]); fs = collections.Counter()
-    HOME = ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1", "ru-v1", "live-v1", "reg9-v1", "in-v1", "in2-v1", "lt-v1", "ge-v1", "krins-v1", "reg3-v1", "contracts-v1", "eucoh-v1", *buying())
+    HOME = ("ee-v1", "no-v1", "fi-v1", "lv-v1", "uk-v1", "fr-v1", "cz-v1", "au-v1", "ca-v1", "se-v1", "ch-v1", "sk-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "ua-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "reg4-v1", "reg5-v1", "ru-v1", "live-v1", "reg9-v1", "in-v1", "in2-v1", "lt-v1", "ge-v1", "krins-v1", "reg3-v1", "contracts-v1", "eucoh-v1", "cnlisted-v1", "cnplant-v1", "cnepr-v1", "ar-trade-v1", "co-trade-v1", "co-imports-v1", "pe-trade-v1", "reg2-v1", "more-v1", *buying())
     with get_context("fork").Pool(4) as pool:   # four files at a time: one after another took an hour and a half
         for t, st, L, sev in pool.imap(_numbered, [(b, i) for b in HOME for i in range(NS)], chunksize=2):
             fs.update(st)
@@ -175,10 +175,12 @@ def pass3():
             x = line[line.find('"bid":"') + 7:][:19] if line else None
             if x not in M: continue
             e = json.loads(line); c, rid, cand = M[x]; k = nkey(c, e.get("name")); same = [y for y, nm in cand if k and nkey(c, nm) == k]
-            if e.get("kind") != "company" or len(same) != 1 or same[0] == x: fs["lei_several_not_settled"] += 1; continue
-            fs[f"lei_joined_by_number_and_name_{c}"] += 1; M.pop(x)
-            l = {"from": same[0], "to": x, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97, "method": "lei_registry_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": rid}}
-            F.put("links", same[0], l); F.put("links", x, l)
+            same = [y for y in same if y != x]
+            if e.get("kind") != "company" or not 1 <= len(same) <= 12: fs["lei_several_not_settled"] += 1; continue
+            fs[f"lei_joined_by_number_and_name_{c}"] += 1; fs["of_which_two_or_more_LEIs_of_one_company"] += len(same) > 1; M.pop(x)
+            for y in same:   # one number and one name: every LEI issued to it is the same company (ZTE holds two)
+                l = {"from": y, "to": x, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.97, "method": "lei_registry_number", "ev": {"src": "buckingham-resolver", "seen": time.strftime("%Y-%m-%d"), "id": rid}}
+                F.put("links", y, l); F.put("links", x, l)
     F.close(dict(fs))
 
 # Pass 4: a company also registered abroad (a Norwegian branch unit, a foreign company filing with the SEC) joined to its own home register:
