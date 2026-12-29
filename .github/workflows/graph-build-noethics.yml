@@ -1,6 +1,6 @@
 name: Graph build, opinions of Norway's Council on Ethics
 # the Council's own site; after a build that writes, run "Graph resolve, companies named by conduct sources" so that new names are joined
-on: { workflow_dispatch: { inputs: { mode: { default: 'test', description: 'test: only count, write nothing; empty: write' } } }, schedule: [{ cron: "41 7 * * 1" }] }
+on: { workflow_dispatch: { inputs: { mode: { default: 'test', description: 'test: only count, write nothing; write: write' } } }, schedule: [{ cron: "41 7 * * 1" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
