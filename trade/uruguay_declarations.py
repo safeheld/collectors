@@ -64,8 +64,27 @@ def test(ym):   # counts only: how the later files change the first one, whether
     b = [(G["mod"][q], G["ing"][q]) for q in G["mod"] if q in G["ing"]]; print("changed declarations also in the first file", len(b), "lines, new over old", collections.Counter(round(x[0] / y[0], 1) for x, y in b).most_common(8), "value, new over old", collections.Counter(round(x[1] / y[1], 1) if y[1] else None for x, y in b).most_common(8), "same trader", sum(x[3] == y[3] for x, y in b))
     print("changed declarations not in the first file", collections.Counter((q[0], v[2]) for q, v in G["mod"].items() if q not in G["ing"]).most_common(12))
     print("tax base stated in dollars over (customs value and duties)", tax.most_common(12)); print("sign of a firm", signs.most_common(60)); print("no sign", no.most_common(40), flush=True)
+def cross(a, b):   # do the changed declarations of month b carry the numbers they had when they came in, in month a or b? counts only
+    I, M = {}, {}; day = collections.defaultdict(set)
+    for ym in (a, b):
+        f = connect(); n = [x for x, _, _ in listing(f, f"{ROOT}/{ym[:4]}") if x.lower() == f"dm{ym}.zip"][0]; z = fetch(f, f"{ROOT}/{ym[:4]}/{n}"); f.quit()
+        for i in z.infolist():
+            part = re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]
+            if part == "anu": print(ym, "cancelled", len(X := {(r["DFANOPRE"], r["DDNUME_CORRE_PUBLICO"]) for r in rows(z, i.filename) if r.get("DDNUME_CORRE_PUBLICO")}), "of them known", len(X & set(I)), flush=True); continue
+            D = I if part == "ing" else M.setdefault(ym, {})
+            for r in rows(z, i.filename):
+                d = D.setdefault((r["DDANO_PRESE"], r["DDNUME_CORRE_PUBLICO"]), [r["DDFECH_INGSI"], r["DDTIPO_REGI"], hash(r.get("DDDNOMBRE")), 0.0, 0, ym]); d[3] += float(r.get("DDVAD_INCR") or 0); d[4] += 1
+        print(ym, "came in, so far", len(I), "changed", len(M.get(ym, {})), flush=True)
+    for d in I.values(): day[(d[0], d[1], d[2])].add(round(d[3]))
+    for ym, D in M.items():
+        c = collections.Counter()
+        for q, d in D.items():
+            o = I.get(q); w = d[0][:7] if d[0][:7] >= f"{a[:4]}-{a[4:]}" else "older"
+            c[(w, d[1], "number known" if o else "number not known", ("same trader, day" if (o[2], o[0]) == (d[2], d[0]) else "other trader or day") if o else ("same trader, day and value under another number" if round(d[3]) in day.get((d[0], d[1], d[2]), ()) else "same trader and day" if (d[0], d[1], d[2]) in day else "no trace"))] += 1
+        print("changed in", ym, c.most_common(40), flush=True)
 if __name__ == "__main__":
     A = sys.argv[1:]
     if A[:1] == ["look"]: look()
     elif A[:1] == ["test"]: test(A[1] if len(A) > 1 else time.strftime("%Y%m", time.gmtime(time.time() - 40 * 86400)))
+    elif A[:1] == ["cross"]: cross(A[1], A[2])
     else: raise SystemExit("not yet")
