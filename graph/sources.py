@@ -36,7 +36,7 @@ SOURCES = {
     "jpnotice-v1": ("Company profiles on Japanese companies' own websites: representative directors of today and the web address", "JP", P), "krnotice-v1": ("Notices Korean companies must show on their own websites: representative, business number and web address", "KR", P),
     "trnotice-v1": ("Notices larger Turkish companies must publish on their own websites: trade name, registration number and board", "TR", P),
     "usfunds-v1": ("Securities and Exchange Commission, United States, Form ADV: private funds of every country, their adviser, general partner and directors", "*", P),
-    "cnlisted-v1": ("China: yearly reports and notices that listed companies file on the regulator's disclosure site: directors, owners, final controllers and companies of the group", "CN", P),
+    "cnfut-v1": ("China Futures Association: futures companies, their shareholders and managers", "CN", P), "cnlisted-v1": ("China: yearly reports and notices that listed companies file on the regulator's disclosure site: directors, owners, final controllers and companies of the group", "CN", P),
     "wdlead-v1": ("Wikidata: leaders, owners and parents of large companies (edited by volunteers, not an official register)", "*", P),
     **{f"usorgx-v1-{i}": ("OpenData.org, American organisations put together from public filings (not a register)", "US", R) for i in range(8)},
     **{f"uspeople-v1-{i}": ("OpenData.org, executives of American organisations as that file lists them (not a register, not stated to be owners)", "US", R) for i in range(8)},
