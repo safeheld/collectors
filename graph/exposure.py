@@ -150,7 +150,7 @@ def write_export(F, T, S, P, raw, level, blocked, pb, ties, people, canon, told,
         by_no = np.array(sorted({root(num(b)) for b, L in ties.items() if b.startswith("co_") and any(h == "official number" for _, h, _ in L.values())}), "u8")
         f1 = np.array([x if p else root(x) for x, p in zip(F0.tolist(), P0.tolist())], "u8"); t1 = np.array([root(x) for x in T0.tolist()], "u8"); k = f1 != t1; sure = set()
         if k.any(): lone = rule(*once(f1[k], t1[k], S0[k], P0[k]), by_no, pb)[0]; sure = {of.get(m, m) for m in LOOK if root(m) in lone}
-        alone = rule(F, T, S, P, np.array(sorted(x for x, L in at_top.items() if any(v[0] in EXPORT_ONLY for v in L.values())), "u8"), np.zeros(0, "u8"))[0]   # reached by the two Commerce lists without the Treasury's
+        com_top = {x for x, L in at_top.items() if any(v[0] in EXPORT_ONLY for v in L.values())}; none = np.zeros(0, "u8"); alone, com_all = rule(F, T, S, P, np.array(sorted(com_top), "u8"), none)   # reached by the two Commerce lists without the Treasury's
         print("joins on a number read; reached on numbers alone", len(sure), flush=True)
         told = sorted(set(told) | {"uk-v1"}); C = collections.defaultdict(list)
         for r in pool.imap_unordered(cards, [(b, i) for b in told for i in range(NS)], chunksize=8):
@@ -161,17 +161,19 @@ def write_export(F, T, S, P, raw, level, blocked, pb, ties, people, canon, told,
             for n in p["names"]:
                 k = X.stem(c, n)
                 if k[0]: listed_names.setdefault((c, k[0]), set()).add(k[1])
-    def ways(x, seen):   # the listed parties at the top, and the way there
+    by_com = collections.defaultdict(list)   # the same for the Commerce lists alone: a parent that is only on the Treasury's list may itself be owned by a party on the Entity List
+    for i in np.flatnonzero(~P & np.isin(F, com_all) & np.isin(T, np.array(sorted(alone), "u8"))): by_com[int(T[i])].append((float(S[i]), int(F[i]), False))
+    def ways(x, seen, by, level, top):   # the listed parties at the top, and the way there
         out = []
         for s, f, p in sorted(by.get(x, ()), reverse=True):
             if f in seen: continue
-            if (f in people if p else f in at_top): out.append([(name(f, p), s)])
-            elif not p and level.get(f, 99) < level.get(x, 0): out += [[*t, (name(f), s)] for t in ways(f, seen | {f})[:6]]
+            if (f in people if p else f in top): out.append([(name(f, p), s)])
+            elif not p and level.get(f, 99) < level.get(x, 0): out += [[*t, (name(f), s)] for t in ways(f, seen | {f}, by, level, top)[:6]]
         return out
     W = None if dry else Writer("exposure-export-v1", ["links"]); T1 = collections.defaultdict(collections.Counter)
     if W: W.allow_shrink = True
     for x, step in level.items():
-        b = name(x); G = ways(x, {x}); R = C.get(x, []); own = collections.Counter(c for c, o, _, _ in R if c and o) or collections.Counter(c for c, *_ in R if c); c = own.most_common(1)[0][0] if own else None
+        b = name(x); G = ways(x, {x}, by_com, alone, com_top) if x in alone else []; G += [g for g in ways(x, {x}, by, level, at_top) if g not in G]; R = C.get(x, []); own = collections.Counter(c for c, o, _, _ in R if c and o) or collections.Counter(c for c, *_ in R if c); c = own.most_common(1)[0][0] if own else None
         if not G: st["no way shown"] += 1; continue
         if c == "US": st["left out: a company of the United States, and the rule speaks of foreign companies"] += 1; continue
         up = {}
