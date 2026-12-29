@@ -26,7 +26,7 @@ lei_bid, names, names_lei, names_us, lei_num = {}, Names(), Names(), {}, {}
 NUM = {"SK": "SK-ICO", "CZ": "CZ-ICO", "EE": "EE-REG", "LV": "LV-REG", "NO": "NO-ORG", "FI": "FI-YTUNNUS", "FR": "FR-SIREN", "BR": "BR-CNPJ"}
 def number_bids(r):
     c = (r.get("country") or "")[:2].upper(); ref = re.sub(r"[^A-Z0-9]", "", (r.get("reference") or "").upper())
-    if r.get("register") in ("EBA Central Register", "Banco Central do Brasil authorised institutions") and c in NUM and ref:
+    if r.get("register") in ("EBA Central Register", "Banco Central do Brasil authorised institutions", "Securities Commission of Brazil registered participants") and c in NUM and ref:
         v = f"{ref[:-1]}-{ref[-1]}" if c == "FI" else ref.zfill(8) if c in ("SK", "CZ", "BR", "EE") else ref
         return [company_bid(NUM[c], v)]
     m = re.search(r"\bCRD (\d+)", r.get("reference") or "")
