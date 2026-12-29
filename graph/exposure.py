@@ -117,14 +117,10 @@ def main(only, export=False, dry=False):
         if W: W.put("links", b, rec); W.put("links", root, rec)
         st["companies"] += 1; st[f"step_{step}"] += 1; st["several_listed_owners"] += len({g[0][0] for g in G}) > 1; st["list_" + str(t[0][2])] += 1
     st["listed_companies"] = len(listed); st["listed_people_with_an_official_number"] = len(people); W and W.close(dict(st)); print(dict(st), flush=True)
-def same(t):   # the joins between records of the companies looked at, and whether each rests on a number
-    b, i = t; d = store.get(f"src/graph/{b}/links/{i:03d}.jl.gz"); t = gzip.decompress(d).decode() if d else ""; out = []
-    if '"same_as"' not in t: return out
-    for line in t.split("\n"):
-        if '"same_as"' not in line: continue
-        l = json.loads(line); f, o = l.get("from") or "", l.get("to") or ""
-        if l.get("type") == "same_as" and l.get("method") in NUMBER and f[:3] == o[:3] == "co_" and num(f) in LOOK and num(o) in LOOK: out.append((num(f), num(o)))
-    return out
+def same(t):   # the joins between records of the companies looked at that rest on a number
+    a = groups._file(t)[1].get("co_")
+    if a is None: return []
+    F, T, M = a; k = np.isin(M, [groups.MN[m] for m in NUMBER]) & np.isin(F, LOOKS); k[k] = np.isin(T[k], LOOKS); return list(zip(F[k].tolist(), T[k].tolist()))
 def cards(t):   # country, standing and name of the companies looked at
     b, i = t; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz"); out = []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
@@ -133,7 +129,7 @@ def cards(t):   # country, standing and name of the companies looked at
         out.append((int(line[11:27], 16), c, own, bool(e.get("ended") or e.get("dissolved")), [x for x in (e.get("name"), e.get("name_full"), e.get("name_en")) if x]))
     return out
 def write_export(F, T, S, P, raw, level, blocked, pb, ties, people, canon, told, dry):
-    global LOOK
+    global LOOK, LOOKS
     import export_names as X; lead = lambda b: canon.get(b, b); st = collections.Counter(); day = time.strftime("%Y-%m-%d"); name = lambda x, p=False: ("pe_" if p else "co_") + f"{x:016x}"; lv = np.array(sorted(level), "u8")
     at_top = collections.defaultdict(dict)   # leading record -> the listings it stands on
     for b, L in ties.items():
@@ -142,7 +138,7 @@ def write_export(F, T, S, P, raw, level, blocked, pb, ties, people, canon, told,
     for i in np.flatnonzero(on & np.isin(T, lv)): by[int(T[i])].append((float(S[i]), int(F[i]), bool(P[i])))
     # the same calculation once more on numbers alone: listed parties tied by an official number, and records joined to each other by an official number
     F0, T0, S0, P0, FL, TL = raw; near = np.isin(TL, lv) & np.where(P0, np.isin(FL, pb), np.isin(FL, blocked)); F0, T0, S0, P0 = F0[near], T0[near], S0[near], P0[near]
-    K, L = canon.arrays("co_"); tops = np.array(sorted(at_top), "u8"); mem = np.isin(L, np.union1d(lv, tops)); of = dict(zip(K[mem].tolist(), L[mem].tolist())); LOOK = set(of) | set(level) | set(at_top) | set(F0[~P0].tolist()) | set(T0.tolist()); par = {}
+    K, L = canon.arrays("co_"); tops = np.array(sorted(at_top), "u8"); mem = np.isin(L, np.union1d(lv, tops)); of = dict(zip(K[mem].tolist(), L[mem].tolist())); LOOK = set(of) | set(level) | set(at_top) | set(F0[~P0].tolist()) | set(T0.tolist()); LOOKS = np.array(sorted(LOOK), "u8"); par = {}; print("reached", len(level), "records looked at", len(LOOK), flush=True)
     def root(x):
         while par.get(x, x) != x: x = par[x]
         return x
@@ -155,6 +151,7 @@ def write_export(F, T, S, P, raw, level, blocked, pb, ties, people, canon, told,
         f1 = np.array([x if p else root(x) for x, p in zip(F0.tolist(), P0.tolist())], "u8"); t1 = np.array([root(x) for x in T0.tolist()], "u8"); k = f1 != t1; sure = set()
         if k.any(): lone = rule(*once(f1[k], t1[k], S0[k], P0[k]), by_no, pb)[0]; sure = {of.get(m, m) for m in LOOK if root(m) in lone}
         alone = rule(F, T, S, P, np.array(sorted(x for x, L in at_top.items() if any(v[0] in EXPORT_ONLY for v in L.values())), "u8"), np.zeros(0, "u8"))[0]   # reached by the two Commerce lists without the Treasury's
+        print("joins on a number read; reached on numbers alone", len(sure), flush=True)
         told = sorted(set(told) | {"uk-v1"}); C = collections.defaultdict(list)
         for r in pool.imap_unordered(cards, [(b, i) for b in told for i in range(NS)], chunksize=8):
             for x, *c in r: C[of.get(x, x)].append(c)

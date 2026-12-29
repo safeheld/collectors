@@ -1,11 +1,12 @@
 name: Graph export control exposure
 # The US export rule on companies owned 50% or more by listed parties: first which company each listed party is, then what those companies own
 on:
-  workflow_dispatch: { inputs: { mode: { default: "", description: "count: read and count, save nothing" } } }
+  workflow_dispatch: { inputs: { mode: { default: "", description: "count: read and count, save nothing" }, only: { default: "", description: "export: the parents are tied already" } } }
   push: { branches: [main], paths: ["graph/exposure.py", "graph/export_names.py", ".github/workflows/graph-exposure-export.yml"] }
 permissions: { contents: read, id-token: write }
 jobs:
-  export:
+  parents:
+    if: inputs.only != 'export'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -13,5 +14,13 @@ jobs:
       - run: pip install -q --break-system-packages numpy pypinyin
       - env: { MODE: "${{ inputs.mode }}" }
         run: python3 -u graph/export_names.py $MODE
+  export:
+    needs: parents
+    if: ${{ !cancelled() && needs.parents.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy pypinyin
       - env: { MODE: "${{ inputs.mode }}" }
         run: python3 -u graph/exposure.py export $MODE
