@@ -28,6 +28,7 @@ def _registered(t):
         if e.get("kind") != "company" or not e.get("ids") or t[0] == "de-v1" and str(e.get("status")).startswith("Removed") or abroad(e) == 1: continue
         for nm in {e.get("name"), e.get("name_en")} - {None}:
             lei = abroad(e) == 2 or (e.get("ev") or {}).get("src") == "gleif"
+            if lei and re.search(r"inactive|annulled|merged|duplicate|retired", str(e.get("status") or ""), re.I): continue   # an LEI record of a company that has ended is no rival for the name of the one that stands
             for k, f in stems((e.get("country") or "")[:2].upper(), nm):
                 if k in NEED: out.append((k, f, e["bid"], lei))
                 k = tight(k)
@@ -36,7 +37,7 @@ def _registered(t):
 def pass1():
     global reg, reg_lei, todo
     reg, reg_lei, todo = Names(), Names(), []
-    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "reg4-v1", "reg5-v1", "reg6-v1", "reg7-v1", "reg8-v1", "reg9-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "ru-v1", "live-v1", "in-v1", "us2-v1"]
+    REG_BUILDS = ["uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "us-v1", "reg2-v1", "reg3-v1", "reg4-v1", "reg5-v1", "reg6-v1", "reg7-v1", "reg8-v1", "reg9-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3", "jp-v1", "es-v1", "mx-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "icij-v1", "more-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "ru-v1", "live-v1", "in-v1", "in2-v1", "lt-v1", "ge-v1", "us2-v1"]
     # 1) everything named without a usable number: foreign owners and trade buyers, from every build that has them
     from multiprocessing import get_context
     ctx = get_context("fork"); tasks = lambda bs: [(b, i) for b in bs for i in range(NS)]

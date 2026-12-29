@@ -37,7 +37,7 @@ DEAD = re.compile(r"inactive|dissol|terminat|forfeit|withdraw|merg|cancel|delinq
 want = {b for r in rows for b in number_bids(r)}; have_num = set()
 US = {"PENNSYLVANIA": "PA", "NEW YORK": "NY", "TEXAS": "TX", "COLORADO": "CO", "CONNECTICUT": "CT", "OREGON": "OR"}
 num = lambda c, x: (c, re.sub(r"[^A-Z0-9]", "", str(x).upper()).lstrip("0C" if c == "IE" else "0"))
-BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "usfin-v1", "reg3-v1", "reg5-v1", "reg2-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
+BUILDS = ("uk-v1", "fr-v1", "ee-v1", "no-v1", "fi-v1", "lv-v1", "cz-v1", "se-v1", "ch-v1", "sk-v1", "au-v1", "ca-v1", "jp-v1", "mx-v1", "es-v1", "ww-v1", "ro-v1", "co-v1", "pl-v1", "cysi-v1", "de-v1", "ua-v1", "ecmd-v1", "do-v1", "mn-v1", "hk-v1", "dk-v1", "usfin-v1", "reg3-v1", "reg5-v1", "reg2-v1", "reg4-v1", "reg6-v1", "reg7-v1", "reg8-v1", "reg9-v1", "lt-v1", "ge-v1", "in-v1", "in2-v1", "more-v1", "us-v1", "br-v1-0", "br-v1-1", "br-v1-2", "br-v1-3")
 def scan(t):   # one shard of one register: what it says about the names and numbers wanted
     b, kind, i = t; d = store.get(f"src/graph/{b}/{kind}/{i:03d}.jl.gz"); out = []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
@@ -52,6 +52,7 @@ def scan(t):   # one shard of one register: what it says about the names and num
         ab = abroad(r)
         if ab == 1: continue
         c = (r.get("country") or "")[:2].upper(); gl = ab == 2 or (r.get("ev") or {}).get("src") == "gleif"
+        if gl and not ab and re.search(r"inactive|annulled|merged|duplicate|retired", str(r.get("status") or ""), re.I): continue   # an old LEI record of a company that has ended is no rival for the name of the one that stands
         for nm in {r.get("name"), r.get("name_en")} - {None}:
             k = key(c, nm)
             if gl and not ab and len(r["ids"]) > 1: out.append(("G", num(c, r["ids"][1].partition(":")[2]), r["bid"], k))   # LEI holders by their own national number, kept with the name as a cross-check
@@ -74,7 +75,7 @@ with get_context("fork").Pool(int(os.environ.get("POOL") or 4), maxtasksperchild
                 (names_lei if x[0] == "E" else names).load(*x[1], lead(x[2]))                   # national register first, LEI record only as fallback
 print("index: LEIs", len(lei_bid), "names", len(names.d), "US names", len(names_us), "numbers", len(have_num), flush=True)
 LEI = re.compile(r"\b([A-Z0-9]{18}[0-9]{2})\b")
-W = Writer("licences-v1", ["entities", "ids", "links"]); st = collections.Counter(); regs = set()
+W = Writer("licences-v1", ["entities", "ids", "links"]); st = collections.Counter(); regs = set(); told = set()
 for r in rows:
     c = (r.get("country") or "")[:2].upper(); ref = (r.get("reference") or "").strip()
     reg = company_bid("REGULATOR", r["register"])
@@ -92,9 +93,12 @@ for r in rows:
         if x and x[1] and k and x[1].split("|")[1].split()[0] == k.split("|")[1].split()[0]: holder, method, conf, t = x[0], "lei_registry_number", 0.97, x[0]
         lg = names_lei.find(c, r.get("name")) if nat is None else None; t = t or nat or (lg[0] if lg else None)
         if t and not holder: holder, method, conf = t, "country+exact_legal_name_unique", 0.8
-    if holder: st["joined_" + method] += 1
-    else:
-        holder = company_bid("LICENSEE", r["key"]); method, conf = "register_record", 1.0; st["own_record"] += 1
+    if holder: st["joined_" + method] += 1; st["joined, " + c] += 1; en = det.get("name_en")
+    if holder and en and method == "registration_number" and norm(en) != norm(r.get("name")) and (holder, en) not in told:   # the regulator's own English name of the firm, by the company's number: a further name to find it by
+        told.add((holder, en)); st["English names from the regulator"] += 1
+        W.put("entities", holder, {"bid": holder, "kind": "company", "name": en, "alias": "other" if re.search("[A-Za-z]{3}", r.get("name") or "") else "en", "legal": r.get("name"), "country": c or None, "ev": {"src": "buckingham-licence-register", "register": r["register"], "url": r.get("source_url")}})
+    if not holder:
+        holder = company_bid("LICENSEE", r["key"]); method, conf = "register_record", 1.0; st["own_record"] += 1; st["own record, " + c] += 1
         W.put("entities", holder, {"bid": holder, "kind": "company", "name": r.get("name"), "country": c or None, "identity": "unresolved",
                                    "address": r.get("address") or None, "ev": {"src": "buckingham-licence-register", "register": r["register"]}})
     l = {"from": holder, "to": reg, "type": "holds_licence", "licence_type": r.get("licence_type"), "reference": ref or None,
@@ -105,4 +109,4 @@ for r in rows:
         x = person_bid(f"LICENCE-LOCAL:{holder}|{' '.join(sorted(norm(det['person'])))}"); o = {"from": x, "to": holder, "type": "officer_of", "role": det["person_role"][:80], "status": "active", "basis": "source_states", "conf": 0.8, "method": "unresolved_local", "ev": l["ev"]}
         W.put("entities", x, {"bid": x, "kind": "person", "name": det["person"], "method": "unresolved_local"}); W.put("links", x, o); W.put("links", holder, o); st["people who represent a firm"] += 1
     W.put("links", holder, l)   # kept with the firm only: one regulator can have tens of thousands
-W.close({"licences": len(rows), "regulators": len(regs), **dict(st)})
+print("licences", len(rows), dict(st.most_common(90)), flush=True); W.close({"licences": len(rows), "regulators": len(regs), **dict(st)})
