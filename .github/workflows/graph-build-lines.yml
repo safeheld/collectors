@@ -25,4 +25,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo fallocate -l 12G /swapbig && sudo chmod 600 /swapbig && sudo mkswap /swapbig >/dev/null && sudo swapon /swapbig
-      - run: set -o pipefail; pip install -q --break-system-packages numpy openpyxl pyxlsb pycountry && python3 graph/build_${{ matrix.what }}.py ${{ inputs.mode }} | grep -v '^  row'
+      - run: set -o pipefail; pip install -q --break-system-packages numpy openpyxl pyxlsb pycountry && python3 graph/${{ matrix.what == 'cnpower' && 'count_cnpower' || format('build_{0}', matrix.what) }}.py ${{ inputs.mode }} | grep -v '^  row'
