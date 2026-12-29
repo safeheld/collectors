@@ -1,6 +1,5 @@
 """resolve-usorg-v1: an American organisation of OpenData.org's free file (usorg-v1, no register) that carries an official number (LEI, SEC number, health care provider number, federal supplier number) tied to our own record that carries the same number in the same register.
-Joined only where ALL of these hold: the number belongs to exactly one company of ours; the names agree (today's, trading or former name; the legal form does not contradict it), and only for a kind of number that passed the check by hand (PASSED);
-a kind in NONAME is joined on the number alone; and the two do not already stand with two different numbers of one register. Never a person. Buckingham inference, labelled as such. Prints counts only.
+Joined only where ALL of these hold: the number belongs to exactly one company of ours; the names agree (today's or a former legal name; the legal form does not contradict it; a kind in NONAME needs no such agreement); the places agree (website, postcode, town, or state for a name with its legal form); the kind of number passed the check by hand (PASSED); and the two do not already stand with two different numbers of one register. Never a person. Buckingham inference, labelled as such. Prints counts only.
 Usage: resolve_usorg.py part <j> <n> | join <n> [count | sample] | raw     part: finds the records that carry the numbers. count: writes nothing. sample: counts, and keeps pairs chosen at random (fixed seed) in our own closed storage (src/check/) to be read by hand.
 raw: which kinds of number the free file itself gives, in one file in 25."""
 import collections, gzip, hashlib, io, json, os, re, sys
@@ -8,7 +7,7 @@ import numpy as np
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *
 from legalname import legal
-from states import ST
+from thinkit import place, states, US_FORM
 KINDS = ("LEI", "SEC-CIK", "US-NPI", "US-UEI"); PASSED, NONAME = {"LEI", "SEC-CIK", "US-NPI", "US-UEI"}, {"LEI"}; METH = {"LEI": "usorg_lei", "SEC-CIK": "usorg_sec_number+name", "US-NPI": "usorg_npi+name", "US-UEI": "usorg_uei+name"}
 OUT = "src/check/usorg-num"; SEED = 20261229; DAY = time.strftime("%Y-%m-%d"); ME = "resolve-usorg-v1"
 SKIP = re.compile(r"resolve-|[a-z]{2}-one-|[a-z]{2}-trader-|usshops|mxshops|krshops|krsell|udyam|coshops|exposure|news|address-|usorgx-"); MINE = re.compile(r"usorg-v1-\d")
@@ -18,7 +17,7 @@ IDR = re.compile(r'"id": ?"((?:LEI|SEC-CIK|US-NPI|US-UEI):[^"]+)", ?"bid": ?"(co
 def tidy(x): a, _, v = x.partition(":"); v = v.strip().upper(); return f"{a}:{v.lstrip('0') if a == 'SEC-CIK' else v}"
 def read(b, k, i): d = store.get(f"src/graph/{b}/{k}/{i:03d}.jl.gz") if f"src/graph/{b}/{k}/{i:03d}.jl.gz" in have else None; return gzip.decompress(d).decode() if d else ""
 def wanted(t): return np.unique(np.array([h64(tidy(m[1])) for m in IDR.finditer(read(t[0], "ids", t[1]))], dtype="u8"))
-def slim(b, e): return {k: v for k, v in {"b": b, "src": (e.get("ev") or {}).get("src"), "kind": e.get("kind"), "one": e.get("one_person"), "name": e.get("name"), "trade": e.get("trading_name"), "former": e.get("former_names"), "local": e.get("name_local"), "en": e.get("name_en"), "country": e.get("country"), "region": e.get("region"), "city": e.get("city"), "zip": e.get("postcode"), "address": e.get("address"), "status": e.get("status"), "web": e.get("website"), "ids": e.get("ids"), "what": str(e.get("activity") or "")[:120]}.items() if v}
+def slim(b, e): return {k: v for k, v in {"b": b, "src": (e.get("ev") or {}).get("src"), "kind": e.get("kind"), "one": e.get("one_person"), "name": e.get("name"), "trade": e.get("trading_name"), "former": e.get("former_names"), "local": e.get("name_local"), "en": e.get("name_en"), "country": e.get("country"), "region": e.get("region"), "state": e.get("state"), "formed_in": e.get("formed_in"), "city": e.get("city"), "zip": e.get("postcode"), "address": e.get("address"), "status": e.get("status"), "web": e.get("website"), "ids": e.get("ids"), "what": str(e.get("activity") or "")[:120]}.items() if v}
 def one(i):
     st = collections.Counter(); own, carry, F, regs = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(list), []
     for b in builds:
@@ -46,13 +45,14 @@ def part(j, n):
     with get_context("fork").Pool(4, maxtasksperchild=2) as p:
         for i, o, c, r, s in p.imap_unordered(one, range(j, NS, n)): O.update(o); C.update(c); R.append(r); st.update(s); print("done", i, len(O), len(C), flush=True)
     store.put(f"{OUT}/{j:02d}.json.gz", gzip.compress(json.dumps({"O": O, "C": C, "st": st}).encode(), 6)); f = io.BytesIO(); np.savez_compressed(f, r=np.concatenate(R)); store.put(f"{OUT}/{j:02d}.npz", f.getvalue()); print(dict(st), flush=True)
-GRP = {"INC": "CORP", "LTD": "CORP", "CO": "CORP"}
-def forms(recs):
+def forms(recs):   # {name without its legal form: the forms it is written with}: today's legal name and former ones. A trading name does not count: a hospital district trades as the nursing home it owns, and is not the company that runs it
     out = {}
     for r in recs:
-        for n in (r.get("name"), r.get("trade"), r.get("local"), r.get("en"), *(r.get("former") if isinstance(r.get("former"), list) else [r.get("former")])):
+        for n in (r.get("name"), r.get("local"), r.get("en"), *(r.get("former") if isinstance(r.get("former"), list) else [r.get("former")])):
             if isinstance(n, dict): n = n.get("name")
-            b, f = legal("US", re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", str(n))) if n else (None, None)   # the SEC writes the state behind some names: "Acme Corp /DE/"
+            if not n: continue
+            n = " ".join(norm(re.sub(r"\s*/[A-Z]{2,3}/?\s*$", "", str(n)))); n = re.sub(r"\bP L L C$", "PLLC", re.sub(r"\bP C$", "PC", re.sub(r"\bP A$", "PA", n))); w = n.rsplit(" ", 1)   # the SEC writes the state behind some names: "Acme Corp /DE/"
+            b, f = (w[0], w[1]) if len(w) > 1 and w[1] in US_FORM else legal("US", n)
             if b: out.setdefault(b, set()).add(f)
     return out
 def agree(a, b):   # how far the names of two sets of records agree
@@ -67,6 +67,20 @@ def agree(a, b):   # how far the names of two sets of records agree
     if any(x <= y or y <= x for x in wa for y in wb): return "one name is part of the other"
     return "names share a word" if any({w for w in x & y if len(w) > 2} for x in wa for y in wb) else best
 GOOD = {"same name", "same name, spaced or ordered otherwise"}
+def web(r): return re.sub(r"^(https?://)?(www\.)*|[/?#].*$", "", str(r.get("web") or "").lower())
+def near(a, b):   # how far the places agree. The free file gives its numbers by the name of the organisation, sometimes to a namesake in another state, so a number and a name are not enough
+    if any(web(x) and web(x) == web(y) for x in a for y in b): return "same website"
+    P = lambda R: [(place("US", {**r, "postcode": r.get("zip"), "address": None}), states("US", {**r, "address": None})) for r in R]; A, B = P(a), P(b); best = 9
+    for (z, t, s), sa in A:
+        for (y, u, v), sb in B:
+            sa_, sb_ = sa | {s} - {""}, sb | {v} - {""}
+            if z and z == y: return "same postcode"
+            best = min(best, 1 if t and t == u and s and s == v else 2 if sa_ & sb_ else 4 if sa_ and sb_ else 3)
+    return {1: "same town", 2: "same state", 3: "place not given", 4: "another state", 9: "place not given"}[best]
+def fits(k, a, p, u, o):   # the rule
+    if a not in GOOD and k not in NONAME: return False
+    if p in ("same website", "same postcode", "same town"): return True
+    return p == "same state" and any(f for R in (u, o) for F in forms(R).values() for f in F)   # a state lets one company alone carry a legal name with its form; a name without one ("First Baptist Church") may stand twice in a state
 def join(n, mode):
     O, C, RR, st = {}, {}, [], collections.Counter()
     for j in range(n): d = json.loads(gzip.decompress(store.get(f"{OUT}/{j:02d}.json.gz"))); O.update(d["O"]); C.update(d["C"]); st.update(d["st"]); RR.append(np.load(io.BytesIO(store.get(f"{OUT}/{j:02d}.npz")))["r"])
@@ -87,15 +101,15 @@ def join(n, mode):
                 fit = [b for b in firm if agree(recs, C[b][1]) in GOOD]; t["more than one company: the name fits " + ("one" if len({lead(b) for b in fit}) == 1 else "none" if not fit else "several")] += 1; continue
             own = company_bid(*x.split(":", 1)); o = own if own in firm else sorted(firm)[0]; a = max((agree(recs, C[b][1]) for b in firm), key=("names share nothing", "names share a word", "one name is part of the other", "same name, other legal form", "same name, spaced or ordered otherwise", "same name").index)
             if lead(u) == lead(o): t["joined already"] += 1; t["joined already, " + a] += 1; continue
-            t["new: " + a] += 1; cand.append((k, u, o, x, a))
+            R_ = [r for b in firm for r in C[b][1]]; p = near(recs, R_); ok = fits(k, a, p, recs, R_); g_ = "names agree" if a in GOOD else "names disagree"; t["new: " + a] += 1; t[f"new, {g_}, {p}"] += 1; t[f"new, {g_}, " + ("KEPT" if ok else "not kept")] += 1; cand.append((k, u, o, x, a, p, ok))
     for k in KINDS: print("KIND", k, dict(sorted(T[k].items())), flush=True)
     if mode == "sample":
         import random; rng = random.Random(SEED); cand.sort(); keep = []
         for k in KINDS:
-            every = [c for c in cand if c[0] == k]; good = [c for c in every if c[4] in GOOD]; bad = [c for c in every if c[4] not in GOOD]
-            for tag, L, m in (("any", every, 30), ("names agree", good, 40), ("names disagree", bad, 40)): keep += [{"set": tag, "k": c[0], "x": c[3], "a": c[4], "u": c[1], "o": c[2], "ur": O[c[1]][1], "or": C[c[2]][1]} for c in rng.sample(L, min(m, len(L)))]
+            every = [c for c in cand if c[0] == k]; good = [c for c in every if c[6] and c[4] in GOOD]; bad = [c for c in every if c[4] not in GOOD and (c[6] or k not in NONAME)]; far = [c for c in every if c[4] in GOOD and c[5] == "another state"]
+            for tag, L, m in (("any", every, 30), ("kept", good, 40), ("names disagree", bad, 40), ("another state", far, 20)): keep += [{"set": tag, "k": c[0], "x": c[3], "a": c[4], "p": c[5], "u": c[1], "o": c[2], "ur": O[c[1]][1], "or": C[c[2]][1]} for c in rng.sample(L, min(m, len(L)))]
         store.put("src/check/usorg-sample.json", json.dumps(keep).encode()); print("sample kept", len(keep), flush=True)
-    cand = [c for c in cand if c[0] in PASSED and (c[4] in GOOD or c[0] in NONAME)]; cand.sort(key=lambda c: (c[4] not in GOOD, KINDS.index(c[0]), c[1]))
+    cand = [c for c in cand if c[0] in PASSED and c[6]]; cand.sort(key=lambda c: (c[4] not in GOOD, KINDS.index(c[0]), c[1]))
     touched = np.unique(np.array([I(lead(b)) for c in cand for b in c[1:3]], dtype="u8")); own = collections.defaultdict(lambda: collections.defaultdict(set)); LL = lambda x: np.where(K[p := np.minimum(np.searchsorted(K, x), len(K) - 1)] == x, LD[p], x)
     for r in RR:   # the numbers each company already stands with
         l = LL(r["b"]); m = touched[np.minimum(np.searchsorted(touched, l), len(touched) - 1)] == l
@@ -105,7 +119,7 @@ def join(n, mode):
         while par.get(x, x) != x: par[x] = par.get(par[x], par[x]); x = par[x]
         return x
     W = None if mode else Writer(ME, ["links"]); J = []; res = collections.defaultdict(collections.Counter)
-    for k, u, o, x, a in cand:
+    for k, u, o, x, a, p, _ in cand:
         s, g = find(I(lead(u))), find(I(lead(o)))
         if s == g: res[k]["joined already by another of these joins"] += 1; continue
         A, B = own.get(s) or {}, own.get(g) or {}
