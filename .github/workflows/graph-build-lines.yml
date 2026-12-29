@@ -1,0 +1,15 @@
+name: Graph build, business lines (cannabis licences, coal power owners)
+# robots: reads the robots file of each source and stops. test: counts, writes nothing. write: writes. The robots file is read first, in a step of its own
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "cannabis, coalus or both", default: "both" }
+      mode: { description: "robots, test or write", default: "test" }
+permissions: { contents: read, id-token: write }
+jobs:
+  robots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          for h in www.canada.ca www.eia.gov; do echo "== $h"; curl -sSL -m 60 -A "Buckingham-Intelligence/1.0" -o r.txt -w '%{http_code} %{size_download} bytes\n' "https://$h/robots.txt" || true; grep -iE "^(user-agent|disallow|allow|crawl-delay)" r.txt | head -80 || true; done
