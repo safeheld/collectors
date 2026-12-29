@@ -1,14 +1,15 @@
 """Central Bank of Iceland: its list of supervised entities, in the licence register's own row format, to src/lic/extra/is_cbi.csv.gz.
 The page draws its table with script, so it is read with a browser. The bank answered our letter on 29 December 2026 with this page and
 its terms (cb.is/copyright-and-disclaimer): free to store, copy and pass on, source cited, nothing changed. Counts only are printed."""
-import collections, json, os, re, sys
+import collections, html, json, os, re, sys
 sys.path.insert(0, os.path.dirname(__file__)); from weblib_rows import save
 from playwright.sync_api import sync_playwright
 U = "https://cb.is/financial-supervision/regulated-activities/supervised-entities/"
 with sync_playwright() as p:
     b = p.chromium.launch(); g = b.new_page(); g.goto(U, wait_until="networkidle", timeout=120000)
-    g.wait_for_function("document.querySelectorAll('main table tbody tr').length > 60", timeout=90000)
-    raw = g.eval_on_selector_all("main table tbody tr", "rs => rs.map(r => [...r.cells].map(c => c.innerText.trim()))"); b.close()
+    g.wait_for_selector("main table tbody tr:nth-child(60)", timeout=90000, state="attached"); page = g.content(); b.close()   # the page forbids running code in it, so its finished text is read instead
+body = re.search(r"<table.*?</table>", page[page.index("<main"):], re.S).group(0); clean = lambda x: re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x))).strip()
+raw = [[clean(c) for c in re.findall(r"<td\b.*?</td>", r, re.S)] for r in re.findall(r"<tr\b.*?</tr>", body, re.S)]; raw = [r for r in raw if r]
 HEAD = ("Operation", "Name", "SSN", "Address", "Postal code", "City"); rows, left = [], 0
 for r in raw:
     if len(r) < 6: continue
