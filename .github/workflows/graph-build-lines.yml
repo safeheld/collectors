@@ -12,4 +12,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: |
-          for h in www.canada.ca www.eia.gov; do echo "== $h"; curl -sSL -m 60 -A "Buckingham-Intelligence/1.0" -o r.txt -w '%{http_code} %{size_download} bytes\n' "https://$h/robots.txt" || true; grep -iE "^(user-agent|disallow|allow|crawl-delay)" r.txt | head -80 || true; done
+          for h in www.canada.ca www.epa.gov data.epa.gov api.epa.gov; do echo "== $h"; curl -sSL -m 60 -A "Buckingham-Intelligence/1.0" -o r.txt -w '%{http_code} %{size_download} bytes\n' "https://$h/robots.txt" || true; grep -iE "^(user-agent|disallow|allow|crawl-delay)" r.txt | head -80 || true; done
+  look:
+    if: inputs.mode == 'look'
+    needs: robots
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/look_lines.py
