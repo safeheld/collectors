@@ -1,5 +1,5 @@
 name: Graph resolve, free American file by official number
-on: { workflow_dispatch: { inputs: { mode: { default: 'count', type: choice, options: [count, sample, write], description: 'count: only count; sample: count and keep pairs to check by hand; write: write the joins' }, parts: { type: boolean, default: true, description: 'find the records afresh' }, raw: { type: boolean, default: false } } } }
+on: { workflow_dispatch: { inputs: { mode: { default: 'count', type: choice, options: [count, sample, write, none], description: 'count: only count; sample: count and keep pairs to check by hand; write: write the joins' }, parts: { type: boolean, default: true, description: 'find the records afresh' }, raw: { type: boolean, default: false } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   raw:
@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/resolve_usorg.py raw
+      - run: pip install -q --break-system-packages numpy && python3 graph/resolve_usorg.py raw
   part:
     if: inputs.parts
     strategy: { fail-fast: false, matrix: { j: [0, 1, 2, 3, 4, 5, 6, 7] } }
@@ -16,12 +16,10 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - if: matrix.j == 0   # once: the test cases of the thin measure move to our closed storage
-        run: test ! -f graph/measure_thin.json || (cd graph && python3 -c 'from core import store; b = open("measure_thin.json", "rb").read(); store.put("src/check/measure_thin.json", b); assert store.get("src/check/measure_thin.json") == b; print("moved", len(b), "bytes")')
       - run: python3 -c 'import numpy' || pip install -q --break-system-packages numpy; python3 graph/resolve_usorg.py part ${{ matrix.j }} 8
   join:
     needs: part
-    if: ${{ !cancelled() && needs.part.result != 'failure' }}
+    if: ${{ !cancelled() && needs.part.result != 'failure' && inputs.mode != 'none' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:

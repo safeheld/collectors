@@ -114,7 +114,7 @@ def gain(D, st, find, lead, K, LD):   # what it is worth: how many of the joined
     if KS and len(D):
         k = np.sort(np.concatenate(KS)); low = np.uint64(0xFFFFFFFFFFFFFFFC); named = np.unique(np.concatenate([lead_of(k, K, LD, low), k & low])); on = lambda x: named[np.minimum(np.searchsorted(named, x & low), len(named) - 1)] == (x & low)
         a, b = on(lead(D["t"])), on(lead(D["g"])); st["the thin record gains a named person"] = int((~a & b).sum()); st["the registered record gains one"] = int((a & ~b).sum()); print("GAIN", {x: int(v) for x, v in st.items() if "gains" in x}, "records that name a person", len(k), flush=True)
-    here = os.path.dirname(os.path.abspath(__file__)); T = json.load(open(f"{here}/measure_thin.json")); F, L = {}, {}
+    T = json.loads(store.get("src/check/measure_thin.json")); F, L = {}, {}
     for j in range(8): d = json.loads(gzip.decompress(store.get(f"src/check/thin-measure/{j:02d}.json.gz"))); F.update({b: None for b in d["F"]}); L.update(d["L"])
     h = lambda s: hashlib.blake2b(s.encode(), digest_size=8).hexdigest(); B = {h(b): b for b in F}; ids = list(F); l0 = dict(zip(ids, lead(np.array([int(b[3:], 16) for b in ids], dtype="u8")).tolist())); l1 = {b: find(x) for b, x in l0.items()}
     has = lambda g: {g[b] for b in L if any(not k.split("|")[0].endswith("_past") for k in L[b])}; h0, h1 = has(l0), has(l1); C = collections.Counter()

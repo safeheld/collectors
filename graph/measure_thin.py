@@ -1,10 +1,10 @@
-"""How much a join of thin records to the records that name directors is worth, before it is built. For each test case answered without directors (measure_thin.json: scrambled numbers only, no names) it finds every other record of the same country
+"""How much a join of thin records to the records that name directors is worth, before it is built. For each test case answered without directors (src/check/measure_thin.json in our own closed storage) it finds every other record of the same country
 and the same legal name in the whole store, how far the places agree, and whether that record carries officers or owners. Prints counts only; the detail goes to our own closed storage (src/check/), never to the log.
 Usage: measure_thin.py part <j> <n> | sum <n>"""
 import collections, gzip, hashlib, json, os, re, sys
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *; from thinkit import *
-h = lambda s: hashlib.blake2b(s.encode(), digest_size=8).hexdigest(); T = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "measure_thin.json"))); OUT = "src/check/thin-measure"
+h = lambda s: hashlib.blake2b(s.encode(), digest_size=8).hexdigest(); T = json.loads(store.get("src/check/measure_thin.json")); OUT = "src/check/thin-measure"
 WANT = {k for t in T for k in t["k"]}; BIDS = {t["b"]: t["n"] for t in T}; HEAD = set(T[0]["heads"]); LANDS = {t["c"] for t in T}
 NM = re.compile(r'"name(?:_local|_en)?": ?"([^"]{1,12})'); CT = re.compile(r'"country": ?"([A-Z]{2})'); BD = re.compile(r'"bid": ?"(co_[0-9a-f]{16})"')
 def head(n): return h("".join(re.sub(r"^(THE|DE) ", "", " ".join(norm(n)) or str(n)).split())[:3])
