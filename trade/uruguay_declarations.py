@@ -36,28 +36,29 @@ def rows(z, name):   # one dictionary for each line of the file, one in memory a
         if ev == "start":
             if root is None: root = e
         elif e.tag.startswith("ROW") and not e.tag.startswith("ROWSET"): yield {c.tag: (c.text or "").strip() for c in e}; e.clear(); root.clear()
-def shape(v):   # how a value is written, never the value: digits as 9, letters as A
-    return re.sub(r"[A-Z]+", "A", re.sub(r"\d", "9", v.upper()))[:24]
-def test(ym):
-    sys.path.insert(1, __file__.rsplit("/", 2)[0] + "/graph"); from firmname import firm
-    f = connect(); z = fetch(f, f"{CODES}/rgpais.zip")
-    for i in z.infolist(): print("countries table", i.filename, i.file_size, z.read(i)[:900], flush=True)
-    n = [x for x, _, _ in listing(f, f"{ROOT}/{ym[:4]}") if x.lower() == f"dm{ym}.zip"][0]; z = fetch(f, f"{ROOT}/{ym[:4]}/{n}"); f.quit()
-    for i in z.infolist():
-        T = collections.Counter(); S = collections.defaultdict(collections.Counter); C = collections.defaultdict(collections.Counter); D, who = set(), {}; val = collections.Counter(); k = 0
-        for r in rows(z, i.filename):
-            k += 1; T.update(a for a, b in r.items() if b)
-            for a, b in r.items():
-                if b and a not in ("DDDNOMBRE", "DDLIBR_TRIBU"): S[a][shape(b)] += 1
-            for a in ("DDTIPO_REGI", "DDTIPO_DOCUM", "DDCODI_REGI", "DDTIPO_OPERA", "DDPAIS_ORIGE", "DDPUER_EMBAR", "DDANO_PRESE"): C[a][r.get(a)] += 1
-            D.add((r.get("DDANO_PRESE"), r.get("DDNUME_CORRE_PUBLICO"))); nm, doc, ty = r.get("DDDNOMBRE") or "", r.get("DDLIBR_TRIBU") or "", r.get("DDTIPO_DOCUM")
-            if nm: who[(nm, doc)] = (ty, len(doc), doc.isdigit(), firm(nm))
-            for a in ("DDVAD_INCR", "DDPESO_NETO", "DDPESO_BRUTO"):
-                try: val[(r.get("DDTIPO_REGI"), a)] += float((r.get(a) or "0").replace(",", "."))
-                except ValueError: val["not a number"] += 1
-        print("\n", i.filename, i.file_size, "lines", k, "declarations", len(D), "traders", len(who), flush=True); print("fields", dict(T)); print("how each is written", {a: q.most_common(4) for a, q in S.items()})
-        for a, q in C.items(): print(a, len(q), q.most_common(25))
-        print("traders by document type, length, digits only, firm", collections.Counter(who.values()).most_common(40)); print("sums", {str(a): round(b) for a, b in val.items()}, flush=True)
+def test(ym):   # counts only: how the later files change the first one, whether the value is in dollars, and which sign of a firm the names carry
+    sys.path.insert(1, __file__.rsplit("/", 2)[0] + "/graph"); import firmname; from core import norm
+    f = connect(); z = fetch(f, f"{CODES}/rgpais.zip"); T = list(rows(z, "rgpais.xml")); print("country codes", len(T), "without a two letter code", [(r.get("RGPAIS"), r.get("RGPAISDSC")) for r in T if not r.get("RGPAISISO") and r.get("RGPAISFCFI", "") > "2026"], flush=True)
+    n = [x for x, _, _ in listing(f, f"{ROOT}/{ym[:4]}") if x.lower() == f"dm{ym}.zip"][0]; z = fetch(f, f"{ROOT}/{ym[:4]}/{n}"); f.quit(); N = {re.sub(r"[^a-z]", "", i.filename.lower().rsplit("/", 1)[-1])[2:5]: i.filename for i in z.infolist()}; print("files", N, flush=True)
+    G = {}; signs, no, tax = collections.Counter(), collections.Counter(), collections.Counter(); seen = set(); fl = lambda r, k: float(r.get(k) or 0)
+    for part in ("ing", "mod"):
+        D = G[part] = {}; k = 0; runs = collections.Counter(); last = None; same = collections.Counter(); fields = set()
+        for r in rows(z, N[part]):
+            k += 1; q = (r["DDANO_PRESE"], r["DDNUME_CORRE_PUBLICO"]); fields |= set(r); d = D.setdefault(q, [0, 0.0, r["DDTIPO_REGI"], hash(r.get("DDDNOMBRE"))]); d[0] += 1; d[1] += fl(r, "DDVAD_INCR")
+            if q != last: runs[q] += 1; last = q
+            same[hash((q, tuple(r.values())))] += 1
+            if r["DDTIPO_REGI"] == "I" and fl(r, "DDPOR_IVA") > 0 and fl(r, "DDVAD_INCR") > 100:
+                duty = sum(fl(r, x) for x in ("DDIMA_DOLAR", "DDLIMA_DOLAR", "DDRMI_DOLAR", "DDLRMI_DOLAR", "DDRAD_DOLAR", "DDLRAD_DOLAR")); base = (fl(r, "DDIVA_DOLAR") + fl(r, "DDLIVA_DOLAR")) / fl(r, "DDPOR_IVA") * 100
+                tax[round(base / (fl(r, "DDVAD_INCR") + duty), 1)] += 1
+            nm = r.get("DDDNOMBRE") or ""
+            if nm in seen: continue
+            seen.add(nm); w = norm(" ".join(re.sub(r"(?<=\b[A-Za-z])[.\s]+(?=[A-Za-z]\b)", "", nm).split()))
+            if firmname.firm(nm): signs[" ".join(sorted({x for x in w[1:] if x in firmname.ENDS} | ({"last:" + w[-1]} if w[-1] in firmname.LAST else set()))) or "word:" + (firmname.WORDS.search(" ".join(w)) or [""])[0]] += 1; signs["ends DE SA"] += w[-2:] in (["DE", "SA"], ["DA", "SA"]); signs["DE HECHO or CONYUGAL"] += bool(re.search(r"\b(HECHO|CONYUGAL|SDH|CONDOMINIO)\b", " ".join(w)))
+            else: no[(r["DDTIPO_DOCUM"], "comma" if "," in nm else "", min(len(w), 6), "organisation word" if re.search(r"\b(MINISTERIO|INTENDENCIA|ADMINISTRACION|EMBAJADA|LABORATORIOS?|SOC|CLUB|COLEGIO|DIRECCION|EJERCITO|ARMADA|SUCURSAL|CIA|S A S|COMISION|FEDERACION|IGLESIA|CENTRO|CORPORACION|AGENCIA|SECRETARIA|PODER|USUARIO|FARMACIA|ORGANIZACION|EMPRESA)\b", " ".join(w)) else "")] += 1
+        print(part, "lines", k, "declarations", len(D), "fields", len(fields), "in more than one block", sum(v > 1 for v in runs.values()), "lines repeated word for word", sum(v - 1 for v in same.values()), flush=True)
+    b = [(G["mod"][q], G["ing"][q]) for q in G["mod"] if q in G["ing"]]; print("changed declarations also in the first file", len(b), "lines, new over old", collections.Counter(round(x[0] / y[0], 1) for x, y in b).most_common(8), "value, new over old", collections.Counter(round(x[1] / y[1], 1) if y[1] else None for x, y in b).most_common(8), "same trader", sum(x[3] == y[3] for x, y in b))
+    print("changed declarations not in the first file", collections.Counter((q[0], v[2]) for q, v in G["mod"].items() if q not in G["ing"]).most_common(12))
+    print("tax base stated in dollars over (customs value and duties)", tax.most_common(12)); print("sign of a firm", signs.most_common(60)); print("no sign", no.most_common(40), flush=True)
 if __name__ == "__main__":
     A = sys.argv[1:]
     if A[:1] == ["look"]: look()
