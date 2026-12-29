@@ -124,3 +124,9 @@ def checked(J, st):   # the hand check: a person has worked out, away from here,
 def asked(own, up):   # did the general rule reach a few companies? They are asked by the fingerprint of their name (ASK) and answered by their place in the question
     for n, h in enumerate(filter(None, (os.environ.get("ASK") or "").split(",")), 1):
         f = lambda k: hashlib.sha256(k.encode()).hexdigest()[:12] == h; print("ASKED", n, "itself:", next((v for k, v in own.items() if f(k)), "no"), "| through companies it owns:", max([v for k, v in up.items() if f(k)] or [0]), flush=True)
+def asked_filers(S, by, X):   # and what their yearly report holds: how many companies it lists, how many in Canada, how many of those the official list names, and how the province reads
+    for n, h in enumerate(filter(None, (os.environ.get("ASK") or "").split(",")), 1):
+        for c, r in by.items():
+            if hashlib.sha256(key(r["name"]).encode()).hexdigest()[:12] != h: continue
+            L = S[c][1] if c in S else []; E = S[c][0] if c in S else {}; W = [(n_, p) for n_, p, _ in L if key(n_) in X]
+            print("ASKED FILER", n, "list held:", c in S, E.get("form"), E.get("date"), "listed", len(L), "in Canada", sum(p[0] == "CA" for _, p, _ in L), "on the official list", len(W), collections.Counter((p[0], p[1] if p[0] == "US" else province(E["text"], n_)) for n_, p in W), "official names found anywhere in the text", sum(k in key(E.get("text", "")[:200000]) for k in X), flush=True)

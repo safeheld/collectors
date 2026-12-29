@@ -21,7 +21,7 @@ if [T(x) for x in re.findall(r"<th[^>]*>(.*?)</th>", tab, re.S)][:3] != ["Licenc
 for row in re.findall(r"<tr[^>]*>(.*?)</tr>", tab, re.S)[1:]:
     c = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
     if len(c) < 3: st["lines without cells"] += 1; continue
-    st["licence lines"] += 1; nm = T(c[0]); nm = clean(re.sub(r"\(\s*(?:\d+\s*(?:st|nd|rd|th)?|first|second|third|fourth|fifth)?\s*(?:site|location)s?[^)]*\)", " ", nm, flags=re.I)); full = nm; nm = clean(re.split(r"(?i)\s+(?:o/a|d/b/a|dba|doing business as|operating as|carrying on business as)\s+|\s*\(\s*(?:o/a|dba|operating as|formerly|previously)", nm)[0]).strip(" ,;*")
+    st["licence lines"] += 1; nm = T(c[0]); nm = clean(re.sub(r"\(\s*(?:\d+\s*(?:st|nd|rd|th)?|first|second|third|fourth|fifth)?\s*(?:site|location)s?[^)]*\)", " ", nm, flags=re.I)); full = nm; nm = clean(re.split(r"(?i)\s+(?:o/a|d/b/a|d\.\s?b\.\s?a\.?|dba|doing business as|operating as|carrying on business as)\s+|\s*\(\s*(?:o/a|d\.?b\.?a\.?|operating as|formerly|previously)", nm)[0]).strip(" ,;*")
     p = PROVINCES.get(" ".join(norm(T(c[1])))) or T(c[1]).upper()[:2]; K = [T(x).lower() for x in re.findall(r"<li[^>]*>(.*?)</li>", c[2], re.S)] or [T(c[2]).lower()]; d = next((m[1] for m in [re.search(r"(20\d\d-\d\d-\d\d)", T(x)) for x in c[3:]] if m), None)
     if not key(nm): continue
     o = H.setdefault(key(nm), {"n": nm, "p": collections.Counter(), "k": collections.Counter(), "d": [], "sites": 0}); o["p"][p] += 1; o["k"].update(x for x in K if x); o["sites"] += 1; d and o["d"].append(d)
@@ -65,5 +65,6 @@ for p, K in UP.items():
     fact(p, min(v[3] for v in K.values()), q[4] if q else "lei_parent_statement", licences=sum(sum(H[k]["k"].values()) for k in K), kinds=[f"through {n}" for n in names], through=names, through_ids=[JOIN[k][0][0] for k in KK if JOIN[k]] or None, held_by="companies it owns", parent_source=no({"url": q[0], "as_of": q[1]}) if q else None, as_of=SEEN); st["PARENTS given the fact"] += 1
     if (N.get(p) or [0, 0])[1] or (N.get(lead(p)) or [0, 0])[1] or p in MK or lead(p) in MK: st["LISTED PARENTS given the fact"] += 1; lst.add(lead(p))
 st["listed companies that hold a licence themselves"] = len({lead(x[1]) for k in JOIN for x in C.get(k, []) if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]) and (x[6] or x[1] in MK or lead(x[1]) in MK)})
+asked_filers(S, by, H)
 asked({k: ("holds it itself" if JOIN.get(k) else "on the list, on a record of its own") for k in H}, {key((N.get(p) or [""])[0]): len(K) for p, K in UP.items()})
 print(dict(st), flush=True); W.close(dict(st))
