@@ -18,16 +18,23 @@ else:
 if not t: raise SystemExit("not reachable: nothing written")
 tab = max(re.findall(r"<table.*?</table>", t, re.S), key=len); H = {}
 if [T(x) for x in re.findall(r"<th[^>]*>(.*?)</th>", tab, re.S)][:3] != ["Licence holder", "Province / territory", "Licence(s)"]: raise SystemExit("the table has changed: nothing written")
+ALT, ENDED = {}, collections.defaultdict(list)
 for row in re.findall(r"<tr[^>]*>(.*?)</tr>", tab, re.S)[1:]:
     c = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
     if len(c) < 3: st["lines without cells"] += 1; continue
     st["licence lines"] += 1; nm = T(c[0]); nm = clean(re.sub(r"\(\s*(?:\d+\s*(?:st|nd|rd|th)?|first|second|third|fourth|fifth)?\s*(?:site|location)s?[^)]*\)", " ", nm, flags=re.I)); full = nm; nm = clean(re.split(r"(?i)\s+(?:o/a|d/b/a|d\.\s?b\.\s?a\.?|dba|doing business as|operating as|carrying on business as)\s+|\s*\(\s*(?:o/a|d\.?b\.?a\.?|operating as|formerly|previously)", nm)[0]).strip(" ,;*")
     p = PROVINCES.get(" ".join(norm(T(c[1])))) or T(c[1]).upper()[:2]; K = [T(x).lower() for x in re.findall(r"<li[^>]*>(.*?)</li>", c[2], re.S)] or [T(c[2]).lower()]; d = next((m[1] for m in [re.search(r"(20\d\d-\d\d-\d\d)", T(x)) for x in c[3:]] if m), None)
     if not key(nm): continue
+    two = [x for x in re.split(r"\s+/\s+|(?<=\.)/(?=[A-Z])", nm) if len(key(x).split()) > 1]   # one company under its French and its English name
+    if len(two) > 1: nm = two[0]; ALT[key(nm)] = {key(x) for x in two[1:]}; st["a French and an English name"] += 1
+    gone = next((w for w in ("revoked", "expired", "suspended", "cancelled", "surrendered") if any(w in x for x in K)), None)   # the page keeps lines of licences that have ended: they are not licences
+    if gone: st["lines marked " + gone] += 1; ENDED[key(nm)].append((gone, p, nm)); continue
+    K = [{"topicals": "topical"}.get(x, x) for x in (re.sub(r"\s*-\s*", "-", x) for x in K)]
     o = H.setdefault(key(nm), {"n": nm, "p": collections.Counter(), "k": collections.Counter(), "d": [], "sites": 0}); o["p"][p] += 1; o["k"].update(x for x in K if x); o["sites"] += 1; d and o["d"].append(d)
-st["licence holders"] = len(H); print(dict(st), "kinds", len({k for o in H.values() for k in o["k"]}), "provinces", sorted({p for o in H.values() for p in o["p"]}), flush=True)
+st["licence holders"] = len(H); st["companies whose only licence has ended or is suspended: not given the fact"] = len(set(ENDED) - set(H)); print(dict(st), "kinds", len({k for o in H.values() for k in o["k"]}), "provinces", sorted({p for o in H.values() for p in o["p"]}), flush=True)
 if st["licence lines"] < 500 or len(H) < 400: raise SystemExit("too few licences read: nothing written")
-C = candidates({k: {"CA"} for k in H}, ("uk-v1", "sec-v1", "ca-v1", "ghgreg-v1", "cagrants-v1", "contracts-v1")); canon = groups.load(); lead = lambda b: canon.get(b, b); JOIN, IDS = {}, {}
+C = candidates({k: {"CA"} for k in {*H, *(a for k in H for a in ALT.get(k, ()))}}, ("uk-v1", "sec-v1", "ca-v1", "ghgreg-v1", "cagrants-v1", "contracts-v1")); canon = groups.load(); lead = lambda b: canon.get(b, b); JOIN, IDS = {}, {}
+for k in H: C[k] = [x for a in (k, *ALT.get(k, ())) for x in C.get(a, [])]
 for k, o in H.items():
     m = re.match(r"(\d{6,8}) CANADA (?:INC|LTD|CORP|LTEE)$", k); n = [x for x in C.get(k, []) if m and f"CA-CORP:{m[1]}" in x[5] and not x[4]]
     if n: JOIN[k] = [(n[0][1], "official_id")]; st["join: the name is the company's number"] += 1
@@ -56,13 +63,13 @@ G = above({x[1] for k in JOIN for x in C.get(k, []) if any(lead(x[1]) == lead(b)
 for k in JOIN:
     for x in C.get(k, []):
         if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]):
-            for p in G.get(x[1], {}):
-                if lead(p) not in {lead(b) for b, _ in JOIN[k]}: UP[p].setdefault(k, (None, None, None, .93, "lei_parent_statement")); st["parent stated to the global identifier register"] += 1
-N = names_of(set(UP) | {lead(p) for p in UP}); MK = traded(); GR = collections.defaultdict(list); lst = set()
+            for p, how in G.get(x[1], {}).items():
+                if lead(p) not in {lead(b) for b, _ in JOIN[k]}: UP[p].setdefault(k, (None, None, None, .75 if how == "wikidata_parent" else .93, how)); st["parent held in our graph: " + how] += 1
+N = names_of(set(UP) | {lead(p) for p in UP}); MK = traded() | {y for X_ in C.values() for x in X_ if x[6] for y in (x[1], lead(x[1]))}; GR = collections.defaultdict(list); lst = set()
 for p, K in UP.items():
     KK = sorted(K, key=lambda k: -sum(H[k]["k"].values())); names = [H[k]["n"] for k in KK]; q = next((v for v in K.values() if v[0]), None)
     if lead(p) in {lead(b) for k in K for b, _ in JOIN[k]}: continue
-    fact(p, min(v[3] for v in K.values()), q[4] if q else "lei_parent_statement", licences=sum(sum(H[k]["k"].values()) for k in K), kinds=[f"through {n}" for n in names], through=names, through_ids=[JOIN[k][0][0] for k in KK if JOIN[k]] or None, held_by="companies it owns", parent_source=no({"url": q[0], "as_of": q[1]}) if q else None, as_of=SEEN); st["PARENTS given the fact"] += 1
+    fact(p, min(v[3] for v in K.values()), q[4] if q else next(iter(K.values()))[4], licences=sum(sum(H[k]["k"].values()) for k in K), kinds=[f"through {n}" for n in names], through=names, through_ids=[JOIN[k][0][0] for k in KK if JOIN[k]] or None, held_by="companies it owns", parent_source=no({"url": q[0], "as_of": q[1]}) if q else None, as_of=SEEN); st["PARENTS given the fact"] += 1
     if (N.get(p) or [0, 0])[1] or (N.get(lead(p)) or [0, 0])[1] or p in MK or lead(p) in MK: st["LISTED PARENTS given the fact"] += 1; lst.add(lead(p))
 st["listed companies that hold a licence themselves"] = len({lead(x[1]) for k in JOIN for x in C.get(k, []) if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]) and (x[6] or x[1] in MK or lead(x[1]) in MK)})
 asked_filers(S, by, H)

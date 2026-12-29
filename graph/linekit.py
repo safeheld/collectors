@@ -77,22 +77,23 @@ def parents(X, S, by, own):   # X: name key -> set of states; own: key -> set of
             z = p[1] if p[0] == "US" else province(r["text"], n)
             P[k][c] = (r, pc, p[0], z)
     return P
-def above(bids):   # the parents that the holders of a global identifier state: record -> {parent: type}
-    U = collections.defaultdict(dict); by = collections.defaultdict(set)
+def above(bids, builds=("uk-v1", "contracts-v1", "wdlead-v1")):   # the parents our graph holds for these records: stated to the global identifier register, to the US government's purchasing register, or written in Wikidata (by volunteers: marked so). record -> {parent: how}
+    U = collections.defaultdict(dict); by = collections.defaultdict(set); HOW = {"uk-v1": "lei_parent_statement", "contracts-v1": "us_purchasing_register_parent", "wdlead-v1": "wikidata_parent"}
     for b in bids: by[shard(b)].add(b)
     from concurrent.futures import ThreadPoolExecutor
-    def one(i):
-        d = store.get(f"src/graph/uk-v1/links/{i:03d}.jl.gz"); out = []
+    def one(t):
+        d = store.get(f"src/graph/{t[0]}/links/{t[1]:03d}.jl.gz"); out = []
         for line in gzip.decompress(d).decode().split("\n") if d else []:
-            if 'parent_of"' not in line: continue
-            l = json.loads(line)
-            if l.get("to") in by[i] and str(l.get("from")).startswith("co_") and l.get("type") in ("parent_of", "ultimate_parent_of") and l.get("status") not in ("ended", "ceased", "former") and not l.get("to_date"): out.append((l["to"], l["from"], l["type"]))
+            if 'parent_of"' not in line and '"controls"' not in line: continue
+            l = json.loads(line); sh = l.get("share_pct") or l.get("pct")
+            if l.get("to") not in by[t[1]] or not str(l.get("from")).startswith("co_") or l.get("status") in ("ended", "ceased", "former") or l.get("to_date") and l["to_date"] <= DAY or sh and sh <= 50: continue
+            if l.get("type") in ("parent_of", "ultimate_parent_of") or l.get("type") == "controls" and t[0] == "wdlead-v1": out.append((l["to"], l["from"], HOW[t[0]]))
         return out
     with ThreadPoolExecutor(6) as ex:
-        for r in ex.map(one, sorted(by)):
-            for a, p, t in r: U[a][p] = t
+        for r in ex.map(one, [(b, i) for b in builds for i in sorted(by)]):
+            for a, p, t in r: U[a].setdefault(p, t)
     return U
-def names_of(bids, builds=("uk-v1", "sec-v1", "ca-v1", "us-v1", "contracts-v1")):   # the name each record carries, and whether its shares are listed
+def names_of(bids, builds=("uk-v1", "sec-v1", "ca-v1", "us-v1", "contracts-v1", "wdlead-v1")):   # the name each record carries, and whether its shares are listed
     by = collections.defaultdict(set); N = {}
     for b in bids: by[shard(b)].add(b)
     from concurrent.futures import ThreadPoolExecutor

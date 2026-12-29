@@ -78,10 +78,10 @@ G = above({x[1] for k in JOIN for x in C.get(k, []) if any(lead(x[1]) == lead(b)
 for k in JOIN:
     for x in C.get(k, []):
         if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]):
-            for p in G.get(x[1], {}):
+            for p, how in G.get(x[1], {}).items():
                 for i in O[k]: UP[p][i].add(k)
-                HOW.setdefault(p, (.93, "lei_parent_statement", None))
-N = names_of(set(UP) | own | {lead(p) for p in UP}); MK = traded(); market = lambda b: bool((N.get(b) or [0, 0])[1] or (N.get(lead(b)) or [0, 0])[1] or b in MK or lead(b) in MK)
+                HOW.setdefault(p, (.75 if how == "wikidata_parent" else .93, how, None))
+N = names_of(set(UP) | own | {lead(p) for p in UP}); MK = traded() | {y for X_ in C.values() for x in X_ if x[6] for y in (x[1], lead(x[1]))}; market = lambda b: bool((N.get(b) or [0, 0])[1] or (N.get(lead(b)) or [0, 0])[1] or b in MK or lead(b) in MK)
 for p, Q in UP.items():
     if {p, lead(p)} & own: st["companies above an owner that the source names as well"] += 1; continue   # it has the fact already, with its own percentages
     thr = {i: NM[sorted(q, key=lambda k: -len(O[k]))[0]] for i, q in Q.items()}; c_, m_, u_ = HOW[p]; names = [NM[k] for k in sorted({k for q in Q.values() for k in q}, key=lambda k: -len(O[k]))]
