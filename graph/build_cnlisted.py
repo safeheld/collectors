@@ -155,8 +155,18 @@ for x in BD:   # the groups behind listed bonds, most of them not listed themsel
             else: a, m, cf = firm(w, ev=e, **({"legal_form": "Public body"} if STATE.search(w) else {}))
             if k == "owner": st["owners of unlisted groups"] += tie(a, b, "controls" if not pc or pc >= 25 else "holds_shares", key="own", role="Controlling shareholder", share_pct=pc if pc and pc >= 25 else None, pct=pc if pc and pc < 25 else None, as_of=x["d"], conf=cf, method=m, ev=e)
             else: st["final controllers of unlisted groups"] += tie(a, b, "controls", key="ctrl", role="Final controller, as the company states it", as_of=x["d"], conf=cf, method=m, ev=e)
+# our own rendering cannot know where the brand begins ("Tianshanyingda"); where the US forced labour list prints the very same letters as one company's rendering, and no other company held has them, the list's spacing is used, so that the two are found under one name
+SPELT, ONE = collections.defaultdict(set), collections.Counter()
+for i in range(NS):
+    d = store.get(f"src/graph/sanctions-v1/entities/{i:03d}.jl.gz")
+    for l in gzip.decompress(d).decode().split("\n") if d else []:
+        if '"UFLPA"' in l: n = json.loads(l)["name"]; SPELT[cnname.key(n)].add(n)
+RD = {b: r for b, e in made.items() if HAN.search(e["name"]) and (r := cnname.render(e["name"])) and not HAN.search(r)}; ONE.update(cnname.key(r) for r in RD.values())
 for b, e in made.items():
-    if HAN.search(e["name"]) and not e.get("name_en") and (r := cnname.render(e["name"])) and not HAN.search(r): e["name_en"] = r; e["name_en_by"] = "Buckingham's rendering, not the company's own"; st["English names rendered"] += 1
+    if b in RD and not e.get("name_en"):
+        r = RD[b]; k = cnname.key(r); e["name_en_by"] = "Buckingham's rendering, not the company's own"; st["English names rendered"] += 1
+        if len(k) >= 12 and len(SPELT.get(k, ())) == 1 and ONE[k] == 1 and r != (n := next(iter(SPELT[k]))): r = n; st["rendering spaced as the US forced labour list prints it"] += 1
+        e["name_en"] = r
     W.put("entities", b, no(e)); st["companies"] += 1; st["in " + str(e.get("country"))] += 1
     for i in e.get("ids") or []: W.put("ids", b, {"id": i, "bid": b, "method": "official_id"})
 print(dict(st.most_common(60)), flush=True)

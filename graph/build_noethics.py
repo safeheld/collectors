@@ -64,4 +64,10 @@ st["COMPANIES"] = len(done); print("grounds", kinds.most_common()); print("recom
 if TEST and os.environ.get("SHOW"):
     import random; random.seed(int(os.environ["SHOW"])); [print("  ", *r, sep=" | ") for r in random.sample(rows, min(40, len(rows)))]
 if not TEST and len(done) < 100: raise SystemExit(f"too few: {dict(st)}: nothing written")
+if not TEST:   # a part of the store that holds no company any more is emptied: the writer leaves an old file where the new one has no line
+    import gzip; FULL = {(k, shard(z)) for z in done for k in ("entities", "links")}
+    for k in ("entities", "links"):
+        for i in range(NS):
+            o = f"src/graph/noethics-v1/{k}/{i:03d}.jl.gz"
+            if (k, i) not in FULL and (d := store.get(o)) and gzip.decompress(d).strip(): store.put(o, gzip.compress(b"")); st["old files emptied"] += 1
 W.close(dict(st)); print(dict(st))

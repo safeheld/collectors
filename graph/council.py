@@ -13,7 +13,7 @@ ONLY = {"SPA": "IT", "BHD": "MY", "PCL": "TH", "TBK": "ID", "BM": "IL", "SAE": "
 # The Council's spelling or the company's name of that time, and the name the same legal company carries on its LEI record today. Checked one by one on 29 December 2026; a successor that is another legal company is never put here.
 ALSO = {"EADS": "Airbus SE", "Finmeccanica Sp.A": "Leonardo SpA", "Total SA": "TotalEnergies SE", "Wal-Mart Stores Inc": "Walmart Inc", "DRD Gold Ltd": "DRDGOLD Ltd", "Petroleo Brasileiro SA": "Petroleo Brasileiro SA Petrobras", "Centrais Electricas Brasileiras SA (Eletrobras)": "Centrais Eletricas Brasileiras SA Eletrobras",
         "Schwitzer-Mauduit Int. Inc": "Schweitzer-Mauduit International Inc", "Mativ Inc": "Mativ Holdings Inc", "Daewoo Int. Corp": "POSCO International Corporation", "Daewoo International Corporation": "POSCO International Corporation", "Posco": "POSCO Holdings Inc",
-        "British American Tobacco BHD": "British American Tobacco (Malaysia) Bhd", "Universal Corp VA": "Universal Corporation", "Honeywell International Corp": "Honeywell International Inc", "Petroleos Mexicanos": "Petroleos Mexicanos EPE", "United Technologies": "United Technologies Corp"}
+        "British American Tobacco BHD": "British American Tobacco (Malaysia) Bhd", "Universal Corp VA": "Universal Corporation", "Honeywell International Corp": "Honeywell International Inc", "Petroleos Mexicanos": "Petroleos Mexicanos EPE", "United Technologies": "United Technologies Corp", "Luthai Textile Co. Ltd": "Lu Thai Textile Co Ltd", "Tianjin Pharmaceutical Da Re Tang Group Corp Ltd": "Jinyaodarentang Group Co Ltd"}   # the last is our own rendering of the Chinese name of the company listed in Shanghai as 600329
 def core(n):   # (the name without its form, the forms it carries)
     w, run = [], ""
     for x in words(str(n or "").replace("’", "'")):   # "S.A.B." and "S A B" are one word
@@ -50,7 +50,7 @@ def pick(C, k, f, c, places):   # C: record -> [forms, lands, traded, state]; on
         if long or c or len(live) == 1 or live[i][1] & places: return i
     if len(live) == 1 and (long or c):   # untraded: the form must be there too. "Imperial Oil" of Alberta is a partnership, not Imperial Oil Limited
         v = next(iter(live.values()))
-        if not f or f & v[0]: return next(iter(live))
+        if not f - {"CO"} or f & v[0]: return next(iter(live))
     return False
 def find(H, n, places=()):   # (LEI, was it found under a former name)
     c, p, seen = land(n), set(places) | ({"IL"} if "PS" in places else set()), None

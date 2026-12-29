@@ -50,7 +50,7 @@ def join(b, t, conf, why):
     W.put("links", b, l)
     if shard(b) != shard(t): W.put("links", t, l)
 # the Council's companies
-HIT = {}; LEFT = []
+HIT = {}; LEFT = []; EXTRA = {}
 for b, e in NC:
     lei, past = council.find(CN_, e["name"], PLACES[b])
     if lei: HIT[b] = (of(lei), .9 if past else .93, "the only company of that name with a global ID, traded companies first" + (", under its former name" if past else "")); st["council: joined by its LEI name"] += 1
@@ -63,7 +63,8 @@ for rb in ("sec-v1", "ww-v1", "twimp-v1", "cnlisted-v1", "jp-v1", "krins-v1", "p
             if not first.search(x.upper()): continue
             x = json.loads(x)
             if x.get("kind") != "company" or x.get("one_person") or rb == "sec-v1" and not (x.get("tickers") or x.get("exchanges")): continue
-            for n in {x.get("name"), x.get("name_en")} - {None, ""}:
+            if any(str(z).startswith("IL-RC:56") for z in x.get("ids") or []): continue   # a foreign company's branch in Israel is not the company
+            for n in {x.get("name"), x.get("name_en"), re.sub(r"[(（].*$", "", str(x.get("name_en") or ""))} - {None, ""}:
                 if council.other_script(n): continue
                 k, f = council.core(n)
                 if k in WANT_: v = REG.setdefault(k, {}).setdefault(lead(x["bid"]), [set(), {(x.get("country") or {"palmmills-v1": "MY"}.get(rb, ""))[:2]}, bool(x.get("tickers") or x.get("listed")), "ACTIVE" if not re.search(r"(?i)dissol|struck|liquidat|closed", str(x.get("status") or "")) else "INACTIVE"]); v[0] |= f; v.append(f)
@@ -74,11 +75,28 @@ for b, e, was in LEFT:
 for b, (t, conf, why) in HIT.items():
     join(b, t, conf, why); g = lead(t)
     if g != t: join(b, g, conf, why); st["council: also joined to the record its company leads with"] += 1   # the service reads one join away: an opinion tied to the LEI record alone does not show on the national register's record
+# the same company where American purchasing records hold it under a number of their own: the whole name with its form, the same country, one such record only
+SEE = collections.defaultdict(set); BY = {}
+for b, e in NC:
+    if b in HIT:
+        for k, f in council.asked(e["name"]):
+            v = next((v for D in (CN_.now,) for i, v in D.get(k, {}).items() if of(i) == HIT[b][0]), None)
+            if v and len(k.split()) >= 3 and "US" not in v[1]: BY[k] = (b, v)
+rx = re.compile("|".join(sorted({re.escape(max(k.split(), key=len)) for k in BY}) or ["$^"]))
+for i in range(NS):
+    d = store.get(f"src/graph/contracts-v1/entities/{i:03d}.jl.gz")
+    for x in gzip.decompress(d).decode().split("\n") if d else []:
+        if '"US-UEI:' not in x or not rx.search(x.upper()): continue
+        x = json.loads(x); k, f = council.core(x.get("name"))
+        if k in BY and str(x.get("country") or "")[:2] in BY[k][1][1] and f in BY[k][1][4:]: SEE[k].add(lead(x["bid"]))
+for k, z in SEE.items():
+    b = BY[k][0]; z -= {lead(HIT[b][0])}
+    if len(z) == 1: join(b, next(iter(z)), .9, "the same whole name, legal form and country"); EXTRA[b] = next(iter(z)); st["council: also joined to its American purchasing record"] += 1
 print("COUNCIL names", len(NC), "joined", len(HIT), flush=True)
 if os.environ.get("KEEP_CHECK"):   # for the hand check of every join: kept in our own storage, never printed
     import numpy as np; K_, L_ = canon.arrays("co_"); T_ = {lead(t) for t, _, _ in HIT.values()}; m = np.isin(L_, np.array([int(x[3:], 16) for x in T_], "u8")); G_ = collections.defaultdict(list)
     for a, z in zip(K_[m].tolist(), L_[m].tolist()): G_[f"co_{z:016x}"].append(f"co_{a:016x}")
-    store.put("src/checks/noethics-joins.json", json.dumps({b: {"name": e["name"], "to": HIT[b][0] if b in HIT else None, "why": HIT[b][2] if b in HIT else None, "lead": lead(HIT[b][0]) if b in HIT else None, "group": G_.get(lead(HIT[b][0]), [])[:400] if b in HIT else [], "found": {k: [[i, sorted(v[0]), sorted(v[1]), v[2], v[3]] for i, v in REG.get(k, {}).items()][:8] for k, _ in council.asked(e["name"])} if b not in HIT or HIT[b][0] == lead(HIT[b][0]) else None} for b, e in NC}, ensure_ascii=False).encode())
+    store.put("src/checks/noethics-joins.json", json.dumps({b: {"name": e["name"], "to": HIT[b][0] if b in HIT else None, "why": HIT[b][2] if b in HIT else None, "extra": EXTRA.get(b), "lead": lead(HIT[b][0]) if b in HIT else None, "group": G_.get(lead(HIT[b][0]), [])[:400] if b in HIT else [], "found": {k: [[i, sorted(v[0]), sorted(v[1]), v[2], v[3]] for i, v in REG.get(k, {}).items()][:8] for k, _ in council.asked(e["name"])} if b not in HIT or HIT[b][0] == lead(HIT[b][0]) else None} for b, e in NC}, ensure_ascii=False).encode())
 for src, c, e in F:
     s, f = key(c or "US", e["name"]); C = {k: v for k, v in H.get(s, {}).items() if not c or c in v[1]} if s else {}
     if not C: st[f"{src}: no traded company of that name"] += 1; continue
