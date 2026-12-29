@@ -1,0 +1,13 @@
+name: Trade - Uruguay customs declarations
+on:
+  workflow_dispatch: { inputs: { mode: { default: "look", description: "look, test, test YYYYMM, or the years to save, such as 2024 2025 2026" } } }
+permissions: { contents: read, id-token: write }
+concurrency: { group: uruguay-customs, cancel-in-progress: false }
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - env: { MODE: "${{ inputs.mode }}" }
+        run: python3 trade/uruguay_declarations.py $MODE
