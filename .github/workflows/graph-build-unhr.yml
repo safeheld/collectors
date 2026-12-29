@@ -8,5 +8,5 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - run: set -o pipefail; sudo apt-get install -y -qq poppler-utils > /dev/null; pip install -q --break-system-packages numpy pdfplumber && python3 graph/build_unhr.py ${{ inputs.mode }} | grep -v '^  row'
+      - run: set -o pipefail; sudo apt-get install -y -qq poppler-utils > /dev/null; pip install -q --break-system-packages numpy pdfplumber && python3 -u graph/build_unhr.py ${{ inputs.mode }} | grep --line-buffered -v '^  row'
         env: { CHECK: "${{ inputs.check }}" }

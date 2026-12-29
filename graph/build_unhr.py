@@ -52,8 +52,8 @@ for year, R in (("2020", R20), ("2025", R25)):
     doc, day = SAID[year]
     for no_, n, L, land in R:
         n = plain(n); e = entry(n); gone = ("2023-06-30", "Human Rights Office update of 30 June 2023") if e in E23 else ("2025-09-26", "A/HRC/60/19") if e in X25 else None; L = sorted(set(L)); swapped = re.match(r"Altice Europe|Re/Max Israel", n)   # there the later list names another legal company in its place
-        state = "removed" if gone else "named again in 2025" if year == "2020" and e in E25 else "removal reported by the press" if year == "2025" and PRESS((no_, n, L, land)) else "named in the latest report read" if year == "2025" else "not in the list of 2025"
-        F.append(([n] + ([newest[e]] if e in newest and newest[e] != n and not swapped else []), U.CC[land], {"list": "UN Human Rights Office database of business enterprises, occupied Palestinian territory", "list_code": "opt-database", "document": doc, "from_date": day, "year": int(day[:4]), "row": no_, "activities": L, "ground": "; ".join(f"({x}) {WHAT[x]}" for x in L), "state": state, "to_date": gone[0] if gone else None, "removed_by": gone[1] if gone else None, "later_update": LATER if state in ("named in the latest report read", "named again in 2025", "removal reported by the press", "not in the list of 2025") else None, "url": B + FILES[year]}))
+        state = "removed" if gone else "named again in 2025" if year == "2020" and e in E25 else "removal indicated by press reports" if year == "2025" and PRESS((no_, n, L, land)) else "named in the latest report read" if year == "2025" else "not in the list of 2025"
+        F.append(([n] + ([newest[e]] if e in newest and newest[e] != n and not swapped else []), U.CC[land], {"list": "UN Human Rights Office database of business enterprises, occupied Palestinian territory", "list_code": "opt-database", "document": doc, "from_date": day, "year": int(day[:4]), "row": no_, "activities": L, "ground": "; ".join(f"({x}) {WHAT[x]}" for x in L), "state": state, "to_date": gone[0] if gone else None, "removed_by": gone[1] if gone else None, "later_update": LATER if state in ("named in the latest report read", "named again in 2025", "removal indicated by press reports", "not in the list of 2025") else None, "url": B + FILES[year]}))
 FULL = {m[1]: r[2] for r in MM if (m := re.search(r"\(([A-Z]{4,})\)$", r[2]))}; ANNEX = {"V.A": "foreign partner in a joint venture with a holding company of the military", "V.B": "foreign company with contractual or commercial ties to a holding company of the military", "VI.A": "enterprise that transfers conventional arms and related items to the military", "VI.B": "private company from which the military has sought to procure dual-use goods and technology"}
 for annex, no_, n, c, own, via, rel, w, sec in MM:
     F.append(([n] + ([FULL[n]] if n in FULL else []), c, {"list": "UN Fact-Finding Mission on Myanmar: the economic interests of the Myanmar military", "list_code": "myanmar-military", "document": "A/HRC/42/CRP.3", "from_date": "2019-08-05", "year": 2019, "annex": annex, "row": no_, "ground": ANNEX[annex], "relation": clean(rel)[:400], "holding": {"MEHL": "Myanmar Economic Holdings Limited (MEHL)", "MEC": "Myanmar Economic Corporation (MEC)"}.get(w), "through": via, "trade": sec, "state": "as reported in 2019", "url": B + FILES["mm"]}))
@@ -65,6 +65,7 @@ for i, (ns, c, ev) in enumerate(F):   # the countries to look in: the row's own,
 # The document's short or older name and the legal name of the same company, read one by one on 29 December 2026 against the document's own footnotes and the row's facts. A group, a brand or a name that could be two companies is not here and stays unjoined (Yutong, Viettel, Schiebel, Newtec, Rostec).
 ALSO = {"Altice International Ltd.": "Altice International S.à r.l.", "Infosys": "Infosys Limited", "Olam": "Olam International Limited", "LafargeHolcim": "LafargeHolcim Ltd", "COSCO": "China COSCO Shipping Corporation Limited", "Siam Cement Group": "The Siam Cement Public Company Limited", "Kirin Holdings": "Kirin Holdings Company, Limited",
         "Jotron": "Jotron AS", "Dejero": "Dejero Labs Inc.", "Japan Credit Bureau": "JCB Co., Ltd.", "Irkutsk Corporation": "Irkut Corporation", "Hexacon Construction Ltd": "Hexacon Construction Pte Ltd"}
+HAND = {"Egis": "969500Q6Z7W28PINQW67", "Egis S.A.": "969500Q6Z7W28PINQW67", "Bezeq, the Israeli Telecommunications Corp. Ltd.": "213800XCGZCFSWY9U863", "Bezeq, the Israel Telecommunication Corp Ltd.": "213800XCGZCFSWY9U863"}   # the global ID (LEI) read by hand, where the record prints no legal form or an older translation of the same Hebrew name
 def BM(f):   # B.M. is the Hebrew for Ltd; "Company Ltd" and "Ltd" are one form
     f = {"LTD" if x == "BM" else x for x in f}; return frozenset(f - {"CO"} if len(f) > 1 else f)
 near = lambda f, g: bool(f) and (f == g or f < g and g - f <= {"LTD"})   # "... Corporation" printed for "... Corporation Limited"
@@ -91,6 +92,7 @@ for r in R:
         k, f = council.core(r[i])
         if k in WANT: note(t is not None and r[t] == "PREVIOUS_LEGAL_NAME", k, ("LEI", r[A[0]]), f, lands, r[A[0]] in TRADED, r[A[4]] == "ACTIVE", {r[A[0]], r[A[5]]})
 import groups, leibid; canon = groups.load(); of = leibid.load(); lead = lambda b: canon.get(b, b)
+print("group records read", flush=True)
 for rb, lands in (("ww-v1", {"IL", "SG", "TW"}), ("hk-v1", {"HK"}), ("jp-v1", {"JP"}), ("cnlisted-v1", {"CN"}), ("sec-v1", {"US"}), ("uk-v1", {"GB"}), ("in-v1", {"IN"})):   # national registers that write names in Latin letters
     W_ = {k for k, c in WANT.items() if c & lands}; first = re.compile("|".join(sorted({re.escape(max(k.split(), key=len)) for k in W_}) or ["$^"]))
     for i in range(NS):
@@ -109,11 +111,12 @@ def match(names, cs):   # (records, numbers, the way) or (None, None, why not)
     why = "nobody of that name and country held"
     if not cs: return None, None, "no register held for that country, or none stated"
     for n in names:
+        if n in HAND: r = of(HAND[n]); return sorted({r, lead(r)}), {HAND[n]}, "global ID read by hand"
         for past in (False, True):
             for k, f in asked(n):
                 C = {i: v for i, v in HAVE[past].get(k, {}).items() if v["lands"] & cs and (cs != {"CN", "HK"} or "CN" in v["lands"] or v["traded"])}; C = {i: v for i, v in C.items() if v["live"]} or C   # a Chinese group's listed company is often a Hong Kong one
                 if not C: continue
-                long = len(k.split()) >= 2; E = {i: v for i, v in C.items() if any(x == f for x in v["forms"]) and f or not f and long} or {i: v for i, v in C.items() if long and any(near(f, x) for x in v["forms"])}   # the same form, or a name of two words or more printed without one
+                long = len(k.split()) >= 2; E = {i: v for i, v in C.items() if any(x == f for x in v["forms"]) and f or not f and long} or {i: v for i, v in C.items() if long and any(near(f, x) for x in v["forms"]) or v["traded"] and frozenset() in v["forms"]}   # the same form, or a name of two words or more printed without one; or a traded company whose record prints no form ("ALSTOM")
                 if not E: why = "the legal form differs, or the name is one short word"; continue
                 G = collections.defaultdict(list); [G[lead(rec(i))].append(i) for i in E]
                 if len(G) > 1 and len(T_ := [g for g, L in G.items() if any(E[i]["traded"] for i in L)]) == 1: G = {T_[0]: G[T_[0]]}   # two companies of the name: the one whose securities are traded
