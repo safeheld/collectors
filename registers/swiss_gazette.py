@@ -1,7 +1,9 @@
 """Swiss Official Gazette of Commerce: every entry of the commercial register since September 2018 (about 300,000 a year), from the gazette's own public service.
 Kept from each entry: company number, name, seat, form, capital, the people and firms entered or leaving with role, signing power and shares, auditors, bankruptcy, liquidation,
 removal, merger and earlier names. Never kept: where a person lives or comes from. One file a month under src/ch-gazette/. Prints counts only.
-Usage: swiss_gazette.py YYYYMM [YYYYMM ...]   (READERS = how many entries are read at once, 6 unless set)"""
+The State Secretariat for Economic Affairs (SECO) confirmed on 29 December 2026 that this public service is free for automated retrieval and may be reused commercially under
+its terms: only notices we need, never two requests at once, at night. So: one request at a time, 20:00 to 06:00 Swiss time only, each day saved so that a month goes on the next night.
+Usage: swiss_gazette.py YYYYMM [YYYYMM ...]"""
 import calendar, collections, concurrent.futures as cf, datetime, gzip, html, json, os, re, sys, threading, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "obliged_entities")); import store
 API = "https://amtsblattportal.ch/api/v1/publications"; UA = {"User-Agent": "Buckingham-Intelligence/1.0 (hello@safeheld.com)"}; T0 = time.time()
@@ -100,16 +102,26 @@ def read(r):
         if b: o["out"] = o.get("out", []) + b
         if T and not a and not b: o["t"] = T[:600]
     return {k: v for k, v in o.items() if v not in (None, "")}
+def night():   # 20:00 to 06:00 in Switzerland
+    from zoneinfo import ZoneInfo
+    h = datetime.datetime.now(ZoneInfo("Europe/Zurich")).hour; return h >= 20 or h < 6
 def month(ym):
-    y, m = int(ym[:4]), int(ym[4:]); days = [datetime.date(y, m, d) for d in range(1, calendar.monthrange(y, m)[1] + 1)]; out, st = [], collections.Counter()
-    with cf.ThreadPoolExecutor(int(os.environ.get("READERS") or 6)) as P:
-        for d in days:
-            if d.weekday() > 4 or d >= datetime.date.today(): continue
-            R = day_refs(d.isoformat())
-            for o in P.map(read, R):
-                if o: out.append(o); st[o["k"]] += 1; st["people_in"] += len(o.get("in", ())); st["people_out"] += len(o.get("out", ())); st["owners"] += sum(1 for p in o.get("in", ()) if "q" in p); st["still_text"] += "t" in o
+    y, m = int(ym[:4]), int(ym[4:]); days = [datetime.date(y, m, d) for d in range(1, calendar.monthrange(y, m)[1] + 1)]; parts, st = [], collections.Counter()
+    for d in days:
+        if d.weekday() > 4 or d >= datetime.date.today(): continue
+        k = f"src/ch-gazette-days/{ym}/{d.isoformat()}.jl.gz"; have = store.get(k)
+        if have is None:
+            out = []
+            for r in day_refs(d.isoformat()):
+                if not night() or time.time() - T0 > 5.4 * 3600: print("ch gazette", ym, "stopped at", d, "goes on another night", dict(st), flush=True); return False
+                o = read(r); time.sleep(0.05)
+                if o: out.append(o)
                 else: st["empty"] += 1
-            if os.environ.get("ONE_DAY"): break
-    store.put(f"src/ch-gazette/{ym}.jl.gz", gzip.compress("\n".join(json.dumps(o, ensure_ascii=False) for o in out).encode(), 6)); print("ch gazette", ym, len(out), dict(st), round(time.time() - T0), "s", flush=True)
+            have = gzip.compress("\n".join(json.dumps(o, ensure_ascii=False) for o in out).encode(), 6); store.put(k, have); st["days read"] += 1
+        L = [x for x in gzip.decompress(have).decode().split("\n") if x]; parts += L; st["entries"] += len(L)
+        if os.environ.get("ONE_DAY"): print("one day", dict(st), round(time.time() - T0), "s", flush=True); return False
+    store.put(f"src/ch-gazette/{ym}.jl.gz", gzip.compress("\n".join(parts).encode(), 6)); print("ch gazette", ym, len(parts), dict(st), round(time.time() - T0), "s", flush=True); return True
 if __name__ == "__main__":
-    for ym in sys.argv[1:]: month(ym)
+    if not night(): raise SystemExit("day time in Switzerland: read at night only")
+    for ym in sys.argv[1:]:
+        if not month(ym): break
