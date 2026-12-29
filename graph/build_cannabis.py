@@ -4,12 +4,19 @@ Source: Health Canada, "Licensed cultivators, processors and sellers of cannabis
 A holder joins our record of the company by its whole name with its legal form in the same province, or by its number where the name is one ("1234567 Canada Inc."). A parent carries the same fact, saying through which company: from its own yearly report to the US stock exchange supervisor, or from the parent the company states to the global identifier register.
 Prints counts only.   Usage: build_cannabis.py [test]"""
 import collections, html, os, re, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from linekit import *; import foreign, groups
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from linekit import *; import gzip, time, foreign, groups
 U = "https://www.canada.ca/en/health-canada/services/drugs-medication/cannabis/industry-licensees-applicants/licensed-cultivators-processors-sellers.html"
 st = collections.Counter(); T = lambda s: clean(html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<sup>.*?</sup>", "", s, flags=re.S))))
-r = subprocess.run(["curl", "-sSL", "--fail", "-m", "180", "-A", "Buckingham-Intelligence/1.0", U], capture_output=True)
-if r.returncode: raise SystemExit(f"not reachable ({r.returncode}): nothing written")
-t = r.stdout.decode("utf-8", "replace"); tab = max(re.findall(r"<table.*?</table>", t, re.S), key=len); H = {}
+KEEP = "src/lines/ca-cannabis-licences.html.gz"; old = store.stored(KEEP) if store.get(KEEP) else None; t = ""   # the page is asked for once a week at most; what was read is kept in our own closed storage
+if old and (time.time() - time.mktime(time.strptime(old[:10], "%Y-%m-%d"))) < 6 * 86400: t = gzip.decompress(store.get(KEEP)).decode("utf-8", "replace"); SEEN = old[:10]
+else:
+    for n in range(4):   # its connections often break off; an answer that refuses (401, 403, 429) ends it at once
+        r = subprocess.run(["curl", "-sSL", "-m", "180", "-A", "Buckingham-Intelligence/1.0", "-w", "\n%{http_code}", U], capture_output=True); code = r.stdout[-3:].decode("ascii", "replace"); print("asked", n + 1, "answer", code, "curl", r.returncode, "bytes", len(r.stdout), flush=True)
+        if code in ("401", "403", "429"): raise SystemExit("the site refuses: stopped for good, nothing written")
+        if r.returncode == 0 and code == "200" and len(r.stdout) > 200_000: t = r.stdout[:-4].decode("utf-8", "replace"); SEEN = DAY; store.put(KEEP, gzip.compress(t.encode())); break
+        time.sleep(45 * (n + 1))
+if not t: raise SystemExit("not reachable: nothing written")
+tab = max(re.findall(r"<table.*?</table>", t, re.S), key=len); H = {}
 if [T(x) for x in re.findall(r"<th[^>]*>(.*?)</th>", tab, re.S)][:3] != ["Licence holder", "Province / territory", "Licence(s)"]: raise SystemExit("the table has changed: nothing written")
 for row in re.findall(r"<tr[^>]*>(.*?)</tr>", tab, re.S)[1:]:
     c = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
@@ -27,11 +34,11 @@ for k, o in H.items():
     else: JOIN[k] = choose(C.get(k, []), "CA", o["p"], lead, st)
     if JOIN[k]: st["HOLDERS JOINED"] += 1; IDS[k] = {i for x in C[k] if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]) for i in x[5]}
 checked(IDS, st)
-W = writer("cannabis-v1"); ev = {"src": "ca-health-cannabis-licences", "seen": DAY, "url": U}; done = set(); say = lambda o: [x for x, _ in o["k"].most_common()]
+W = writer("cannabis-v1"); ev = {"src": "ca-health-cannabis-licences", "seen": SEEN, "url": U}; done = set(); say = lambda o: [x for x, _ in o["k"].most_common()]
 def fact(b, conf, method, **k):
     for z in {b, lead(b)}: link(W, {"from": z, "to": z, "type": "event", "event": "licensed_activity", "activity": "cannabis", "authority": "Health Canada", "status": "licensed", "basis": "source_states", "conf": conf, "method": method, "ev": ev, **k})
 for k, o in H.items():
-    own = {"licences": sum(o["k"].values()), "kinds": say(o), "sites_licensed": o["sites"], "provinces": sorted(o["p"]), "from_date": min(o["d"]) if o["d"] else None, "as_of": DAY}
+    own = {"licences": sum(o["k"].values()), "kinds": say(o), "sites_licensed": o["sites"], "provinces": sorted(o["p"]), "from_date": min(o["d"]) if o["d"] else None, "as_of": SEEN}
     if JOIN[k]:
         for b, how in JOIN[k]: fact(b, 1.0 if how == "official_id" else .93, how, **own); done.add(lead(b))
         continue
@@ -55,7 +62,7 @@ N = names_of(set(UP) | {lead(p) for p in UP}); MK = traded(); GR = collections.d
 for p, K in UP.items():
     KK = sorted(K, key=lambda k: -sum(H[k]["k"].values())); names = [H[k]["n"] for k in KK]; q = next((v for v in K.values() if v[0]), None)
     if lead(p) in {lead(b) for k in K for b, _ in JOIN[k]}: continue
-    fact(p, min(v[3] for v in K.values()), q[4] if q else "lei_parent_statement", licences=sum(sum(H[k]["k"].values()) for k in K), kinds=[f"through {n}" for n in names], through=names, through_ids=[JOIN[k][0][0] for k in KK if JOIN[k]] or None, held_by="companies it owns", parent_source=no({"url": q[0], "as_of": q[1]}) if q else None, as_of=DAY); st["PARENTS given the fact"] += 1
+    fact(p, min(v[3] for v in K.values()), q[4] if q else "lei_parent_statement", licences=sum(sum(H[k]["k"].values()) for k in K), kinds=[f"through {n}" for n in names], through=names, through_ids=[JOIN[k][0][0] for k in KK if JOIN[k]] or None, held_by="companies it owns", parent_source=no({"url": q[0], "as_of": q[1]}) if q else None, as_of=SEEN); st["PARENTS given the fact"] += 1
     if (N.get(p) or [0, 0])[1] or (N.get(lead(p)) or [0, 0])[1] or p in MK or lead(p) in MK: st["LISTED PARENTS given the fact"] += 1; lst.add(lead(p))
 st["listed companies that hold a licence themselves"] = len({lead(x[1]) for k in JOIN for x in C.get(k, []) if any(lead(x[1]) == lead(b) for b, _ in JOIN[k]) and (x[6] or x[1] in MK or lead(x[1]) in MK)})
 asked({k: ("holds it itself" if JOIN.get(k) else "on the list, on a record of its own") for k in H}, {key((N.get(p) or [""])[0]): len(K) for p, K in UP.items()})
