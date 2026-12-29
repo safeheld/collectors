@@ -5,6 +5,7 @@ A company that ended before the party was listed is not a candidate. Parties tha
 The link is of a type of its own, named_on_export_list, never sanctioned_as: it says "same name, same country, to confirm", as the service does for every warning matched by name. Prints counts only.
 Usage: export_names.py [count]   (count: nothing is saved)"""
 import collections, gzip, json, os, re, sys, time, unicodedata, urllib.request
+from functools import lru_cache
 from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *; from legalname import legal, words, other_script; from firmname import firm; from foreign import usable, num as plain
 BUILD = "exposure-export-names-v1"; LISTS = {"Entity List": "US-EL", "Military End User": "US-MEU"}; st = collections.Counter()
@@ -17,6 +18,7 @@ HAN = re.compile(r"[\u4e00-\u9fff]+")
 def latin(s):   # Cyrillic letters written out; anything else in another script stays and is not compared
     s = str(s or ""); return "".join((lambda y: y.upper() if ch.isupper() else y)(CYR[ch.lower()]) if ch.lower() in CYR else ch for ch in s) if re.search(r"[\u0400-\u04ff]", s) else s
 FOLD = [(re.compile(a), b) for a, b in (("SHCH|SCH", "SH"), ("KH", "H"), ("ZH", "J"), ("T[SZ]|CZ", "C"), ("PH", "F"), ("W", "V"), ("KS", "X"), ("CK", "K"), (r"[YJ][OE]", "E"), (r"[YJ]([AU])", r"I\1"), (r"[YJ](?![AEOU])", "I"), (r"([A-Z])\1+", r"\1"))]
+@lru_cache(300_000)
 def fold(w):   # one spelling for a Russian word however it was put into Latin letters
     w = w.replace("ZH", "J#") if "ZH" in w else w
     for r, b in FOLD:
@@ -58,17 +60,20 @@ def day(x):
     if m: return f"{m[1]}-{m[2] or '12'}-{m[3] or '31'}"
     m = re.match(r"(\d{1,2})[./](\d{1,2})[./](\d{4})", x); return f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}" if m else None
 GONE = re.compile(r"dissol|closed|ceased|struck|removed|no longer|inactive|liquidat|ended|cancel|terminat|deregist", re.I)
-NEED, WANT = {}, set()   # country -> the longest word of every stem looked for; records asked for by their number
+NEED, WANT, NUMS, NUMC = {}, set(), set(), {}   # country -> the longest word of every stem looked for; records asked for by their number; the numbers other lists print, (country, number)
+TOK = re.compile(r"[A-Z0-9]+")
 def look(t):   # one file of one build: the registered companies that carry a wanted name
     b, i = t; d = store.get(f"src/graph/{b}/entities/{i:03d}.jl.gz"); out = []
     for line in gzip.decompress(d).decode().split("\n") if d else []:
         if '"kind":"company"' not in line and '"kind": "company"' not in line: continue
         m = re.search(r'"country": ?"([A-Z]{2})', line); c = m and m[1]
-        if c not in NEED: continue
+        if c not in NEED or '"one_person":true' in line: continue
+        if c not in EAST and line.isascii() and not line[8:27] in WANT and (NEED[c] | NUMC.get(c, set())).isdisjoint(TOK.findall(line.upper())): continue   # most lines end here, before they are read in full
         e = json.loads(line)
         if e.get("one_person") or (e.get("country") or "")[:2] != c: continue
         S = [str(x) for x in e.get("ids") or []]; own = any(x.startswith((c + "-", "LEI:")) for x in S)
         kind = 1 if own or b == "znames-v1" or b == "cnlisted-v1" and e.get("tickers") else 2 if e.get("identity") == "unresolved" and usable(e.get("reg_no")) else 0   # 1: on a register; 2: known only from an owner's entry in another register, with its number at home
+        no = [n for n in {plain(x.split(":", 1)[-1]) for x in S if not x.startswith("LEI:")} if (c, n) in NUMS] if kind == 1 else []
         if not kind and e["bid"] not in WANT: continue
         if e.get("alias") and e["alias"] != "en": continue   # trading and earlier names are not the legal name
         N = {e.get("name"), e.get("name_full"), e.get("name_local"), None if e.get("name_en_by") else e.get("name_en")} - {None, ""}; hit = {}
@@ -76,9 +81,9 @@ def look(t):   # one file of one build: the registered companies that carry a wa
             if not (NEED[c] & set((fs(n) if c in EAST else " ".join(words(n))).split())): continue
             k, f = stem(c, n)
             if k and long_(k) in NEED[c]: hit[(k, f)] = 1
-        if not hit and e["bid"] not in WANT: continue
+        if not hit and not no and e["bid"] not in WANT: continue
         end = day(e.get("ended") or e.get("dissolved")); gone = bool(end) or bool(GONE.search(str(e.get("status") or "")))
-        out.append((kind, c, e["bid"], list(hit), squash(" ".join(str(e.get(q) or "") for q in ("address", "city", "region"))), re.sub(r"\D", "", str(e.get("postcode") or "")) or (re.match(r"(\d{6})\b", str(e.get("address") or "")) or [0, ""])[1], gone, end))
+        out.append((kind, c, e["bid"], list(hit), squash(" ".join(str(e.get(q) or "") for q in ("address", "city", "region"))), re.sub(r"\D", "", str(e.get("postcode") or "")) or (re.match(r"(\d{6})\b", str(e.get("address") or "")) or [0, ""])[1], gone, end, no))
     return out
 def parties():   # the two lists as published, with the towns
     J = json.loads(urllib.request.urlopen(urllib.request.Request("https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.json", headers={"User-Agent": "Mozilla/5.0 Buckingham-Intelligence/1.0"}), timeout=600).read())["results"]; P = {}
@@ -120,15 +125,19 @@ def main():
             if c not in NEED: continue
             for n in [e["name"], *(e.get("aliases") or [])]:
                 k, f = stem(c, n)
-                if k and is_firm(c, n): other[(c, k)].add((f, frozenset(F)))
-    WANT.update(x for b, K in todo.items() for c, k, f in K for _, F in other.get((c, k), ()) for x in F)
+                if k and is_firm(c, n): other[(c, k)].add((f, frozenset(F), frozenset((x[:2], plain(x[3:])) for x in e.get("regs") or [])))
+    for K in todo.values():
+        for c, k, f in K:
+            for _, F, N in other.get((c, k), ()): WANT.update(F); NUMS.update(N)
+    for c, n in NUMS: NUMC.setdefault(c, set()).add(n)
     import groups; canon = groups.load(); lead = lambda b: canon.get(b, b)
     B = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); B = [b for b in B if not SKIP.match(b)]; print("parties to look for", len(todo), "countries", len(NEED), "builds read", len(B), flush=True)
-    REC, IX = collections.defaultdict(list), collections.defaultdict(lambda: collections.defaultdict(set)); by = collections.Counter()
+    REC, IX = collections.defaultdict(list), collections.defaultdict(lambda: collections.defaultdict(set)); by = collections.Counter(); OF = collections.defaultdict(set)
     with get_context("fork").Pool(int(os.environ.get("AT_ONCE", "4")), maxtasksperchild=64) as pool:
         for j, r in enumerate(pool.imap_unordered(look, [(b, i) for b in B for i in range(NS)], chunksize=4)):
-            for kind, c, bid, H, place, code, gone, end in r:
+            for kind, c, bid, H, place, code, gone, end, no in r:
                 x = lead(bid); REC[x].append((place, code, gone, end, bid, kind)); by[(kind, c)] += 1
+                for n in no: OF[(c, n)].add(x)
                 if kind:
                     for k, f in H: IX[(c, k)][kind].add((f, x))
             if j % 5120 == 5119: print("files", j + 1, "of", len(B) * NS, "records with a wanted name", sum(by.values()), flush=True)
@@ -140,24 +149,33 @@ def main():
         S = {x for g, x in O if g == f}
         if S and f: return S | {x for g, x in O if g is None}
         return {x for g, x in O if g is None or f is None}
+    def numbered_as(G):   # the companies other lists mean by the numbers they print: the register's own records where it holds the number, else the bare numbers, one group for each party
+        reg = {x for _, F, N in G for x in {lead(y) for y in F if any(q[5] == 1 for q in REC.get(lead(y), ()))} | {x for n in N for x in OF.get(n, ())}}
+        if reg: return reg, True
+        P_ = []
+        for _, F, N in G:
+            F = set(F)
+            for q in [q for q in P_ if q & F]: F |= q; P_.remove(q)
+            P_.append(F)
+        return {lead(min(q)) for q in P_}, False
     W = None if dry else Writer(BUILD, ["links"]); before, after, all_ = (collections.Counter() for _ in range(3)); how = collections.Counter(); firms = set()
     if W: W.allow_shrink = True
     for b, p in P.items():
         all_[(p["list"], where(p))] += 1; before[(p["list"], where(p))] += b in tied0
         if b in tied0: after[(p["list"], where(p))] += 1; continue
         if b not in todo: continue
-        got, many, C = {}, 0, collections.defaultdict(set)
+        got, many, C = {}, 0, {}
         for (c, k, f), main_ in todo[b].items():
             H = IX.get((c, k), {}); one = {x for x in pick(H.get(1, ()), f) if alive(x, p["since"])}; tier = 1
             if not one: one = {x for x in pick(H.get(2, ()), f) if alive(x, p["since"])}; tier = 2
             if len(one) > 1: many += 1; continue
             for x in one: got.setdefault(x, (c, k, tier)); 
-            for g, F in other.get((c, k), ()):
-                if g is None or f is None or g == f: C[(c, k)] |= {lead(x) for x in F}
-        L = set().union(*C.values()) if C else set()
+            for q in other.get((c, k), ()):
+                if q[0] is None or f is None or q[0] == f: C[q] = (c, k)
+        L, sure = numbered_as(C)
         if many: how["no tie: two or more companies carry the name"] += 1; how["  of these, another government list prints the number of one company of the name"] += len(L) == 1; continue
-        if not got and len(L) == 1: got = {next(iter(L)): (*next(iter(C)), 3)}
-        elif got and L and L != set(got): how["no tie: another government list gives another company"] += 1; continue
+        if not got and len(L) == 1: got = {next(iter(L)): (*next(iter(C.values())), 3)}
+        elif got and L and not L & set(got) and (sure or any(c in WHOLE for c, _, _ in got.values())): how["no tie: another government list gives another company"] += 1; continue
         if not got: how["no tie: no registered company of the name is held"] += 1; continue
         if len(got) > 1: how["no tie: its names lead to different companies"] += 1; continue
         x, (c, k, tier) = next(iter(got.items()))
@@ -165,10 +183,10 @@ def main():
         T, Z = p["towns"].get(c, (set(), set())); says = [town_says(c, T, Z, r[0], r[1]) for r in REC.get(x, ())]; ok = True if True in says else False if False in says else None
         if ok is False: how["no tie: the towns differ"] += 1; continue
         if ok is None and " " not in k: how["no tie: a name of one word and no town to compare"] += 1; continue
-        meth = {1: "country+legal_name_unique", 2: "country+legal_name_unique_among_foreign_owners", 3: "country+legal_name_of_a_numbered_listing"}[tier] + ("+town" if ok else ""); conf = round({1: .8, 2: .7, 3: .8}[tier] + (.05 if ok else -.05) - (0 if c in WHOLE else .05), 2)
+        agreed = tier != 3 and sure and x in L; meth = {1: "country+legal_name_unique", 2: "country+legal_name_unique_among_foreign_owners", 3: "country+legal_name_of_a_numbered_listing"}[tier] + ("+town" if ok else "") + ("+number_on_another_list" if agreed else ""); conf = round((.04 if agreed else 0) + {1: .8, 2: .7, 3: .8}[tier] + (.05 if ok else -.05) - (0 if c in WHOLE else .05), 2)
         how["tied: " + meth] += 1; after[(p["list"], where(p))] += 1; firms.add(x)
         # the record that carries the name is named, on a register before anywhere else
-        R = sorted(REC.get(x, ()), key=lambda r: (r[5] != 1, r[5] != 2, r[4])); cb = R[0][4] if R else sorted(y for F in (F for q in C for g, F in other[q]) for y in F if lead(y) == x)[0]
+        R = sorted(REC.get(x, ()), key=lambda r: (r[5] != 1, r[5] != 2, r[4])); cb = R[0][4] if R else sorted(y for _, F, _ in C for y in F if lead(y) == x)[0]
         if W:
             l = {"from": cb, "to": b, "type": "named_on_export_list", "list": p["list"], "listed_on": p["since"], "basis": "buckingham_infers", "state": "to_confirm", "conf": conf, "method": meth, "country": c, "town_agrees": ok, "says": "Same legal name and country as a party on the list. The list prints no registration number: confirm it is the same company.", "ev": {"src": "sanctions-" + p["list"].lower(), "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, l); W.put("links", b, l)
