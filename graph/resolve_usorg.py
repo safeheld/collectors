@@ -1,5 +1,5 @@
 """resolve-usorg-v1: an American organisation of OpenData.org's free file (usorg-v1, no register) that carries an official number (LEI, SEC number, health care provider number, federal supplier number) tied to our own record that carries the same number in the same register.
-Joined only where ALL of these hold: the number belongs to exactly one company of ours; the names agree (today's or a former legal name; the legal form does not contradict it; a kind in NONAME needs no such agreement); the places agree (website, postcode, town, or state for a name with its legal form); the kind of number passed the check by hand (PASSED); and the two do not already stand with two different numbers of one register. Never a person. Buckingham inference, labelled as such. Prints counts only.
+Joined only where ALL of these hold: the number belongs to exactly one company of ours; the names agree (today's or a former legal name; the legal form does not contradict it; a kind in NONAME would need no such agreement, and none is there: read by hand, an LEI beside another name is as often another company); the places agree (website, postcode, town, or state for a name with its legal form); the kind of number passed the check by hand (PASSED); and the two do not already stand with two different numbers of one register. Never a person. Buckingham inference, labelled as such. Prints counts only.
 Usage: resolve_usorg.py part <j> <n> | join <n> [count | sample] | raw     part: finds the records that carry the numbers. count: writes nothing. sample: counts, and keeps pairs chosen at random (fixed seed) in our own closed storage (src/check/) to be read by hand.
 raw: which kinds of number the free file itself gives, in one file in 25."""
 import collections, gzip, hashlib, io, json, os, re, sys
@@ -8,7 +8,7 @@ from multiprocessing import get_context
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import *
 from legalname import legal
 from thinkit import place, states, US_FORM
-KINDS = ("LEI", "SEC-CIK", "US-NPI", "US-UEI"); PASSED, NONAME = {"LEI", "SEC-CIK", "US-NPI", "US-UEI"}, {"LEI"}; METH = {"LEI": "usorg_lei", "SEC-CIK": "usorg_sec_number+name", "US-NPI": "usorg_npi+name", "US-UEI": "usorg_uei+name"}
+KINDS = ("LEI", "SEC-CIK", "US-NPI", "US-UEI"); PASSED, NONAME = {"LEI", "SEC-CIK", "US-NPI", "US-UEI"}, set(); METH = {"LEI": "usorg_lei+name", "SEC-CIK": "usorg_sec_number+name", "US-NPI": "usorg_npi+name", "US-UEI": "usorg_uei+name"}
 OUT = "src/check/usorg-num"; SEED = 20261229; DAY = time.strftime("%Y-%m-%d"); ME = "resolve-usorg-v1"
 SKIP = re.compile(r"resolve-|[a-z]{2}-one-|[a-z]{2}-trader-|usshops|mxshops|krshops|krsell|udyam|coshops|exposure|news|address-|usorgx-"); MINE = re.compile(r"usorg-v1-\d")
 LOOSE = re.compile(r"US-(NPI|DOT|UEI|FRN|PPP|SBA|MC|EPA|RCRA|CMS|CAGE)|.*(SANCTION|SEC-FUND)")   # one company may hold several of these numbers: two of them do not prove two companies
@@ -62,7 +62,9 @@ def agree(a, b):   # how far the names of two sets of records agree
         best = "same name, other legal form"
     if best != "names share nothing": return best
     sq = lambda x: "".join(sorted(x.split()))
-    if {x.replace(" ", "") for x in A} & {x.replace(" ", "") for x in B} or {sq(x) for x in A} & {sq(x) for x in B}: return "same name, spaced or ordered otherwise"
+    near_ = [(x, y) for x in A for y in B if x.replace(" ", "") == y.replace(" ", "") or sq(x) == sq(y)]
+    if any(None in A[x] or None in B[y] or A[x] & B[y] for x, y in near_): return "same name, spaced or ordered otherwise"
+    if near_: return "same name, other legal form"
     wa, wb = [set(x.split()) for x in A], [set(x.split()) for x in B]
     if any(x <= y or y <= x for x in wa for y in wb): return "one name is part of the other"
     return "names share a word" if any({w for w in x & y if len(w) > 2} for x in wa for y in wb) else best
