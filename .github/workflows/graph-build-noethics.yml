@@ -1,0 +1,11 @@
+name: Graph build, opinions of Norway's Council on Ethics
+# the Council's own site; after a build that writes, run "Graph resolve, companies named by conduct sources" so that new names are joined
+on: { workflow_dispatch: { inputs: { mode: { default: 'test', description: 'test: only count, write nothing; empty: write' } } }, schedule: [{ cron: "41 7 * * 1" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: set -o pipefail; pip install -q --break-system-packages pycountry && python3 graph/build_noethics.py ${{ inputs.mode }} | grep -v '^  row'
