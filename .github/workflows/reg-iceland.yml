@@ -1,0 +1,10 @@
+name: Register Iceland
+on: { workflow_dispatch: {}, schedule: [{ cron: "23 21 * * 2" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q playwright && playwright install --with-deps chromium && python3 registers/iceland_licences.py
