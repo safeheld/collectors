@@ -1,0 +1,12 @@
+name: Graph build, UK officers
+# directors, secretaries and LLP members from the whole officers file of Companies House, saved beforehand in our own storage; four jobs, each its own quarter
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/build_ukofficers.py ${{ matrix.job }} 4

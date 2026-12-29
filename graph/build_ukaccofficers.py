@@ -13,9 +13,9 @@ for f in FILES:
         if l: r = json.loads(l); C.setdefault(r["n"], {})[r["d"]] = (os.path.basename(f)[-16:-6], r["o"]); st["filings"] += 1
 api = set()
 if not TEST:
-    for k, _ in store.ls("src/ch-officers/raw/"):
+    for k in [k for p in ("src/ch-officers/raw/", "src/names/ch-officers/") for k, _ in store.ls(p) if k.endswith(".jl.gz")]:
         for l in lines(k):
-            if l: api.add(str(json.loads(l)[0]).strip().upper())
+            if l and not re.search(r',\[\](,|\]$)', l[:40]): api.add(l[2:l.index("\"", 2)].strip().upper())
 for n in api & C.keys(): del C[n]; st["companies whose officers the register itself gave"] += 1
 B = {company_bid("GB-CH", n): n for n in C}
 def owners(i):   # people who control one of these companies
