@@ -1,0 +1,16 @@
+name: Graph names, second pass again
+on: { workflow_dispatch: { inputs: { version: { required: true, description: "number of the Graph serve run whose packs are read" }, jobs: { default: "[2,5]" } } } }
+permissions: { contents: read, id-token: write }
+concurrency: { group: graph-names, cancel-in-progress: false }
+jobs:
+  names:   # a part of the second pass that failed is run again on the version it belongs to; writes only that part's packs
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy: { fail-fast: false, matrix: { job: "${{ fromJSON(inputs.jobs) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          D=/; [ -d /mnt ] && [ $(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9) -gt 20 ] && D=/mnt
+          sudo fallocate -l 12G $D/more.swap && sudo chmod 600 $D/more.swap && sudo mkswap $D/more.swap >/dev/null && sudo swapon $D/more.swap || true
+      - run: python3 graph/serve_names.py ${{ matrix.job }} 8
+        env: { VER: "${{ inputs.version }}" }
