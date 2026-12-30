@@ -1,0 +1,11 @@
+name: Register, China's recorded investments abroad
+on: { workflow_dispatch: { inputs: { test: { default: "", description: "test = five pages, nothing saved" } } } }
+permissions: { contents: read, id-token: write }
+concurrency: { group: cn-outbound, cancel-in-progress: false }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/cn_outbound.py ${{ inputs.test }}
