@@ -25,7 +25,7 @@ def dday(x):   # the day a party was listed, however the publisher writes it
     if m: return m.group(0)
     m = re.match(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", x)
     return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}" if m else None
-rows = []; WALLETS, RELATED = {}, []; SAID, PARENT = collections.defaultdict(list), {}   # the authority's own published reasons, and the parent company it names
+rows = []; BARE = {}; WALLETS, RELATED = {}, []; SAID, PARENT = collections.defaultdict(list), {}   # the authority's own published reasons, and the parent company it names
 def said(l, u, t):
     t = str(t or "").strip()
     if t and t not in SAID[(l, u)]: SAID[(l, u)].append(t)
@@ -128,7 +128,12 @@ try:
     n = collections.Counter() if "collections" in globals() else None
     for r in csl.get("results", []):
         src = r.get("source") or ""
-        if "Treasury" in src: continue
+        if "Treasury" in src:   # numbers the Treasury prints with no country beside them: kept for bare_numbers below
+            if str(r.get("type")).lower() == "entity":
+                v = [re.sub(r"[^A-Za-z0-9]", "", i.get("number") or "") for i in r.get("ids") or [] if not i.get("country") and re.search(r"regist|tax id|company number|commerc", i.get("type") or "", re.I) and not re.search(r"country|date|status", i.get("type") or "", re.I)]
+                v = [x for x in v if re.search(r"\d{5}", x) and len(x) <= 24]
+                if v: BARE[str(r.get("entity_number"))] = (v, {c for c in (iso(x.get("country")) for x in r.get("addresses") or []) if c})
+            continue
         short = "US-" + "".join(w[0] for w in re.findall(r"[A-Za-z]+", src.split("(")[0].split("-")[0]) if w[0].isupper())[:6]
         regs = [(iso(i.get("country")), re.sub(r"[^A-Za-z0-9]", "", i.get("number") or "")) for i in r.get("ids") or []
                 if i.get("number") and re.search(r"regist|tax|business|company", (i.get("type") or ""), re.I)]
@@ -272,7 +277,27 @@ def people_named(rows):
         if re.search(r"[\d&/]", n) or not 2 <= len(t) <= 6 or FIRM.search(n): continue
         if sum(P[x] >= 2 and P[x] > 2 * E[x] for x in t) >= max(2 if len(t) > 2 else 1, len(t) - 1): r["type"] = "individual"; st[r["list"]] += 1
     print("people held as companies until now, set right", dict(st), flush=True)
-if any(r["list"] == "OFAC-SDN" for r in rows): people_named(rows)
+def ru_number(n):   # a Russian company or tax number proves itself by its check digits
+    return bool(re.fullmatch(r"[15]\d{12}", n) and int(n[:12]) % 11 % 10 == int(n[12]) or re.fullmatch(r"\d{10}", n) and sum(a * int(b) for a, b in zip((2, 4, 10, 3, 5, 9, 4, 6, 8), n)) % 11 % 10 == int(n[9]))
+def bare_numbers(rows):
+    st = collections.Counter()
+    for r in rows:
+        if r["type"] != "entity" or r["list"] not in ("OFAC-SDN", "OFAC-CONS") or str(r["uid"]) not in BARE or any(c and n for c, n in r["regs"]): continue
+        v, C = BARE[str(r["uid"])]; ru = [x for x in v if ru_number(x)]
+        if ru and (not C or "RU" in C): r["regs"] = [("RU", x) for x in ru]; st["Russian, by its check digits"] += 1
+        elif len(C) == 1 and not C & {"RU", "KP"}: r["regs"] = [(next(iter(C)), x) for x in v]; st["the only country of its addresses"] += 1
+    # the Commerce Department lists many of the same companies without any number: the whole name and the country tie them to the numbered entry
+    key = lambda r: {(re.sub(r"[^A-Z0-9]", "", str(n).upper()), c) for n in [r["name"], *(r.get("aliases") or [])] for c in set(r.get("countries") or []) if len(re.sub(r"[^A-Za-z0-9]", "", str(n))) >= 9}
+    K = collections.defaultdict(set)
+    for r in rows:
+        if r["type"] == "entity" and any(c and n for c, n in r["regs"]):
+            for k in key(r): K[k].add(tuple(sorted((c, n) for c, n in r["regs"] if c and n)))
+    for r in rows:
+        if r["type"] == "entity" and str(r["list"]).startswith("US-") and not any(c and n for c, n in r["regs"]):
+            hit = set().union(*[K[k] for k in key(r) if k in K] or [set()])
+            if len(hit) == 1: r["regs"] = list(next(iter(hit))); st["same name and country as a numbered entry on another list"] += 1
+    print("numbers added", dict(st), flush=True)
+if any(r["list"] == "OFAC-SDN" for r in rows): people_named(rows); bare_numbers(rows)
 for r in rows: now[fam(r["list"])].append(r)
 rows, used = [], {}
 for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT", "NZ-MFAT", "UFLPA"):
