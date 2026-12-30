@@ -258,6 +258,21 @@ except Exception as e: print("UFLPA error", type(e).__name__, str(e)[:120], flus
 # a list that could not be read today, or came back much shorter than last time, never silently disappears: yesterday's copy is used and said so
 fam = lambda l: "US-CSL" if l.startswith("US-") else l
 now = collections.defaultdict(list)
+# The US Commerce and State Department lists do not say who is a person: until 30 December 2026 their people were held as companies, so a director of that name was never compared with them.
+# A name counts as a person's when no word of a firm stands in it and all its words but one at most are names of people on the lists that do say so.
+FIRM = re.compile(r"\b(LLC|LTD|LIMITED|INC|CORP\w*|CO|COMPANY|GMBH|AG|SA|SAS|SRL|BV|NV|AO|OOO|JSC|OJSC|PJSC|FZE|FZCO|FZC|PTE|PVT|PTY|BHD|KG|OY|AB|AS|SPA|TRAD\w+|GROUP|INSTITUTE|UNIVERSITY|ACADEMY|FACTORY|PLANT|CENT\w+|ELECTRONIC\w*|TECHNOLOG\w*|INDUSTR\w*|ENTERPRISE\w*|SERVICES?|SYSTEMS?|LAB\w*|AIR\w*|BUREAU|MINISTRY|INTERNATIONAL|SUPPL\w+|ENGINEERING|COMPLEX|LOGISTIC\w*|SHIPPING|EXPORT\w*|IMPORT\w*|SCIEN\w+|RESEARCH|PRODUCT\w*|EQUIPMENT|COMPONENTS?|AVIA\w*|DEFEN[CS]E|OFFICE|STORE|SOLUTIONS?|GENERAL|MARINE|POWER|ENERGY|HOLDINGS?|FOUNDATION|ORGANI\w+|MILITARY|REGIMENT|FORCES?|NETWORK|CONSULT\w*|AGENCY|DESIGN|STEEL|METALS?|CHEMICALS?|TOOLS?|MACHIN\w*|COLLEGE|SCHOOL|HOSPITAL|BANK|FUND|TRUST)\b")
+words = lambda n: [x for x in re.findall(r"[A-Z]+", str(n or "").upper()) if len(x) > 1 and x not in ("AL", "EL", "JR", "SR", "DR", "MR", "MRS")]
+def people_named(rows):
+    SAYS = ("OFAC-SDN", "OFAC-CONS", "UN", "UK-FCDO", "EU"); P, E = collections.Counter(), collections.Counter(); st = collections.Counter()
+    for r in rows:
+        if r["list"] in SAYS: (P if r["type"] == "individual" else E).update(set(words(r["name"])))
+    for r in rows:
+        if r["type"] != "entity" or not str(r["list"]).startswith("US-") or r.get("regs"): continue
+        n, t = str(r["name"]).upper(), words(r["name"])
+        if re.search(r"[\d&/]", n) or not 2 <= len(t) <= 6 or FIRM.search(n): continue
+        if sum(P[x] >= 2 and P[x] > 2 * E[x] for x in t) >= max(2 if len(t) > 2 else 1, len(t) - 1): r["type"] = "individual"; st[r["list"]] += 1
+    print("people held as companies until now, set right", dict(st), flush=True)
+if any(r["list"] == "OFAC-SDN" for r in rows): people_named(rows)
 for r in rows: now[fam(r["list"])].append(r)
 rows, used = [], {}
 for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT", "NZ-MFAT", "UFLPA"):
