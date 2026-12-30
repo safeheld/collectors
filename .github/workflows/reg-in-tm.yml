@@ -1,0 +1,12 @@
+name: Register, owners of Indian trade marks
+# the weekly journal since 2014: goes on every six hours until every issue is read, then only the new ones
+on: { schedule: [ { cron: "37 */6 * * *" } ], workflow_dispatch: { inputs: { how: { default: "" } } } }
+permissions: { contents: read, id-token: write }
+concurrency: { group: reg-in-tm }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq poppler-utils >/dev/null && python3 registers/in_tm.py ${{ inputs.how }}
