@@ -1,0 +1,16 @@
+name: Graph build, people named on public lists of firms
+on:
+  workflow_dispatch:
+    inputs:
+      what: { description: "builds, a word test after a name writes nothing", default: '["jpbid","iepeople"]' }
+permissions: { contents: read, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q openpyxl xlrd
+      - run: |
+          set -eo pipefail; set -- ${{ matrix.what }}; a=$1; shift; python3 graph/build_$a.py "$@" | grep -v "^  row"   # rows are never printed
