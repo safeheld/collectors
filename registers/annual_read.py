@@ -29,14 +29,20 @@ if __name__ == "__main__":
             if l: r = json.loads(l); out[r["site"]] = r
         todo = [d for d in sorted(A, key=lambda d: hashlib.sha1(d.encode()).digest()) if int(hashlib.sha1(d.encode()).hexdigest()[:8], 16) % 32 == int(part) and (out.get(d) or {}).get("read", "") < old]; print("part", part, "held", len(out), "to read", len(todo), flush=True); n = 0
         keep = lambda: store.put(K, gzip.compress("\n".join(json.dumps(r, ensure_ascii=False) for r in out.values()).encode()))
-        with cf.ThreadPoolExecutor(24) as ex:
-            W = {ex.submit(site, d, sorted(dict.fromkeys(A[d]), key=rank)): d for d in todo}
-            for f in cf.as_completed(W):
+        ex = cf.ThreadPoolExecutor(24); W = {ex.submit(site, d, sorted(dict.fromkeys(A[d]), key=rank)): d for d in todo}; left = set(W)
+        while left:
+            done, left = cf.wait(left, timeout=900, return_when=cf.FIRST_COMPLETED)
+            if not done:   # a website that sends its report a few letters at a time held a whole job for four hours: after 15 minutes without any answer the rest are noted and left
+                for f in left: out[W[f]] = {"site": W[f], "read": DAY, "why": ["no end within the time allowed"]}; st["no end within the time allowed"] += 1
+                break
+            for f in done:
                 try: r = f.result()
                 except cf.CancelledError: continue
                 except Exception as e: st[type(e).__name__] += 1; continue
                 out[r["site"]] = r; n += 1; st["websites"] += 1; st["with a list"] += bool(r.get("rows")); st["companies listed"] += len(r.get("rows") or []); st[str(r["why"][-1]) if "lines" not in str(r["why"][-1]) else "report read"] += 1
                 if n % 300 == 0: keep(); print(n, dict(st), int(time.time() - T0), "s", flush=True)
-                if time.time() - T0 > 18600: [g.cancel() for g in W]
+            if time.time() - T0 > 18600: [g.cancel() for g in left]
+        ex.shutdown(wait=False, cancel_futures=True)
         keep(); print("stored", len(out), dict(st), flush=True)
         if time.time() - T0 > 18600: break
+    sys.stdout.flush(); os._exit(0)   # does not wait for a website that never ends
