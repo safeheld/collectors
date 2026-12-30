@@ -1,6 +1,6 @@
 name: Graph build, companies owned by groups, from their own reports
 # from reg-annual-own.yml and reg-de-lobby.yml
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { how: { default: "" } } } }
 permissions: { contents: read, id-token: write }
 jobs:
   build:
@@ -8,4 +8,4 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - run: python3 graph/build_annual.py
+      - run: python3 graph/build_annual.py ${{ inputs.how }}

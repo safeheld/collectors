@@ -57,7 +57,7 @@ for k in [k for q in ("own", "lobby") for k, _ in store.ls(f"src/annual/{q}/")]:
                         if len(n) >= 6 and (n, c) not in seen: seen.add((n, c)); R.append((g["key"], n, c, i, j, e, pct(text), False)); WANT[n].append(len(R) - 1); st["names tried"] += 1
                     got = e
 print("groups", st["groups"], "names tried", st["names tried"], "different", len(WANT), flush=True)
-builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); SKIP = re.compile(r"^(resolve|exposure|news|cases|notices|events|(br|au|ru|ua|cz|sk|ro|dk)-one|coshops|places|krsell|krins|krshops|mxshops|ecruc|usppp|usloans|epaorgs|fmcsa|nppes|labour|icij|esefgroups)")
+builds = sorted({k.split("/")[2] for k, _ in store.ls("src/graph/") if k.endswith("meta.json") and k.count("/") == 3}); SKIP = re.compile(r"^(resolve|exposure|news|cases|notices|events|(br|au|ru|ua|cz|sk|ro|dk)-one|coshops|places|krsell|krins|krshops|mxshops|ecruc|usppp|usloans|epaorgs|fmcsa|nppes|labour|icij|esefgroups|annual)")
 builds = [b for b in builds if not SKIP.match(b)]; GONE = re.compile(r"dissol|closed|ceased|struck|removed|no longer|inactive|liquidat|terminat|merged", re.I)
 def scan(i):
     out = {}
@@ -110,4 +110,8 @@ for k, g in PEOPLE.items():
         b = person_bid(f"DE-LOBBY:{g['id']}|{' '.join(sorted(norm(n)))}"); W.put("entities", b, no({"bid": b, "kind": "person", "name": n, "ev": ev})); link(W, no({"from": b, "to": x, "type": "officer_of", "role": f or "May act for the company", "status": "active", "as_of": g["read"], "basis": "source_states", "conf": 0.95, "method": "official_register_entry", "ev": ev})); st["persons who may act for a company"] += 1
 st["groups with a company linked"] = len({x for x, _ in done})
 if not TEST and st["subsidiaries linked"] < 1000: raise SystemExit("too few companies linked: nothing written")
+if TEST:
+    import random; K = sorted(done); random.seed(3)
+    for x, b in random.sample(K, min(25, len(K))):
+        k = next(k2 for (k2, *_), v in best.items() if v[1] == b and of(k2) == x); v = next(v for (k2, *_), v in best.items() if v[1] == b and k2 == k); print("CHECK", HEAD[k][0], "->", v[0], v[2], "%", PAR[k]["url"], flush=True)
 W.close(dict(st))
