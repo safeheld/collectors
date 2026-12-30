@@ -31,17 +31,17 @@ TLD = {"de": "DE", "at": "AT", "ch": "CH", "li": "LI", "fr": "FR", "it": "IT", "
 AUDIT = re.compile(r"(?i)kpmg|pricewaterhouse|pwc|deloitte|ernst\s*&?\s*young|\bEY\b|\bBDO\b|grant thornton|mazars|baker tilly|r(?:ö|oe)dl|wirtschaftspr|auditor"); HEAD = collections.defaultdict(list); PEOPLE = {}
 def head(g):   # the names the report may be about, best first
     N = [n for n in g.get("names") or [] if not AUDIT.search(n[0])]; F = [n for n in N if n[2] and n[1] >= 4]
-    if g.get("name") and g["key"][:5] == "lobby": return [g["name"]] + [n[0] for n in F[:1]]
     return [F[0][0]] if F and (not F[0][3] or len(F) < 2 or F[0][1] >= 1.5 * F[1][1]) else []
 for k in [k for q in ("own", "lobby") for k, _ in store.ls(f"src/annual/{q}/")]:
     for line in gzip.decompress(store.get(k)).decode().split("\n"):
         if not line: continue
         g = json.loads(line)
         if g.get("person"): continue
-        lob = "id" in g; g["key"] = ("lobby:" + g["id"]) if lob else "site:" + g["site"]; g["country"] = "DE" if lob else TLD.get(g["site"].rsplit(".", 1)[-1]); g["url"] = g.get("report") or g.get("url")
-        if lob and g.get("people") and re.search(r"GmbH|\(AG\)|\bAG\b|\bSE\b|KG|eG|Aktien|haftung", f"{g['name']} {g.get('form')}"): PEOPLE[g["key"]] = g
-        if not g.get("rows") and g["key"] not in PEOPLE: continue
-        H = head(g); st["reports with a list"] += bool(g.get("rows"))
+        lob = "id" in g; g["key"] = ("report:" + g["id"]) if lob else "site:" + g["site"]; g["country"] = "DE" if lob else TLD.get(g["site"].rsplit(".", 1)[-1])
+        if lob and g.get("people") and re.search(r"GmbH|\(AG\)|\bAG\b|\bSE\b|KG|eG|Aktien|haftung", f"{g['name']} {g.get('form')}"):   # who may act for the company that registered: that company's own matter, whoever the accounts are about (UFA files Bertelsmann's)
+            k2 = "lobby:" + g["id"]; PEOPLE[k2] = {**g, "key": k2}; PAR[k2] = PEOPLE[k2]; w = " ".join(words(g["name"])); HEAD[k2].append(w); WANT[w]
+        if not g.get("rows"): continue
+        g["url"] = g.get("report") or g.get("url"); H = head(g); st["reports with a list"] += 1
         if not H: st["not clear whose report it is"] += 1; continue
         g["lei"] = g["key"]; g["end"] = g.get("end") or None; PAR[g["key"]] = g; st["groups"] += 1; seen = set()
         for n in H: w = " ".join(words(n)); HEAD[g["key"]].append(w); WANT[w]
@@ -52,7 +52,7 @@ for k in [k for q in ("own", "lobby") for k, _ in store.ls(f"src/annual/{q}/")]:
                     if x not in ENDS or j < 1 or x == "CO" and j + 1 < len(w) and w[j + 1] in ENDS: continue
                     e = j + 1
                     while e < len(w) and w[e] in ENDS and e - j < 3: e += 1
-                    for i in range(max(got, j - 9), j):
+                    for i in ([0] if not got and j <= 12 else []):   # the whole name from its first word: 'Riverty Analytics GmbH' is never read as 'Analytics GmbH'
                         n = " ".join(w[i:e])
                         if len(n) >= 6 and (n, c) not in seen: seen.add((n, c)); R.append((g["key"], n, c, i, j, e, pct(text), False)); WANT[n].append(len(R) - 1); st["names tried"] += 1
                     got = e
