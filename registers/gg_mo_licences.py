@@ -13,7 +13,10 @@ def guernsey():
         name, lic, flt, ref = text(r["name"]).rstrip("* ").strip(), text(r["Licences"]), text(r["Filters"]), text(r["GFSC_x0020_Ref"])
         if not name or not lic or not ref: st["left out, incomplete"] += 1; continue
         if re.search(r"\bPersonal\b", lic): st["left out, a private person"] += 1; continue
-        gone = r["surrendered"] == "1" or r.get("Status") == "Inactive"   # checked on the entries' own pages: "Inactive" is a licence given up, with its date there
+        parts = [x.strip() for x in flt.split(",") if x.strip()]; over = [bool(re.search(r"Surrender|Revoked", x)) for x in parts]
+        if not parts: st["left out, standing not stated"] += 1; continue
+        gone = all(over)   # the "Filters" field is the one that agrees with the entry's own page; "Status" and "surrendered" do not always (30 December 2026)
+        if any(over) and not gone: st["part ended"] += 1; lic = ", ".join(x for x, o in zip(parts, over) if not o)   # only what is still in force is named
         rows.append({"key": f"GG-GFSC:{ref}:{lic[:60]}" + (":ended" if gone else ""), "register": "Guernsey Financial Services Commission regulated entities", "name": name, "country": "GG", "state": "", "licence_type": f"{lic} (Guernsey Financial Services Commission)",
                      "reference": ref, "status": "Surrendered, revoked or suspended" if gone else "Licensed", "address": "", "source_url": f"{P}/{ref}", "detail": json.dumps({"as_listed": flt})}); st["ended" if gone else "in force"] += 1
     print("Guernsey", dict(st), flush=True)
