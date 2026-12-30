@@ -18,7 +18,8 @@ jobs:
           U=$(printf %s "$FL_USER" | tr -d '\r\n\t '); P=$(printf %s "$FL_PASS" | tr -d '\r\n\t ')   # a line end pasted along with the value is dropped
           [ "$U" = "$FL_USER" ] && [ "$P" = "$FL_PASS" ] && echo "entered cleanly" || echo "a space or line end was pasted along: removed"
           case "$U" in Public) echo "user name as on the state's page";; *) echo "the user name is NOT as on the state's page";; esac
-          FL_USER="$U"; export SSHPASS="$P"
+          FL_USER=Public; export SSHPASS="$P"   # the name the state prints for everybody
+          case "$P" in *[Pp]assword*|*:*|*=*) echo "the password secret holds more than the password";; *) echo "the password secret is one plain word";; esac
           printf 'ls -l doc/quarterly/cor\nget doc/quarterly/cor/cordata.zip /tmp/fl/cordata.zip\n' | sshpass -e sftp -oStrictHostKeyChecking=accept-new -oPreferredAuthentications=password,keyboard-interactive "$FL_USER@sftp.floridados.gov" | grep -v "$FL_USER" || true
           ls -l /tmp/fl; unzip -l /tmp/fl/cordata.zip | tail -13
       - run: python3 graph/build_fl.py /tmp/fl
