@@ -15,6 +15,7 @@ SOURCES = {
     "annual-v1": ("Groups' own published yearly reports, and the accounts filed with the German parliament's register of organisations (Lobbyregister, Deutscher Bundestag): the companies each group owns, and who may act for it", "*", "Group structure"),
     "esefgroups-v1": ("Yearly reports of listed groups in the European Union and the United Kingdom (filings.xbrl.org): the companies they own", "*", "Group structure"), "usbank-v1": ("Federal Deposit Insurance Corporation, United States: every insured bank and the holding company at the top of its group", "US", R), "wacon-v1": ("Department of Labor and Industries, Washington State: owners and officers of licensed contractors", "US", R),
     "jplic-v1": ("Ministry of Land, Infrastructure, Transport and Tourism, Japan: who signs for licensed companies", "JP", R),
+    "cnout-v1": ("Ministry of Commerce, China: public list of recorded investments abroad", "CN", "Group structure"),
     "jpbid-v1": ("City of Chiba, City of Sapporo and other public bodies of Japan (BODIK open data): who represents the firms cleared to bid", "JP", R),
     "iepeople-v1": ("Revenue Commissioners and Property Services Regulatory Authority, Ireland: people named on companies' licences", "IE", R),
     "noshares-v1": ("Norwegian Tax Administration, register of shareholders: who owns 1% or more of each company at the end of 2025", "NO", P),
