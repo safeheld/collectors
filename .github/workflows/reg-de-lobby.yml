@@ -1,0 +1,10 @@
+name: Register, German organisations at parliament and their accounts
+on: { schedule: [{ cron: "41 1 * * 0" }], workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq poppler-utils >/dev/null && python3 registers/de_lobby.py
