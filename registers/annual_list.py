@@ -40,8 +40,10 @@ def page(p):
 def rows(path):
     P = text(path); R = [r for p in P for r in page(p)]; C = collections.Counter(); every = " ".join(P)
     if not R: return [], []
-    for m in re.finditer(r"(?<![\w&.-])((?:[A-ZÀ-Þ0-9][\w&.'’+-]*\s){1,6})(" + r"AG(?:\s&\sCo\.\sKGaA)?|SE(?:\s&\sCo\.\sKGaA)?|KGaA|GmbH(?:\s&\sCo\.\sKG)?|e\.\s?V\.|eG|VVaG|KG|N\.V\.|NV|B\.V\.|BV|S\.A\.|SA|S\.p\.A\.|SpA|S\.L\.|PLC|plc|p\.l\.c\.|Ltd\.?|Limited|Inc\.?|Corporation|Corp\.?|A/S|ASA|AS|AB|Oyj|Oy|SAS|S\.A\.S\.|S\.C\.A\.|Berhad|Bhd|Holding|Group" + r")(?![\w])", re.sub(r"[ \t]+", " ", every)): C[(m[1] + m[2]).strip()] += 1
-    top = [n for n, k in C.most_common(8) if k >= 3]; own = {re.sub(r"\W+", "", n).lower() for n in top[:2]}; R = [r for r in R if re.sub(r"\W+", "", r[0].split(" | ")[0]).lower() not in own]
+    for m in re.finditer(r"(?<![\w&.-])((?:[A-ZÀ-Þ0-9][\w&.'’+-]*\s){1,6})(" + r"Aktiengesellschaft|(?:Gesellschaft\s)?mbH|AG(?:\s&\sCo\.\sKGaA)?|SE(?:\s&\sCo\.\sKGaA)?|KGaA|GmbH(?:\s&\sCo\.\sKG)?|e\.\s?V\.|eG|VVaG|KG|N\.V\.|NV|B\.V\.|BV|S\.A\.|SA|S\.p\.A\.|SpA|S\.L\.|PLC|plc|p\.l\.c\.|Ltd\.?|Limited|Inc\.?|Corporation|Corp\.?|A/S|ASA|AS|AB|Oyj|Oy|SAS|S\.A\.S\.|S\.C\.A\.|Berhad|Bhd|Holding|Group" + r")(?![\w])", re.sub(r"[ \t]+", " ", every.replace("\n", " \n "))): C[(m[1] + m[2]).strip()] += 1
+    front = re.sub(r"\s+", " ", " ".join(P[:4])); had = {re.sub(r"\W+", "", r[0].split(" | ")[0]).lower() for r in R}; sq = lambda n: re.sub(r"\W+", "", n).lower()
+    # who the report is about: [name, times named, named on the first pages, is itself in the list]. The builder decides; a company in the list is not the group's head
+    top = [[n, k, n in front, any(h.startswith(sq(n)) for h in had)] for n, k in C.most_common(40) if k >= 2 and "\n" not in n][:14]; own = {sq(t[0]) for t in top if t[2] and t[1] >= 5}; R = [r for r in R if sq(r[0].split(" | ")[0]) not in own or len([1 for t in top if t[2] and not t[3]]) == 0]
     return top, [list(x) for x in dict.fromkeys(tuple(r) for r in R)]
 if __name__ == "__main__":
     for f in sys.argv[1:]:
