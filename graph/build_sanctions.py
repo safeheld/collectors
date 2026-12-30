@@ -298,6 +298,18 @@ def bare_numbers(rows):
             if len(hit) == 1: r["regs"] = list(next(iter(hit))); st["same name and country as a numbered entry on another list"] += 1
     print("numbers added", dict(st), flush=True)
 if any(r["list"] == "OFAC-SDN" for r in rows): people_named(rows); bare_numbers(rows)
+# The US lists print Chinese companies in English only. A buyer in China, a Chinese invoice or a Chinese register gives the Chinese name, which met nothing.
+# listed_zh.json: the Chinese name of each listed company, set by hand one by one, with the company records of exactly that name. A listing is met by its own full name only.
+def chinese_names(rows):
+    T = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "listed_zh.json"))); n = 0
+    k = lambda x: re.sub(r"(COLTD|COMPANYLIMITED|COMPANYLTD|COLIMITED|CORPORATIONLIMITED|LIMITED|LTD|CO)$", "", re.sub(r"[^A-Z0-9]", "", str(x).upper()))
+    for r in rows:
+        if r["type"] != "entity" or not (r["list"] in ("UFLPA", "OFAC-CONS", "OFAC-SDN") or str(r["list"]).startswith("US-")): continue
+        for zh, bids in T["UFLPA" if r["list"] == "UFLPA" else "US"].get(k(r["name"]), []):
+            r["aliases"] = [zh, *(r.get("aliases") or [])]; r.setdefault("held", []).extend(bids); n += 1
+    print("listings given their Chinese name", n, "records met", sum(len(set(r.get("held") or [])) for r in rows), flush=True)
+try: chinese_names(rows)
+except Exception as e: print("Chinese names error", type(e).__name__, str(e)[:120], flush=True)
 for r in rows: now[fam(r["list"])].append(r)
 rows, used = [], {}
 for l in ("OFAC-SDN", "OFAC-CONS", "UK-FCDO", "US-CSL", "UN", "EU", "CH-SECO", "CA-SEMA", "AU-DFAT", "NZ-MFAT", "UFLPA"):
@@ -321,11 +333,11 @@ W = Writer("sanctions-v1", ["entities", "ids", "links"]); linked = 0; idx = []
 for r in rows:
     b = company_bid("SANCTION", f"{r['list']}:{r['uid']}")
     W.put("entities", b, {"bid": b, "kind": "sanction_listing", "name": r["name"], "subject_type": r["type"], "list": r["list"], "programs": r["programs"], "listed_on": r.get("listed"),
-                          "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []))[:30] + (r.get("own") or []), "dob_years": sorted(set(r.get("dob") or [])),
+                          "ids": [f"SANCTION:{r['list']}:{r['uid']}"], "aliases": sorted(set(r.get("aliases") or []), key=lambda x: (not re.search(r"[\u4e00-\u9fff]", x), x))[:30] + (r.get("own") or []), "dob_years": sorted(set(r.get("dob") or [])),
                           "country": (lambda R, C: next(iter(R)) if len(R) == 1 else next(iter(C)) if len(C) == 1 else None)({c for c, n in r["regs"] if c and n}, {c for c in (r.get("countries") or []) if c}),
                           "countries": sorted(set(c for c in (r.get("countries") or []) if c)), "regs": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n}),
                           "ev": {"src": f"sanctions-{r['list'].lower()}", "seen": time.strftime("%Y-%m-%d")}})
-    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []))[:30] + (r.get("own") or []), "t": r["type"], "p": r["programs"], **({"d": r["listed"]} if r.get("listed") else {}),
+    idx.append(json.dumps({"b": b, "l": r["list"], "u": r["uid"], "n": r["name"], "a": sorted(set(r.get("aliases") or []), key=lambda x: (not re.search(r"[\u4e00-\u9fff]", x), x))[:30] + (r.get("own") or []), "t": r["type"], "p": r["programs"], **({"d": r["listed"]} if r.get("listed") else {}),
                            "y": sorted(set(r.get("dob") or [])), "c": sorted(set(c for c in (r.get("countries") or []) if c)),
                            "r": sorted({f"{c}:{n}" for c, n in r["regs"] if c and n})}, ensure_ascii=False))
     for c, num in set(r["regs"]):
@@ -344,6 +356,9 @@ for r in rows:
             rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "listed_on": r.get("listed"), "new_listing": r["new"] or None, "basis": "source_states", "conf": 1.0, "method": "official_id",
                    "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
             W.put("links", cb, rec); W.put("links", b, rec); linked += 1
+    for cb in sorted(set(r.get("held") or [])):   # the company's own record, met by its Chinese name
+        rec = {"from": cb, "to": b, "type": "sanctioned_as", "list": r["list"], "listed_on": r.get("listed"), "new_listing": r["new"] or None, "basis": "source_states", "conf": 0.95, "method": "chinese_name_checked", "ev": {"src": f"sanctions-{r['list'].lower()}", "uid": r["uid"], "seen": time.strftime("%Y-%m-%d")}}
+        W.put("links", cb, rec); W.put("links", b, rec); linked += 1
 # what the list itself says connects one listed party to another ("Owned or controlled by", "Acting for or on behalf of")
 KNOWN = {(x["list"], x["uid"]): x for x in rows}; nr = 0
 for lst, a, b, how in dict.fromkeys(RELATED):
