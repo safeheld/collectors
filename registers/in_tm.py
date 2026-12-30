@@ -35,9 +35,8 @@ def issues():   # the journal's own list of issues and files
     for r in re.split(r"<tr", p)[1:]:
         F = [f.replace("&amp;", "&") for f in re.findall(r'(?i)name="FileName"[^>]*value="([^"]+\.pdf)"|value="([^"]+\.pdf)"[^>]*name="FileName"', r) for f in f if f]
         d = re.search(r"\b(\d\d)/(\d\d)/(\d{4})\b", r)
-        for f in F:
-            m = re.search(r"TMR[\\/]\d{4}[\\/]([^\\/]+)[\\/]", f) or re.search(r"[\\/](\d{3,5})[\\/]", f)
-            if m: I[m[1]].append(f); D[m[1]] = f"{d[3]}-{d[2]}-{d[1]}" if d else None
+        n = re.search(r"<td>\s*(\d{3,5})(?:-\d+)?\s*</td>\s*<td>\s*\d\d/\d\d/\d{4}", r)   # the number beside the day
+        if n and d and F: I[n[1]] += F; D[n[1]] = f"{d[3]}-{d[2]}-{d[1]}"
     return I, D
 def read(pdf, day, st):
     t = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, timeout=1500).stdout.decode("utf8", "replace").split("\f"); out = []
