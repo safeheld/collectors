@@ -1,5 +1,6 @@
 name: Register, Swiss gazette (who runs and owns Swiss companies)
 on:
+  schedule: [{ cron: "7 19 * * *" }]   # after 20:00 in Switzerland, one request at a time, until every month is read
   workflow_dispatch:
     inputs:
       months: { description: "months for each part, up to 12 a part", default: '["202609 202610 202611 202612"]' }
@@ -9,7 +10,7 @@ jobs:
   read:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { m: "${{ fromJSON(inputs.months) }}" } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { m: "${{ fromJSON(inputs.months || '[\"202509 202204 202203 202312 202311 201810 201809 201902 201901 202612\"]') }}" } }
     steps:
       - uses: actions/checkout@v4
       - run: python3 registers/swiss_gazette.py ${{ matrix.m }}
