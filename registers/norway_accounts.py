@@ -15,7 +15,7 @@ for i in range(256):
 b = store.get("src/fin/no/latest.jl.gz"); have = {}
 for l in gzip.decompress(b).decode().split("\n") if b else []:
     if l: j = json.loads(l); have[j["n"]] = j
-todo = sorted((n for n in want if n not in have or have[n]["seen"] < YEAR), key=lambda n: (n in have, n)); print("companies", len(want), "held", len(have), "to read", len(todo), flush=True)
+todo = sorted((n for n in want if n not in have or have[n]["seen"] < YEAR or (have[n].get("cur") and "hist" not in have[n])), key=lambda n: (n in have, n))   # the service gives three years a company: those read before the earlier years were kept are read again; print("companies", len(want), "held", len(have), "to read", len(todo), flush=True)
 def at(o, *p):
     for k in p:
         o = (o or {}).get(k)
@@ -38,6 +38,12 @@ def one(n):
     if not own: return {"n": n, "seen": DAY}
     x = max(own, key=lambda x: (x.get("regnskapsperiode") or {}).get("tilDato") or ""); c = {k: v for k, v in ((k, at(x, *p)) for k, p in MAP.items()) if v is not None}
     j = {"n": n, "seen": DAY, "d": (x.get("regnskapsperiode") or {}).get("tilDato"), "ccy": x.get("valuta") or "NOK", "cur": c}
+    H = {}
+    for y in sorted((y for y in own if y.get("regnskapstype") == x.get("regnskapstype")), key=lambda y: (y.get("regnskapsperiode") or {}).get("tilDato") or "", reverse=True):
+        d = (y.get("regnskapsperiode") or {}).get("tilDato") or ""
+        f = {k: v for k, v in ((k, at(y, *MAP[k])) for k in ("turnover", "profit_after_tax", "net_assets", "total_assets")) if v is not None}
+        if d and j["d"] and d[:4] < j["d"][:4] and d[:4] not in H and f: H[d[:4]] = {"to_date": d, "currency": y.get("valuta") or "NOK", "figures": f}
+    j["hist"] = list(H.values())
     if x.get("avviklingsregnskap"): j["accounts_in_liquidation"] = True
     if x.get("regnskapstype") == "KONSERN": j["group_accounts"] = True
     return j
@@ -51,4 +57,4 @@ with ThreadPoolExecutor(3) as ex:
         print(i + 3000, dict(st), round(time.time() - T0), "s", flush=True)
         if i % 15000 == 12000: save()
         if time.time() - T0 > LIMIT * 3600 or st["failed"] > 500: break
-save(); print("norway", dict(st), "held", len(have), "with accounts", sum(1 for j in have.values() if j.get("cur")), flush=True)
+save(); print("earlier years held", sum(len(j.get("hist") or ()) for j in have.values())); print("norway", dict(st), "held", len(have), "with accounts", sum(1 for j in have.values() if j.get("cur")), flush=True)
