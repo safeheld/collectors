@@ -1,0 +1,13 @@
+name: Company reports, addresses
+# where companies publish their own yearly report or list of subsidiaries; addresses only, from the open index of the web
+on: { workflow_dispatch: { inputs: { crawls: { default: "3" }, trial: { default: "" }, jobs: { default: '[0,1,2,3,4,5,6,7,8,9]' } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy: { fail-fast: false, matrix: { j: "${{ fromJSON(inputs.jobs) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb && python3 registers/annual_urls.py ${{ matrix.j }} 10 ${{ inputs.trial }}
+        env: { CRAWLS: "${{ inputs.crawls }}" }
