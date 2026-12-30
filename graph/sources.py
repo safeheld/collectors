@@ -17,6 +17,7 @@ SOURCES = {
     "jplic-v1": ("Ministry of Land, Infrastructure, Transport and Tourism, Japan: who signs for licensed companies", "JP", R),
     "jpbid-v1": ("City of Chiba, City of Sapporo and other public bodies of Japan (BODIK open data): who represents the firms cleared to bid", "JP", R),
     "iepeople-v1": ("Revenue Commissioners and Property Services Regulatory Authority, Ireland: people named on companies' licences", "IE", R),
+    "noshares-v1": ("Norwegian Tax Administration, register of shareholders: who owns 1% or more of each company at the end of 2025", "NO", P),
     "fl-v1": ("Department of State, Florida, Division of Corporations: every company, its officers and members", "US", P),
     "epaorgs-v1": ("Environmental Protection Agency, United States: owners, operators and parent companies of regulated sites", "US", E),
     "uk-acc-officers-v1": ("Companies House, United Kingdom: officers named in filed accounts", "GB", P),
