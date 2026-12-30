@@ -27,7 +27,11 @@ def files():
     for f in z:
         y = zipfile.ZipFile(f)
         for n in sorted(y.namelist()):
-            if n.lower().endswith(".txt"): yield n, io.TextIOWrapper(y.open(n), encoding="latin-1", newline="")
+            if n.lower().endswith(".txt"): 
+                try: b = y.open(n)
+                except NotImplementedError:   # the state packs with "deflate64", which only the unzip program opens
+                    import subprocess; b = subprocess.Popen(["unzip", "-p", f, n], stdout=subprocess.PIPE).stdout
+                yield n, io.TextIOWrapper(b, encoding="latin-1", newline="")
     if not z:
         for f in sorted(glob.glob(D + "/*.txt")): yield f, open(f, encoding="latin-1", newline="")
 W = writer("fl-v1"); have = set()
