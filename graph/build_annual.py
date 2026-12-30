@@ -44,7 +44,9 @@ for k in [k for q in ("own", "lobby") for k, _ in store.ls(f"src/annual/{q}/")]:
         g["url"] = g.get("report") or g.get("url"); H = head(g); st["reports with a list"] += 1
         if not H: st["not clear whose report it is"] += 1; continue
         g["lei"] = g["key"]; g["end"] = g.get("end") or None; PAR[g["key"]] = g; st["groups"] += 1; seen = set()
-        for n in H: w = " ".join(words(n)); HEAD[g["key"]].append(w); WANT[w]
+        for n in H:
+            if not set(words(n)) & ENDS: st["group named without its legal form, left out"] += 1; continue   # "ZF Group" may be any company of that name
+            w = " ".join(words(n)); HEAD[g["key"]].append(w); WANT[w]
         for text, concept, headline, near in g.get("rows") or []:
             for cell in ([c for c in text.split(" | ")][:1] if " | " in text else [text]):
                 w = words(cell); c = country(text) or country(headline or "") or ("DE" if re.search(r"(?i)\binland|domestic|deutschland|germany", headline or "") and g["country"] == "DE" else None); how = "stated" if c else None; got = 0
@@ -87,7 +89,7 @@ W = writer("annual-v1"); best = {}; done = {}
 for lei, n, c, i, j, e, p, assoc in R:   # the longest matching name in each place wins
     H = HIT.get(n)
     if not H: continue
-    home = PAR[lei]["country"] or (next((c2 for c2, B2 in HIT.get(HEAD[lei][0], {}).items() if of(lei) in B2), None)); cc = c or (home if len(n) >= 14 and home in H else None)
+    home = PAR[lei]["country"] or (next((c2 for c2, B2 in HIT.get(next(iter(HEAD[lei]), ""), {}).items() if of(lei) in B2), None)); cc = c or (home if len(n) >= 14 and home in H else None)
     if not cc or cc not in H: st["name found, but in another country or none named"] += 1; continue
     s = one(H[cc])
     if len(s) != 1: st["several companies of that name"] += 1; continue
@@ -97,6 +99,7 @@ for (lei, *_), (n, b, p, assoc, stated) in best.items():
     x = of(lei)
     if not x: st["group not found on a register"] += 1; continue
     if canon.get(b, b) == canon.get(x, x) or (x, b) in done: continue
+    if p is not None and p < 5: st["a share under 5% read, likely a footnote: left out"] += 1; continue
     if assoc and p is None: st["an associate with no share stated"] += 1; continue
     done[(x, b)] = 1; g = PAR[lei]; own = p is None or p >= 50; ev = {"src": "group-yearly-report", "seen": DAY, "as_of": g["end"], "url": g["url"]}
     link(W, no({"from": x, "to": b, "type": "parent_of" if own else "holds_shares", "role": "Listed in the group's yearly report" + ("" if own else " as a holding"), "pct": p, "share_pct": p if own else None, "status": "active", "as_of": g["end"], "basis": "source_states", "conf": 0.9 if stated else 0.8, "method": "country+full_legal_name_in_group_report", "ev": ev})); st["subsidiaries linked" if own else "smaller holdings linked"] += 1; st["with the share"] += p is not None
@@ -113,5 +116,5 @@ if not TEST and st["subsidiaries linked"] < 1000: raise SystemExit("too few comp
 if TEST:
     import random; K = sorted(done); random.seed(3)
     for x, b in random.sample(K, min(25, len(K))):
-        k = next(k2 for (k2, *_), v in best.items() if v[1] == b and of(k2) == x); v = next(v for (k2, *_), v in best.items() if v[1] == b and k2 == k); print("CHECK", HEAD[k][0], "->", v[0], v[2], "%", PAR[k]["url"], flush=True)
+        k = next(k2 for (k2, *_), v in best.items() if v[1] == b and of(k2) == x); v = next(v for (k2, *_), v in best.items() if v[1] == b and k2 == k); print("CHECK", next(iter(HEAD[k]), ""), "->", v[0], v[2], "%", PAR[k]["url"], flush=True)
 W.close(dict(st))
