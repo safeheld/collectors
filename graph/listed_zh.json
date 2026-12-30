@@ -879,8 +879,8 @@
 [
 "紫金矿业集团股份有限公司",
 [
-"co_54a5df503f487434",
 "co_4e0c6c5bebadbe8e",
+"co_54a5df503f487434",
 "co_5410d1325e0b14aa"
 ]
 ]
@@ -2336,6 +2336,1043 @@
 [
 "co_8310d1aa7e3ab2fc"
 ]
+]
+],
+"HAFEIAVIATIONINDUSTRYCOLTDHAFEI": [
+[
+"哈飞航空工业股份有限公司",
+[]
+]
+],
+"HWACREATE": [
+[
+"北京华力创通科技股份有限公司",
+[
+"co_fa8c3516680c4885"
+]
+]
+],
+"HANGZHOUBIRENTECHNOLOGYDEVELOPMENT": [
+[
+"杭州壁仞科技开发有限公司",
+[]
+]
+],
+"HANGZHOUHUALANMICROELECTRONICS": [
+[
+"杭州华澜微电子股份有限公司",
+[
+"co_c2c341286959eda1"
+]
+]
+],
+"HANGZHOUZHIPUHUAZHANGTECHNOLOGY": [
+[
+"杭州智谱华章科技有限公司",
+[]
+]
+],
+"HARBINGENERALAIRCRAFTINDUSTRY": [
+[
+"哈尔滨通用飞机工业有限责任公司",
+[]
+]
+],
+"HEBEIFAREASTCOMMUNICATIONSYSTEMENGINEERING": [
+[
+"河北远东通信系统工程有限公司",
+[
+"co_223996ae767c5654"
+]
+]
+],
+"HEFEIKAISHITONGSEMICONDUCTOR": [
+[
+"合肥凯世通半导体有限公司",
+[
+"co_f9586bd9f0e67ceb"
+]
+]
+],
+"HEFEIMEILING": [
+[
+"合肥美菱股份有限公司",
+[]
+]
+],
+"HEFEINAURAMICROELECTRONICSEQUIPMENT": [
+[
+"合肥北方华创微电子装备有限公司",
+[]
+]
+],
+"HEFEISTARWAVECOMMUNICATIONTECHNOLOGY": [
+[
+"合肥星波通信技术有限公司",
+[
+"co_ece3987968983349"
+]
+]
+],
+"HENANDINGXININFORMATIONINDUSTRY": [
+[
+"河南鼎信信息产业有限公司",
+[]
+]
+],
+"HEXINXINGTONGTECHNOLOGYBEIJING": [
+[
+"和芯星通科技（北京）有限公司",
+[
+"co_6f892219ddf75613",
+"co_bfae429ed9e52fa7"
+]
+]
+],
+"HOSHINESILICONINDUSTRYSHANSHAN": [
+[
+"合盛硅业（鄯善）有限公司",
+[]
+]
+],
+"HUAFENGTESTCONTROLTECHNOLOGYTIANJIN": [
+[
+"华峰测控技术（天津）有限责任公司",
+[
+"co_800b0d491c4a7d8f"
+]
+]
+],
+"HUAWEIDEVICEDONGGUAN": [
+[
+"华为终端（东莞）有限公司",
+[]
+]
+],
+"HUNANGOKEMICROELECTRONICS": [
+[
+"湖南国科微电子股份有限公司",
+[
+"co_c2150d3896bfb009"
+]
+]
+],
+"HUNANSOUTHGENERALAVIATIONENGINE": [
+[
+"湖南南方通用航空发动机有限公司",
+[
+"co_30d97b20586a4623",
+"co_ec93c3d071e066da",
+"co_8b551deebaef3782"
+]
+]
+],
+"HWATSINGBEIJINGTECHNOLOGY": [
+[
+"华海清科（北京）科技有限公司",
+[
+"co_c4bfa7bd9be2f5bb"
+]
+]
+],
+"HWATSINGSHANGHAISEMICONDUCTOR": [
+[
+"华海清科（上海）半导体有限公司",
+[
+"co_79ec525477e814c8"
+]
+]
+],
+"HYTERACOMMUNICATIONS": [
+[
+"海能达通信股份有限公司",
+[
+"co_5404a1d68375d383"
+]
+]
+],
+"INSPURBEIJINGELECTRONICINFORMATIONINDUSTRY": [
+[
+"浪潮（北京）电子信息产业有限公司",
+[
+"co_f3e0563f596ac14a"
+]
+]
+],
+"INSPURELECTRONICINFORMATIONINDUSTRY": [
+[
+"浪潮电子信息产业股份有限公司",
+[
+"co_75e3f2acd09e5fb4",
+"co_95656e20ff5fda0d"
+]
+]
+],
+"INSPURSOFTWARE": [
+[
+"浪潮软件股份有限公司",
+[
+"co_3b327a3548107dc9"
+]
+]
+],
+"JIANGSUHENGTONGMARINECABLESYSTEMS": [
+[
+"江苏亨通海洋光网系统有限公司",
+[]
+]
+],
+"JIANGSUHENGTONGOPTICELECTRIC": [
+[
+"江苏亨通光电股份有限公司",
+[
+"co_8f80259c4166bc5f",
+"co_4a847a6f54ca1fbe",
+"co_e358ec0b9f412bde"
+]
+]
+],
+"JIANGSUTIANYUANMETALPOWDER": [
+[
+"江苏天元金属粉末有限公司",
+[]
+]
+],
+"JIANGSUZHICHUNSYSTEMINTEGRATION": [
+[
+"江苏至纯系统集成有限公司",
+[]
+]
+],
+"KYLANDTECHNOLOGY": [
+[
+"北京东土科技股份有限公司",
+[
+"co_921dab65a02000f6"
+]
+]
+],
+"LEONTECHNOLOGY": [
+[
+"立昂技术股份有限公司",
+[
+"co_12e0a29eec4b414e",
+"co_1a9c9166d99d6d3d"
+]
+]
+],
+"LIHANGTECHNOLOGY": [
+[
+"成都立航科技股份有限公司",
+[
+"co_34e79aa5100d3ac1"
+]
+]
+],
+"MAIPUCOMMUNICATIONTECHNOLOGY": [
+[
+"迈普通信技术股份有限公司",
+[
+"co_c18a74eadb058a25"
+]
+]
+],
+"NANJINGGUOBOELECTRONIC": [
+[
+"南京国博电子股份有限公司",
+[
+"co_149b11664e2781d0"
+]
+]
+],
+"NANJINGGUOSHENGELECTRONICS": [
+[
+"南京国盛电子有限公司",
+[
+"co_45dc9eb11034eb22"
+]
+]
+],
+"NANJINGHUADAJIUTIANKETECHNOLOGY": [
+[
+"南京华大九天科技有限公司",
+[
+"co_8c082f27f3aead98"
+]
+]
+],
+"NANJINGLESELECTRONICEQUIPMENT": [
+[
+"南京莱斯电子设备有限公司",
+[]
+]
+],
+"NANJINGLESINFORMATIONTECHNOLOGY": [
+[
+"南京莱斯信息技术股份有限公司",
+[
+"co_0ab738cd5dce0b00"
+]
+]
+],
+"NANJINGPANDAHANDATECHNOLOGY": [
+[
+"南京熊猫汉达科技有限公司",
+[
+"co_2a6d191f56c8118b"
+]
+]
+],
+"NETPOSA": [
+[
+"东方网力科技股份有限公司",
+[
+"co_082f46bf06967ec1"
+]
+]
+],
+"NETPOSATECHNOLOGIES": [
+[
+"东方网力科技股份有限公司",
+[
+"co_082f46bf06967ec1"
+]
+]
+],
+"NETTRIXINFORMATIONINDUSTRY": [
+[
+"宁畅信息产业（北京）有限公司",
+[]
+]
+],
+"NEWH3CSEMICONDUCTORTECHNOLOGIES": [
+[
+"新华三半导体技术有限公司",
+[
+"co_f2716c4567ba82b3"
+]
+]
+],
+"NINGBONANDAOPTOELECTRONICMATERIALS": [
+[
+"宁波南大光电材料有限公司",
+[
+"co_69b0a10e52830427"
+]
+]
+],
+"NORTHHUAWEICOMMUNICATIONTECHNOLOGY": [
+[
+"北方华为通信技术有限公司",
+[]
+]
+],
+"NORTHERNINTEGRATEDCIRCUITTECHNOLOGYINNOVATIONCENTERBEIJING": [
+[
+"北方集成电路技术创新中心（北京）有限公司",
+[
+"co_10349332d0dccc16"
+]
+]
+],
+"ORIGINQUANTUMCOMPUTINGTECHNOLOGYHEFEI": [
+[
+"本源量子计算科技（合肥）股份有限公司",
+[]
+]
+],
+"PERAGLOBAL": [
+[
+"安世亚太科技股份有限公司",
+[]
+]
+],
+"PHYSIKETECHNOLOGY": [
+[
+"北京飞斯科科技有限公司",
+[
+"co_bcf3718288d9c615"
+]
+]
+],
+"PIOTECHBEIJING": [
+[
+"拓荆科技（北京）有限公司",
+[
+"co_d919eeed0b4d76ed"
+]
+]
+],
+"PIOTECHSHANGHAI": [
+[
+"拓荆科技（上海）有限公司",
+[
+"co_6ae39da5ab4cea47"
+]
+]
+],
+"PIOTECHCHUANGYISHENYANGSEMICONDUCTOREQUIPMENT": [
+[
+"拓荆创益（沈阳）半导体设备有限公司",
+[
+"co_1cd819be48c9bacd"
+]
+]
+],
+"PIOTECHJIANKEHAININGSEMICONDUCTOREQUIPMENT": [
+[
+"拓荆键科（海宁）半导体设备有限公司",
+[
+"co_c4d92423dc5d3506"
+]
+]
+],
+"QIHOO360TECHNOLOGYCOMPANY": [
+[
+"北京奇虎科技有限公司",
+[
+"co_067d80c83c906898",
+"co_680c87bf2489adfa",
+"co_805884dc238bd48d"
+]
+]
+],
+"SANGONBIOTECHSHANGHAI": [
+[
+"生工生物工程（上海）股份有限公司",
+[
+"co_e29c25f525e0a5b3",
+"co_6f1d159406e8df2b"
+]
+]
+],
+"SANSHAHIGHLANDERMARINEINFORMATIONTECHNOLOGY": [
+[
+"三沙海兰信海洋信息科技有限公司",
+[
+"co_6fb4c8663bef4381"
+]
+]
+],
+"SHAANXIAEROELECTRIC": [
+[
+"陕西航空电气有限责任公司",
+[
+"co_7eee956daf6d1158"
+]
+]
+],
+"SHAANXICHANGLINGELECTRONICTECHNOLOGY": [
+[
+"陕西长岭电子科技有限责任公司",
+[
+"co_bd964c2177ea0234"
+]
+]
+],
+"SHAANXIHONGYUANAVIATIONFORGING": [
+[
+"陕西宏远航空锻造有限责任公司",
+[
+"co_5c7824f41602990e"
+]
+]
+],
+"SHANDONGFEIYUANGAS": [
+[
+"山东飞源气体有限公司",
+[]
+]
+],
+"SHANGHAIAIRCRAFTMANUFACTURINGCOLTDSAMC": [
+[
+"上海飞机制造有限公司",
+[
+"co_24fbd3036be75944"
+]
+]
+],
+"SHANGHAIAISINOCHIPELECTRONICSTECHNOLOGY": [
+[
+"上海爱信诺航芯电子科技有限公司",
+[
+"co_d94ff133ee824c20"
+]
+]
+],
+"SHANGHAIBIRENINFORMATIONTECHNOLOGY": [
+[
+"上海壁仞信息科技有限公司",
+[]
+]
+],
+"SHANGHAIFUKONGHUALONGMICROSYSTEMTECHNOLOGY": [
+[
+"上海复控华龙微系统技术有限公司",
+[
+"co_a2429e60f5d88691"
+]
+]
+],
+"SHANGHAIHISILICONTECHNOLOGIES": [
+[
+"上海海思技术有限公司",
+[]
+]
+],
+"SHANGHAIHUADAJIUTIANINFORMATIONTECHNOLOGY": [
+[
+"上海华大九天信息科技有限公司",
+[
+"co_3f750ebc827646dc"
+]
+]
+],
+"SHANGHAIJINGCESEMICONDUCTORTECHNOLOGY": [
+[
+"上海精测半导体技术有限公司",
+[
+"co_01eb7b93ebf09b91"
+]
+]
+],
+"SHANGHAIKAISHITONGSEMICONDUCTOR": [
+[
+"上海凯世通半导体股份有限公司",
+[
+"co_cd7c3ec2d67c1b89"
+]
+]
+],
+"SHANGHAILINGANGKAISHITONGSEMICONDUCTOR": [
+[
+"上海临港凯世通半导体有限公司",
+[
+"co_7130e84191e4f0aa"
+]
+]
+],
+"SHANGHAINAURAMICROELECTRONICSEQUIPMENT": [
+[
+"上海北方华创微电子装备有限公司",
+[]
+]
+],
+"SHANGHAISUOCHENINFORMATIONTECHNOLOGY": [
+[
+"上海索辰信息科技股份有限公司",
+[
+"co_6be606d21b9573cf"
+]
+]
+],
+"SHANGHAIXINSHENGSEMICONDUCTORTECHNOLOGY": [
+[
+"上海新昇半导体科技有限公司",
+[
+"co_57eeafcad0a4d6f1"
+]
+]
+],
+"SHANGHAIXINSHENGJINGTOUSEMICONDUCTORTECHNOLOGY": [
+[
+"上海新昇晶投半导体科技有限公司",
+[]
+]
+],
+"SHANGHAIXINSHENGJINKOSEMICONDUCTORTECHNOLOGY": [
+[
+"上海新昇晶科半导体科技有限公司",
+[]
+]
+],
+"SHANGHAIXINSHENGJINGRUISEMICONDUCTORTECHNOLOGY": [
+[
+"上海新昇晶睿半导体科技有限公司",
+[]
+]
+],
+"SHANGHAIYULIANGSHENGTECHNOLOGY": [
+[
+"上海宇量昇科技有限公司",
+[]
+]
+],
+"SHANGHAIYUWEISEMICONDUCTORTECHNOLOGY": [
+[
+"上海御微半导体技术有限公司",
+[
+"co_44380a9dc509078f"
+]
+]
+],
+"SHANGHAIZHICHUNPRECISIONMANUFACTURING": [
+[
+"上海至纯精密制造有限公司",
+[]
+]
+],
+"SHANGHAIZHICHUNPURIFICATIONSYSTEMTECHNOLOGY": [
+[
+"上海至纯洁净系统科技股份有限公司",
+[
+"co_c3fd57a179030378"
+]
+]
+],
+"SHANGHAIZHICHUNSYSTEMINTEGRATION": [
+[
+"上海至纯系统集成有限公司",
+[
+"co_4adb657399b09dea"
+]
+]
+],
+"SHENGMEISEMICONDUCTOREQUIPMENTBEIJING": [
+[
+"盛美半导体设备（北京）有限公司",
+[]
+]
+],
+"SHENGMEISEMICONDUCTOREQUIPMENTWUXI": [
+[
+"盛美半导体设备无锡有限公司",
+[
+"co_68ce75e1487f1880"
+]
+]
+],
+"SHENGWEISEMICONDUCTOREQUIPMENTSHANGHAI": [
+[
+"盛帷半导体设备（上海）有限公司",
+[
+"co_2d9293c6886b9a66"
+]
+]
+],
+"SHENYANGACADEMYOFINSTRUMENTATIONSCIENCE": [
+[
+"沈阳仪表科学研究院有限公司",
+[
+"co_673978c0e0f68d27"
+]
+]
+],
+"SHENYANGXIZIAVIATIONINDUSTRY": [
+[
+"沈阳西子航空产业有限公司",
+[
+"co_f3e11f2422eef363"
+]
+]
+],
+"SHENZHENDAOTONGINTELLIGENTAVIATIONTECHNOLOGY": [
+[
+"深圳市道通智能航空技术股份有限公司",
+[]
+]
+],
+"SHENZHENHUAWEITERMINALCOMMERCIAL": [
+[
+"深圳市华为终端商业有限公司",
+[]
+]
+],
+"SHENZHENHUADAJIUTIANKETECHNOLOGY": [
+[
+"深圳华大九天科技有限公司",
+[
+"co_a9c37134b960b24c"
+]
+]
+],
+"SHENZHENNAURAMICROELECTRONICSEQUIPMENT": [
+[
+"深圳北方华创微电子装备有限公司",
+[]
+]
+],
+"SHENZHENRIONTECHNOLOGY": [
+[
+"深圳市瑞芬科技有限公司",
+[
+"co_d91af3a0fd3774e2"
+]
+]
+],
+"SHENZHENSMARTCOMBUSINESS": [
+[
+"深圳市慧通商务有限公司",
+[]
+]
+],
+"SHENZHENXINKAILAIINDUSTRIALMACHINERY": [
+[
+"深圳市新凯来工业机器有限公司",
+[]
+]
+],
+"SICHUANHAITIANNEWTECHNOLOGYGROUP": [
+[
+"四川海特高新技术股份有限公司",
+[
+"co_cc2a52a63d72bffe",
+"co_0e3de44591728d8d"
+]
+]
+],
+"SICHUANHANGTEAVIATIONTECH": [
+[
+"四川航特航空科技有限公司",
+[]
+]
+],
+"SITONHOLYTIANJIN": [
+[
+"思腾合力（天津）科技有限公司",
+[]
+]
+],
+"SJSEMICONDUCTOR": [
+[
+"盛合晶微半导体（江阴）有限公司",
+[]
+]
+],
+"SUMECINSTRUMENTSEQUIPMENT": [
+[
+"苏美达仪器设备有限公司",
+[]
+]
+],
+"SUZHOUCAMBRICONINFORMATIONTECHNOLOGY": [
+[
+"苏州寒武纪信息科技有限公司",
+[
+"co_de94f389d88d9abd"
+]
+]
+],
+"SUZHOUCENTECCOMMUNICATIONS": [
+[
+"苏州盛科通信股份有限公司",
+[
+"co_35f19a23f1c227c9"
+]
+]
+],
+"SUZHOUCENTECTECHNOLOGY": [
+[
+"苏州盛科科技有限公司",
+[
+"co_27a51645b648758c"
+]
+]
+],
+"SUZHOUCHANGFENGAVIONICS": [
+[
+"苏州长风航空电子有限公司",
+[
+"co_df04f2d832751f65"
+]
+]
+],
+"SUZHOUKEDATECHNOLOGY": [
+[
+"苏州科达科技股份有限公司",
+[
+"co_23eda4369c2e1d6c"
+]
+]
+],
+"TANYUANTECHNOLOGY": [
+[
+"碳元科技股份有限公司",
+[
+"co_731447bf058cd36b"
+]
+]
+],
+"TIANJIN764AVIONICSTECHNOLOGY": [
+[
+"天津七六四航空电子技术有限公司",
+[]
+]
+],
+"TIANJIN764COMMUNICATIONANDNAVIGATIONTECHNOLOGY": [
+[
+"天津七六四通信导航技术有限公司",
+[
+"co_a2d97dec2251467a"
+]
+]
+],
+"TIANJINBROADCASTINGEQUIPMENT": [
+[
+"天津广播器材有限公司",
+[]
+]
+],
+"TIANJINTIANDIWEIYETECHNOLOGIES": [
+[
+"天津天地伟业科技有限公司",
+[]
+]
+],
+"UNITEDMICROELECTRONICSCENTER": [
+[
+"联合微电子中心有限责任公司",
+[]
+]
+],
+"WUHANINSTITUTEOFBIOLOGICALPRODUCTS": [
+[
+"武汉生物制品研究所有限责任公司",
+[
+"co_c76d20a268c7d9e9"
+]
+]
+],
+"WUHANNAURAMICROELECTRONICSEQUIPMENT": [
+[
+"武汉北方华创微电子装备有限公司",
+[]
+]
+],
+"WUXIHYATECH": [
+[
+"无锡航亚科技股份有限公司",
+[
+"co_f6cd66c7d19b8b0f"
+]
+]
+],
+"WUXIPAIKENEWMATTECH": [
+[
+"无锡派克新材料科技股份有限公司",
+[
+"co_fa0575b7cd1dee8b"
+]
+]
+],
+"WUXITURBINEBLADE": [
+[
+"无锡透平叶片有限公司",
+[
+"co_f3280f9724c1214a"
+]
+]
+],
+"XIANHUADAJIUTIANTECHNOLOGY": [
+[
+"西安华大九天科技有限公司",
+[
+"co_2256a6771a01053f"
+]
+]
+],
+"XIANHUAWEITECHNOLOGIESCOLTDXIANSHAANXI": [
+[
+"西安华为技术有限公司",
+[]
+]
+],
+"XIANXIANGYUAVIATIONTECHNOLOGYGROUP": [
+[
+"西安翔宇航空科技集团有限公司",
+[]
+]
+],
+"XIAMENSKYVERSETECHNOLOGY": [
+[
+"厦门中科飞测科技有限公司",
+[
+"co_c071aa87de3ad116"
+]
+]
+],
+"XIANAEROENGINECONTROLS": [
+[
+"西安航空发动机控制科技有限公司",
+[]
+]
+],
+"XINJIANGDAQONEWENERGY": [
+[
+"新疆大全新能源股份有限公司",
+[
+"co_58ce6f0522441de5"
+]
+]
+],
+"XINJIANGEASTHOPENONFERROUSMETALS": [
+[
+"新疆东方希望有色金属有限公司",
+[]
+]
+],
+"XINJIANGGCLNEWENERGYMATERIALTECHNOLOGY": [
+[
+"新疆协鑫新能源材料科技有限公司",
+[]
+]
+],
+"XINJIANGSAILINGINFORMATIONTECHNOLOGY": [
+[
+"新疆熙菱信息技术股份有限公司",
+[
+"co_673053c87957eb14"
+]
+]
+],
+"XIONGANCAMBRICONTECHNOLOGY": [
+[
+"雄安寒武纪科技有限公司",
+[
+"co_dbca68e88ebd40e8"
+]
+]
+],
+"XIANXIANGTENGMICROELECTRONICSTECHNOLOGY": [
+[
+"西安翔腾微电子科技有限公司",
+[
+"co_a64bc1f79cd2dde7"
+]
+]
+],
+"YAGUANGTECHNOLOGYGROUP": [
+[
+"亚光科技集团股份有限公司",
+[
+"co_99ca2076d128e107",
+"co_929a35e90f85c91c"
+]
+]
+],
+"ZHEJIANGUNIVIEWTECHNOLOGIES": [
+[
+"浙江宇视科技有限公司",
+[
+"co_a2d78386976e9773",
+"co_545f7f26c6fd4492",
+"co_137ffbebf7d99a6a"
+]
+]
+],
+"ZHONGTIANTECHNOLOGYSUBMARINECABLE": [
+[
+"中天科技海缆股份有限公司",
+[
+"co_0c5e9fab7da9580a"
+]
+]
+],
+"ZHUHAIBIRENINTEGRATEDCIRCUIT": [
+[
+"珠海壁仞集成电路有限公司",
+[]
+]
+],
+"ZHUHAIORBITACONTROLSYSTEMS": [
+[
+"珠海欧比特控制工程股份有限公司",
+[]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYHANGZHOUHUAWEICOMMUNICATIONTECHNOLOGY": [
+[
+"杭州华为通信技术有限公司",
+[]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYHANGZHOUHUAWEIENTERPRISES": [
+[
+"杭州华为企业通信技术有限公司",
+[]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYHUAWEIMARINENETWORKS": [
+[
+"华为海洋网络有限公司",
+[
+"co_a7ba86442c48d9f4"
+]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYSHENZHENHUAWEIANJIEXINELECTRICITY": [
+[
+"深圳市华为安捷信电气有限公司",
+[]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYSHENZHENHUAWEITECHNOLOGIESSOFTWARE": [
+[
+"深圳市华为技术软件有限公司",
+[]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYNANCHANGHUAWEICOMMUNICATIONTECHNOLOGY": [
+[
+"南昌华为通信技术有限公司",
+[]
+]
+],
+"HUAWEITECHNOLOGIESCOLTDHUAWEIAFFILIATEDENTITYZHEJIANGHUAWEICOMMUNICATIONSTECHNOLOGY": [
+[
+"浙江华为通信技术有限公司",
+[
+"co_e5a1aec3ccaafba1"
+]
+]
+],
+"CHINAELECTRONICSTECHNOLOGYGROUPCORPORATION13THRESEARCHINSTITUTECETC13SUBORDINATEINSTITUTIONHEBEIPUXINGELECTRONIC": [
+[
+"河北普兴电子科技股份有限公司",
+[
+"co_268c4dbc072b61c0",
+"co_a6613af64adb75c4"
+]
+]
+],
+"CHINAELECTRONICSTECHNOLOGYGROUPCORPORATION13THRESEARCHINSTITUTECETC13SUBORDINATEINSTITUTIONHEBEISINOPACKELECTRONICS": [
+[
+"河北中瓷电子科技股份有限公司",
+[
+"co_ec642fcfa534f529",
+"co_7d68b4b3227d7efd"
+]
+]
+],
+"CHINAELECTRONICSTECHNOLOGYGROUPCORPORATION13THRESEARCHINSTITUTECETC13SUBORDINATEINSTITUTIONBOWEIINTEGRATEDCIRCUITS": [
+[
+"河北博威集成电路有限公司",
+[
+"co_a774b4ba19ffed37"
+]
+]
+],
+"CHENGDUZONGHENGAUTOMATIONTECHNOLOGY": [
+[
+"成都纵横自动化技术股份有限公司",
+[
+"co_e2292bf7e1a1d1fb"
+]
+]
+],
+"CHENGDUYAGUANGELECTRONICS": [
+[
+"成都亚光电子股份有限公司",
+[
+"co_cebbf61cdce7287a",
+"co_0c041104255ef9d6"
+]
+]
+],
+"CHANGGUANGJIZHIOPTICALTECHNOLOGY": [
+[
+"长光集智光学科技有限公司",
+[]
 ]
 ],
 "SMICADVANCEDTECHNOLOGYRDSHANGHAICORPORATION": [
