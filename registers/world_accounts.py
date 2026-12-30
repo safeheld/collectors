@@ -30,7 +30,14 @@ def num(x):
     except ValueError: return None
 def save(cc, rows, st):
     b = gzip.compress(("\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in rows) + "\n").encode())
-    store.put(f"src/fin/{cc}/latest.jl.gz", b); st["companies"] = len(rows); st["with_previous_year"] = sum(1 for r in rows if r["prev"]); print("accounts", cc, dict(st), len(b), flush=True)
+    store.put(f"src/fin/{cc}/latest.jl.gz", b); st["companies"] = len(rows); st["with_previous_year"] = sum(1 for r in rows if r["prev"]); st["with_earlier_years"] = sum(1 for r in rows if r.get("hist")); st["earlier_years"] = sum(len(r.get("hist") or ()) for r in rows); print("accounts", cc, dict(st), len(b), flush=True)
+KEEP = ("turnover", "profit_after_tax", "net_assets", "total_assets"); FROM = "2005"
+def earlier(D, top, ccy):   # every earlier year the source holds, newest first, four figures a year, one entry a year, fifteen at most (graph/fin.py puts them on the accounts link)
+    H = {}
+    for d in sorted(D, reverse=True):
+        f = {k: D[d][k] for k in KEEP if D[d].get(k) is not None}
+        if d[:4] < top[:4] and d[:4] not in H and f: H[d[:4]] = {"to_date": d, "currency": ccy, "figures": f}
+    return {"hist": list(H.values())[:15]} if H else {}
 def two(by):   # {id: {date: figures}} -> the latest year and the one before it
     out = []
     for i, d in by.items():
@@ -47,11 +54,11 @@ def fr():
         for r in R:
             st["filings"] += 1; s = (r["siren"] or "").strip().zfill(9); d = (r["date_cloture_exercice"] or "")[:10]
             if r.get("confidentialite", r.get("confidentiality")) not in (None, "", "Public"): st["not_public"] += 1; continue
-            if not re.match(r"\d{4}-\d\d-\d\d$", d) or not "2021" <= d[:4] <= "2027": st["old_or_bad_date"] += 1; continue
+            if not re.match(r"\d{4}-\d\d-\d\d$", d) or not FROM <= d[:4] <= "2027": st["old_or_bad_date"] += 1; continue
             v = {k: num(r[c]) for c, k in M.items() if num(r.get(c)) is not None}
             t = r.get("type_bilan"); st["type_" + str(t)] += 1; e = by.setdefault(s, {}); o = e.get(d)
             if o is None or (o[0] == "K" and t != "K"): e[d] = (t, v)   # the company's own accounts before group accounts
-    out = [{"id": "FR-SIREN:" + i, "d": d, "ccy": "EUR", "cur": c[1], "prev": p[1] if p else {}, **({"group_accounts": True} if c[0] == "K" else {})} for i, d, c, p in two(by)]
+    out = [{"id": "FR-SIREN:" + i, "d": d, "ccy": "EUR", "cur": c[1], "prev": p[1] if p else {}, **({"group_accounts": True} if c[0] == "K" else {}), **earlier({a: b[1] for a, b in by[i].items() if b[0] == c[0]}, d, "EUR")} for i, d, c, p in two(by) if d >= "2021"]
     save("fr", out, st)
 def lv():
     B = "https://data.gov.lv/dati/dataset/8d31b878-536a-44aa-a013-8bc6b669d477/resource/"; st = collections.Counter()
@@ -61,7 +68,7 @@ def lv():
     S, by = {}, {}
     for r in rows(F):
         st["statements"] += 1; d = (r.get("year_ended_on") or "")[:10]
-        if not "2021" <= d[:4] <= "2027": continue
+        if not FROM <= d[:4] <= "2027": continue
         S[r["id"]] = (r["legal_entity_registration_number"].strip(), d, 1000 if "THOUS" in (r.get("rounded_to_nearest") or "") else 1000000 if "MILL" in (r.get("rounded_to_nearest") or "") else 1, r.get("currency") or "EUR", (r.get("source_type") or ""), num(r.get("employees")))
         by.setdefault(S[r["id"]][0], {}).setdefault(d, {}).update({"employees": num(r.get("employees"))} if num(r.get("employees")) is not None else {})
     M1 = {"cash": "cash", "accounts_receivable": "debtors", "inventories": "stock", "total_current_assets": "current_assets", "fixed_assets": "fixed_assets", "total_assets": "total_assets", "current_liabilities": "creditors_within_one_year", "non_current_liabilities": "creditors_after_one_year", "equity": "net_assets"}
@@ -74,11 +81,11 @@ def lv():
             for c, k in M.items():
                 v = num(r.get(c))
                 if v is not None: dst[k] = v * s[2]
-    out = [{"id": "LV-REG:" + i, "d": d, "ccy": "EUR", "cur": c, "prev": p} for i, d, c, p in two(by) if set(c) - {"employees"}]
+    out = [{"id": "LV-REG:" + i, "d": d, "ccy": "EUR", "cur": c, "prev": p, **earlier(by[i], d, "EUR")} for i, d, c, p in two(by) if set(c) - {"employees"} and d >= "2021"]
     print("source types", collections.Counter(s[4] for s in S.values()).most_common(8), flush=True); save("lv", out, st)
 def ee():
     B = "https://avaandmed.ariregister.rik.ee"; p = urllib.request.urlopen(urllib.request.Request(B + "/et/avaandmete-allalaadimine", headers=UA), timeout=120).read().decode("utf-8", "ignore")
-    z = sorted(set(re.findall(r'href="([^"]+\.zip)"', p))); gen = next(x for x in z if "/1.aruannete" in x); els = sorted(x for x in z if re.search(r"/4\.20\d\d_aruannete_elemendid", x))[-3:]; st = collections.Counter()
+    z = sorted(set(re.findall(r'href="([^"]+\.zip)"', p))); gen = next(x for x in z if "/1.aruannete" in x); els = sorted(x for x in z if re.search(r"/4\.20\d\d_aruannete_elemendid", x)); st = collections.Counter()
     def rows(u):
         f = fetch(B + u, "/tmp/ee.zip"); a = zipfile.ZipFile(f); return csv.reader(io.TextIOWrapper(a.open(a.namelist()[0]), encoding="utf-8-sig"), delimiter=";")
     r = rows(gen); print("fields", next(r), flush=True); rep = {}
@@ -99,7 +106,8 @@ def ee():
             if k and v is not None: by.setdefault(i, {}).setdefault(d, {}).setdefault(k, v)
     out = []
     for i, d, c, p in two(by):
-        fl = flag.get(i, {}); e = {"id": "EE-REG:" + i.zfill(8), "d": d, "ccy": "EUR", "cur": c, "prev": p}
+        fl = flag.get(i, {}); e = {"id": "EE-REG:" + i.zfill(8), "d": d, "ccy": "EUR", "cur": c, "prev": p, **earlier(by[i], d, "EUR")}
+        if d < "2021": continue
         if fl.get("accounts_in_liquidation"): e["accounts_in_liquidation"] = True
         if fl.get("auditor_note_" + d): e["going_concern_doubt"] = True; st["doubt"] += 1
         out.append(e)
@@ -137,7 +145,7 @@ def sec(nm):
     if ends and ends[0] >= "2021":
         at = lambda e: {k: s[k][e][0] for k in s if e in s[k]}
         prev = next((x for x in ends[1:] if 250 <= (day(ends[0]) - day(x)).days <= 480), None)
-        r.update({"d": ends[0], "ccy": next((s[k][ends[0]][1] for k in ("turnover", "net_assets", "profit_after_tax") if ends[0] in s[k]), "USD"), "cur": at(ends[0]), "prev": at(prev) if prev else {}})
+        r.update({"d": ends[0], "ccy": next((s[k][ends[0]][1] for k in ("turnover", "net_assets", "profit_after_tax") if ends[0] in s[k]), "USD"), "cur": at(ends[0]), "prev": at(prev) if prev else {}, **earlier({e: at(e) for e in ends}, ends[0], next((s[k][ends[0]][1] for k in ("turnover", "net_assets", "profit_after_tax") if ends[0] in s[k]), "USD"))})
     else: r["prev"] = {}
     return r
 def ec():
@@ -147,14 +155,14 @@ def ec():
     for r in csv.DictReader(open("/tmp/bi_compania.csv", encoding="utf-8-sig", errors="replace", newline="")): ruc[r["expediente"].strip()] = r["ruc"].strip()
     M = {"ingresos_ventas": "turnover", "activos": "total_assets", "patrimonio": "net_assets", "utilidad_an_imp": "profit_before_tax", "utilidad_neta": "profit_after_tax", "n_empleados": "employees"}
     for r in csv.DictReader(open("/tmp/bi_ranking.csv", encoding="utf-8-sig", errors="replace", newline="")):
-        if not r["anio"].isdigit() or int(r["anio"]) < y - 4: continue
+        if not r["anio"].isdigit() or int(r["anio"]) < 2005: continue
         i = ruc.get(r["expediente"].strip()); c = {k: num(r[a]) for a, k in M.items() if num(r.get(a)) is not None}
         if not i or len(i) != 13 or not (c.get("total_assets") or c.get("turnover")): st["no_number_or_empty"] += 1; continue
         c = {k: round(v) for k, v in c.items()}; q = num(r.get("liquidez_corriente"))
         if q is not None and 0 < q < 1000: c["liquidity_ratio_pct"] = round(q * 100, 1)
         if not c.get("employees"): c.pop("employees", None)
         by[i][r["anio"] + "-12-31"] = c
-    save("ec", [{"id": "EC-RUC:" + i, "d": d, "ccy": "USD", "cur": c, "prev": p} for i, d, c, p in two(by) if d >= str(y - 3)], st)
+    save("ec", [{"id": "EC-RUC:" + i, "d": d, "ccy": "USD", "cur": c, "prev": p, **earlier(by[i], d, "USD")} for i, d, c, p in two(by) if d >= str(y - 3)], st)
 def co():
     import urllib.parse
     st = collections.Counter(); y = datetime.date.today().year; by = collections.defaultdict(dict); unit = 1000   # the forms are filled in in thousands of pesos
@@ -162,7 +170,7 @@ def co():
          "prwj-nzxa": {"Ingresos de actividades ordinarias": "turnover", "Ganancia (pérdida)": "profit_after_tax", "Ganancia (pérdida), antes de impuestos": "profit_before_tax"}}
     for s, names in M.items():
         for name, k in names.items():
-            for year in (y - 1, y - 2):
+            for year in range(y - 1, 2014, -1):
                 off = 0
                 while True:
                     q = urllib.parse.urlencode({"$select": "nit,punto_entrada,periodo,valor", "$where": f"fecha_corte='{year}-12-31T00:00:00.000' AND concepto='{name}'", "$order": "nit,codigo_instancia,periodo", "$limit": 50000, "$offset": off})
@@ -179,13 +187,14 @@ def co():
                     if len(L) < 50000: break
         print("co", s, len(by), flush=True)
     F = {i: {d: {k: v[0] for k, v in c.items()} for d, c in D.items()} for i, D in by.items()}
-    save("co", [{"id": "CO-NIT:" + i, "d": d, "ccy": "COP", "cur": c, "prev": p, **({"group_accounts": True} if any(v[1][0] for v in by[i][d].values()) else {})} for i, d, c, p in two(F)], st)
+    save("co", [{"id": "CO-NIT:" + i, "d": d, "ccy": "COP", "cur": c, "prev": p, **({"group_accounts": True} if any(v[1][0] for v in by[i][d].values()) else {}), **earlier(F[i], d, "COP")} for i, d, c, p in two(F) if d >= str(y - 5)], st)
 def br():
     st = collections.Counter(); by = collections.defaultdict(dict); doubt, whole = {}, {}; y = datetime.date.today().year
     KEY = [("BPA", r"1$", "total_assets", None), ("BPA", r"1\.01$", "current_assets", r"(?i)circulante"), ("BPP", r"2\.01$", "creditors_within_one_year", r"(?i)circulante"), ("BPP", r"2\.\d+$", "net_assets", r"(?i)^patrim.nio l.quido"), ("BPA", r"1\.01\.01$", "cash", r"(?i)caixa"),
            ("DRE", r"3\.01$", "turnover", r"(?i)receita"), ("DRE", r"3\.\d+$", "profit_after_tax", r"(?i)^lucro.*(?:consolidado )?do per.odo|^lucro ou preju.zo l.quido"), ("DRE", r"3\.\d+$", "profit_before_tax", r"(?i)^resultado antes dos tributos")]
-    for year in (y - 2, y - 1, y):
+    for year in range(2010, y + 1):
         f = f"/tmp/dfp_{year}.zip"
+        if not os.path.exists(f) and year == y and time.strftime("%m") < "02": continue
         if not os.path.exists(f): fetch(f"https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/DFP/DADOS/dfp_cia_aberta_{year}.zip", f)
         z = zipfile.ZipFile(f); rd = lambda n: csv.DictReader(io.TextIOWrapper(z.open(n), encoding="cp1252", errors="replace", newline=""), delimiter=";")
         for basis in ("ind", "con"):   # group accounts, where there are any, speak instead of the company's own
@@ -208,7 +217,7 @@ def br():
     out = []
     for i, d, c, p in two(by):
         if d < f"{y - 3}": st["too_old"] += 1; continue
-        e = {"id": "BR-CNPJ:" + i, "d": d, "ccy": "BRL", "cur": c, "prev": p}
+        e = {"id": "BR-CNPJ:" + i, "d": d, "ccy": "BRL", "cur": c, "prev": p, **earlier(by[i], d, "BRL")}
         if whole.get((i, d)): e["group_accounts"] = True
         if (i, d) in doubt: e["going_concern_doubt"] = True; st["doubt"] += 1
         out.append(e)
@@ -294,7 +303,7 @@ def ua():
     for i, Y in D.items():
         y = max(Y); cur, prev = {}, {}
         for sub, (_, c, p) in sorted(Y[y].items(), key=lambda x: x[1][0]): cur.update(c); prev.update({k: v for k, v in p.items() if v is not None})
-        st["year " + y] += 1; out.append({"id": "UA-EDR:" + i, "d": y + "-12-31", "ccy": "UAH", "cur": cur, "prev": prev if any(prev.values()) else {}})
+        st["year " + y] += 1; out.append({"id": "UA-EDR:" + i, "d": y + "-12-31", "ccy": "UAH", "cur": cur, "prev": prev if any(prev.values()) else {}, **earlier({f"{a}-12-31": {k: v for _, (_, c, _p) in sorted(b.items(), key=lambda x: x[1][0]) for k, v in c.items()} for a, b in Y.items()}, y + "-12-31", "UAH")})
     if len(out) < 200_000: raise SystemExit(f"too few: {len(out)}: nothing stored")
     save("ua", out, st)
 def ro():
@@ -305,7 +314,7 @@ def ro():
     if store.get(claim): print("another machine has it", flush=True); return
     store.put(claim, b"{}"); st = collections.Counter(); by = {}; flat = lambda t: " ".join(re.sub(r"[^a-z ]+", " ", unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()).split())
     WORDS = (("fixed_assets", r"^active imobilizate"), ("current_assets", r"^active circulante"), ("cash", r"^casa si conturi"), ("prepaid", r"^cheltuieli in avans"), ("debts", r"^datorii"), ("net_assets", r"^capitaluri total"), ("turnover", r"^cifra de afaceri"), ("+profit_before_tax", r"^profit(ul)? brut|^profit brut"), ("-profit_before_tax", r"^pierdere brut"), ("+profit_after_tax", r"^profit(ul)? net"), ("-profit_after_tax", r"^pierdere net"), ("employees", r"^numar mediu"))
-    for y in (int(time.strftime("%Y")) - 1, int(time.strftime("%Y")) - 2):
+    for y in range(int(time.strftime("%Y")) - 1, 2009, -1):
         P = next((p for p in json.loads(get("https://data.gov.ro/api/3/action/package_search?rows=8&q=" + urllib.parse.quote(f"situatii financiare {y}"), 120))["result"]["results"] if flat(p["title"]).startswith("situatii financiare") and str(y) in p["title"]), None)
         if not P or "attribution" not in str(P.get("license_title")).lower(): print("no file, or another licence, for", y, flush=True); continue
         U = {r["url"].rsplit("/", 1)[-1].lower(): r["url"] for r in P["resources"]}
@@ -328,8 +337,9 @@ def ro():
                 for k in ("profit_before_tax", "profit_after_tax"):
                     v = (g("+" + k) or 0) - (g("-" + k) or 0)
                     if v: o[k] = v
+                if y < int(time.strftime("%Y")) - 3: o = {k: o[k] for k in KEEP if k in o}   # sixteen years of 800,000 companies must fit in the machine
                 if set(o) - {"employees"}: by.setdefault(n, {})[f"{y}-12-31"] = o
-    out = [{"id": "RO-CUI:" + i, "d": d, "ccy": "RON", "cur": c, "prev": p} for i, d, c, p in two(by)]
+    out = [{"id": "RO-CUI:" + i, "d": d, "ccy": "RON", "cur": c, "prev": p, **earlier(by[i], d, "RON")} for i, d, c, p in two(by) if d >= str(int(time.strftime("%Y")) - 4)]
     if len(out) < 400_000: raise SystemExit(f"too few: {len(out)}: nothing stored")
     save("ro", out, st)
 if __name__ == "__main__": {"fr": fr, "lv": lv, "ee": ee, "us": us, "br": br, "ec": ec, "co": co, "ua": ua, "ru": ru, "ro": ro}[re.sub(r"\d", "", sys.argv[1])]()

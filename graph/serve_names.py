@@ -16,28 +16,6 @@ def pieces(o):   # every piece of one pack, as text
     for k in KEYS:
         z = unpack(b, k)
         if z: yield k, gzip.decompress(z).decode()
-want = set(); n = 0
-for i in MINE:   # which other ends this part's links name
-    for k, t in pieces(f"{ROOT}/links4/{i:02x}"):
-        me = f"{i:02x}{k}"
-        for m in END.finditer(t):
-            if m.group(2)[3:7] != me: want.add(m.group(2))
-        n += t.count("\n")
-print("link lines", n, "other ends wanted", len(want), flush=True)
-cards = {}
-def read_cards(j):
-    out = {}
-    for k, t in pieces(f"{ROOT}/cards/{j:02x}"):
-        for line in t.split("\n"):
-            q = line[:19]
-            if q in want:
-                f = line.split("\t"); out[q] = json.dumps((f[1:6] + [""] * 5)[:5], ensure_ascii=False, separators=(",", ":"))
-    return out
-with ThreadPoolExecutor(6) as ex:
-    for j, c in enumerate(ex.map(read_cards, range(NS))):
-        cards.update(c)
-        if j % 64 == 63: print("cards packs read", j + 1, "cards kept", len(cards), flush=True)
-del want
 done = with_card = bare = saved = 0; fails = []; WHERE = []
 def one_line(line, me):
     global with_card, bare
@@ -50,13 +28,35 @@ def one_line(line, me):
         if c: add += f',"{"fc" if m.group(1) == "from" else "tc"}":{c}'; with_card += 1
         else: bare += 1
     return line[:-1] + add + "}" if add else line
-for i in MINE:
-    P = {}
-    for k, t in pieces(f"{ROOT}/links4/{i:02x}"):
-        me = f"{i:02x}{k}"; L = [one_line(x, me) for x in t.split("\n") if x]; done += len(L); P[k] = gzip.compress(("\n".join(L) + "\n").encode(), 6)
-    if not P: continue
-    try: store.put(f"{ROOT}/links4/{i:02x}", pack(P)); saved += 1; WHERE.extend((int(f"{i:02x}{k}", 16), *x) for k, x in places(P).items())
-    except BaseException as e: fails.append(i); print("upload failed", i, type(e).__name__, str(e)[:100], flush=True)
+for PART in (MINE[::2], MINE[1::2]):   # in two halves: with 60 million other ends one part of the twelfth version filled its machine and was stopped
+    want, cards = set(), {}; n = 0
+    for i in PART:   # which other ends this part's links name
+        for k, t in pieces(f"{ROOT}/links4/{i:02x}"):
+            me = f"{i:02x}{k}"
+            for m in END.finditer(t):
+                if m.group(2)[3:7] != me: want.add(m.group(2))
+            n += t.count("\n")
+    print("link lines", n, "other ends wanted", len(want), flush=True)
+    cards = {}
+    def read_cards(j):
+        out = {}
+        for k, t in pieces(f"{ROOT}/cards/{j:02x}"):
+            for line in t.split("\n"):
+                q = line[:19]
+                if q in want:
+                    f = line.split("\t"); out[q] = json.dumps((f[1:6] + [""] * 5)[:5], ensure_ascii=False, separators=(",", ":"))
+        return out
+    with ThreadPoolExecutor(6) as ex:
+        for j, c in enumerate(ex.map(read_cards, range(NS))):
+            cards.update(c)
+            if j % 64 == 63: print("cards packs read", j + 1, "cards kept", len(cards), flush=True)
+    for i in PART:
+        P = {}
+        for k, t in pieces(f"{ROOT}/links4/{i:02x}"):
+            me = f"{i:02x}{k}"; L = [one_line(x, me) for x in t.split("\n") if x]; done += len(L); P[k] = gzip.compress(("\n".join(L) + "\n").encode(), 6)
+        if not P: continue
+        try: store.put(f"{ROOT}/links4/{i:02x}", pack(P)); saved += 1; WHERE.extend((int(f"{i:02x}{k}", 16), *x) for k, x in places(P).items())
+        except BaseException as e: fails.append(i); print("upload failed", i, type(e).__name__, str(e)[:100], flush=True)
 print("link lines", done, "cards put on", with_card, "ends with no card", bare, "packs saved", saved, "failed", len(fails), flush=True)
 if fails: raise SystemExit(f"{len(fails)} packs failed to upload")
 import struct
