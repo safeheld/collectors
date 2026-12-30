@@ -320,6 +320,14 @@ def chinese_names(rows):
         for zh, bids in T["UFLPA" if r["list"] == "UFLPA" else "US"].get(k(r["name"]), []):
             r["aliases"] = [zh, *(r.get("aliases") or [])]; r.setdefault("held", []).extend(bids); n += 1
     print("listings given their Chinese name", n, "records met", sum(len(set(r.get("held") or [])) for r in rows), flush=True)
+# names in the party's own alphabet, from Wikidata (listed_native.py): used to find the party, kept apart from the list's own spellings
+try:
+    N_ = json.loads(gzip.decompress(store.get("src/sanctions/native.json.gz"))); n_ = 0
+    for r in rows:
+        w = [x for x in N_.get(f"{r['list']}|{r['uid']}", []) if x not in (r.get("own") or [])]
+        if w: r["own"] = (r.get("own") or []) + w; n_ += 1
+    print("listings given names in their own alphabet", n_, flush=True)
+except Exception as e: print("own alphabet error", type(e).__name__, str(e)[:120], flush=True)
 try: chinese_names(rows)
 except Exception as e: print("Chinese names error", type(e).__name__, str(e)[:120], flush=True)
 for r in rows: now[fam(r["list"])].append(r)
