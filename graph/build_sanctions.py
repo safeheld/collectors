@@ -296,6 +296,18 @@ def bare_numbers(rows):
         if r["type"] == "entity" and str(r["list"]).startswith("US-") and not any(c and n for c, n in r["regs"]):
             hit = set().union(*[K[k] for k in key(r) if k in K] or [set()])
             if len(hit) == 1: r["regs"] = list(next(iter(hit))); st["same name and country as a numbered entry on another list"] += 1
+    # the same with the legal form set aside ("JSC Micran" and "Micran, Joint Stock Company"). Not in China, where the parent and its listed company differ by the form alone
+    FL = re.compile(r"\b(JSC|OJSC|PJSC|CJSC|AO|OAO|PAO|ZAO|OOO|LLC|LTD|LIMITED|INC|CORP|CORPORATION|CO|COMPANY|JOINT[ -]STOCK|PUBLIC|OPEN|CLOSED|LIABILITY|WITH|GMBH|SA|FZE|FZCO|FZC|PTE|PVT|PTY|THE|OF|AND|FEDERAL STATE UNITARY ENTERPRISE|FSUE|FGUP|FKP|TOO|SDN|BHD)\b")
+    bare = lambda n: re.sub(r"[^A-Z0-9]", "", FL.sub(" ", re.sub(r"[.,'\"]", "", re.sub(r"\(.*?\)", " ", str(n).upper()))))
+    key2 = lambda r: {(k, c) for n in [r["name"], *(r.get("aliases") or [])] if len(k := bare(n)) >= 9 for c in set(r.get("countries") or []) if c not in ("CN", "HK")}
+    K = collections.defaultdict(set)
+    for r in rows:
+        if r["type"] == "entity" and any(c and n for c, n in r["regs"]):
+            for k in key2(r): K[k].add(tuple(sorted((c, n) for c, n in r["regs"] if c and n)))
+    for r in rows:
+        if r["type"] == "entity" and str(r["list"]).startswith("US-") and not any(c and n for c, n in r["regs"]):
+            hit = set().union(*[K[k] for k in key2(r) if k in K] or [set()])
+            if len(hit) == 1: r["regs"] = list(next(iter(hit))); st["the same but for the legal form"] += 1
     print("numbers added", dict(st), flush=True)
 if any(r["list"] == "OFAC-SDN" for r in rows): people_named(rows); bare_numbers(rows)
 # The US lists print Chinese companies in English only. A buyer in China, a Chinese invoice or a Chinese register gives the Chinese name, which met nothing.
