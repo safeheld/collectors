@@ -1,7 +1,7 @@
 name: Graph build sanctions
 on:
   workflow_dispatch: {}
-  push: { branches: [main], paths: ["graph/build_sanctions.py", ".github/workflows/graph-build-sanctions.yml"] }
+  push: { branches: [main], paths: ["graph/build_sanctions.py", "graph/listed_zh.json", ".github/workflows/graph-build-sanctions.yml"] }
 permissions: { contents: read, id-token: write }
 jobs:
   sanctions:
