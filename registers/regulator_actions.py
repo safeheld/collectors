@@ -25,8 +25,10 @@ def split(s):   # "Alpha LLC, Beta Inc. and Jane Doe": the companies in a list o
         x = re.sub(r"^(?:and|the|as well as|SEC v\.|CFTC v\.)\s+", "", x.replace("\x01", ", ").strip(" .,;:"), flags=re.I).strip()
         if 3 < len(x) < 110 and re.search(r"[A-Za-z]{3}|\d{3}", re.sub(rf"\b(?:{HARD}|LLP|LLC)\b", "", x)) and CO.search(x) and not generic(x) and re.match(r"[A-Z0-9]", x) and not re.search(r"\b(Esq|CPA|Jr|M\.D|Commission|Department of|Attorney General)\b", x): out.append(x + ("." if re.search(r"\b(?:Inc|Corp|Ltd|Co|L\.P|N\.A|S\.A)$", x) else ""))
     return list(dict.fromkeys(out))[:12]
+TAIL = re.compile(r"[\s,\u2013-]*\(?\b(?:now |currently )?in (?:special |compulsory |provisional |creditors.? voluntary |members.? voluntary )?(?:administration|liquidation|receivership)\)?\s*$|\s*[-\u2013,(]+\s*(?:the )?(?:London|UK|United Kingdom|New York|Hong Kong|Singapore|Tokyo|Dublin|Paris|Frankfurt|Mumbai|Dubai) [Bb]ranch\)?\s*$")   # what became of the firm, or which of its branches it was, is not part of its name: the penalty belongs to the company
 def add(d, auth, names, how, subject, amt, url, title, cur="USD"):
     for n in names:
+        n = TAIL.sub("", n) if len(TAIL.sub("", n)) > 4 else n
         k = (d, auth, re.sub(r"\W", "", n.lower()))
         if how == "order":   # the same matter comes back as notices, plans and distributions for years: one order a year for a company
             y = (auth, k[2], int(d[:4]) * 12 + int(d[5:7])); 
@@ -81,7 +83,7 @@ def nydfs():
             if m: add(d[0], "New York Department of Financial Services", split(m[2]), "charged_or_sued" if re.search("charges", m[1], re.I) else "settlement", sub, money(t), urllib.parse.urljoin("https://www.dfs.ny.gov", a[1]), t)
 def fintrac():
     s = get("https://fintrac-canafe.canada.ca/pen/4-eng")
-    for d, x in re.findall(r"(?s)<td class='nowrap'>\[(\d{4}-\d\d-\d\d)\]</td>\s*<td>(.*?)</td>", s):
+    for d, x in re.findall(r"(?s)<td class='nowrap'>(?:\s|&nbsp;|&#160;)*\[(?:\s|&nbsp;|&#160;)*(\d{4}-\d\d-\d\d)(?:\s|&nbsp;|&#160;)*\](?:\s|&nbsp;|&#160;)*</td>\s*<td>(.*?)</td>", s):
         a = re.search(r"(?s)<a href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>", x); t = T(x); st["fintrac_read"] += 1
         if a: n = T(a[2]); add(d, "FINTRAC, Canada", [n] if CO.search(n) or re.search(r"\d{4}|Bank|Casino|Credit|Caisse", n) else [], "fined", "Money laundering controls", money(t), urllib.parse.urljoin("https://fintrac-canafe.canada.ca/pen/", a[1]), t, "CAD")
 def ecb():
@@ -395,9 +397,19 @@ def banks():
         if r["Entity"] != "Firm" or not re.match(r"\d{4}-", f) or len(n) < 4 or r["Tipo de sancion del BID"].startswith("Letter"): continue
         b = WHO.get(r["Source"].split(" ")[0], "Inter-American Development Bank"); c = iso(r["Nationality"] or r["Country"]); st["ban_without_country"] += not c
         R[(f, b, re.sub(r"\W", "", n.lower()))] = [f, b, n, "debarred", why or None, None, "https://data.iadb.org/dataset/dataset-of-sanctioned-firms-and-individuals", f"Barred from contracts paid for by the development banks, from {f} {'until ' + to if to else 'with no end date'}{', for ' + why if why else ''}", "USD", 1, c, to]; st[b] += 1
-E_ = {"banks": banks, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "fca": fca, "frc": frc, "rbi": rbi, "cnmv": cnmv, "cysec": cysec, "fi_se": fi_se}
+def ofac():   # the US Treasury's own yearly tables of penalties and settlements; US government work. Rows on a person are left out
+    at = "https://ofac.treasury.gov/civil-penalties-and-enforcement-information"; s = get(at); P = {at: s}
+    for y in range(2003 if not NEW else time.gmtime().tm_year - 1, time.gmtime().tm_year): u = f"{at}/{y}-enforcement-information"; P[u] = get(u)   # one page a year
+    for base, s in P.items():
+        for r in re.findall(r"(?s)<tr[^>]*>(.*?)</tr>", s):
+            C = re.findall(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>", r); d = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", T(C[0])) if C else None
+            if not d or len(C) < 4: continue
+            n = T(C[1]); a = re.search(r'href="([^"]+)"', r); m = re.sub(r"[^\d.]", "", T(C[-1])); st["ofac_read"] += 1
+            if not n or re.match(r"(?i)(an? )?(individual|person)", n) or not CO.search(n) and not re.search(r"\b[A-Z]{3,}\b", n): st["ofac_left_out"] += 1; continue
+            add(f"{d[3]}-{int(d[1]):02d}-{int(d[2]):02d}", "US Treasury OFAC", split(re.sub(r"(?i)\s+on behalf of .*$", "", n)) or [n], "settlement", "Sanctions", float(m) if m else None, urllib.parse.urljoin(base, a[1]) if a else base, f"{n}: penalty or settlement for breaches of US sanctions")
+E_ = {"banks": banks, "ofac": ofac, "eu": eu, "sec": lambda: (sec("litigation-releases", "charged_or_sued", "US Securities and Exchange Commission"), sec("administrative-proceedings", "order", "US Securities and Exchange Commission")), "cftc": cftc, "cfpb": cfpb, "nydfs": nydfs, "fintrac": fintrac, "ecb": ecb, "fincen": fincen, "hkma": hkma, "sfc_hk": sfc_hk, "jfsa": jfsa, "hmrc": hmrc, "gc": gc, "mga": mga, "dpc": dpc, "fca": fca, "frc": frc, "rbi": rbi, "cnmv": cnmv, "cysec": cysec, "fi_se": fi_se}
 if __name__ == "__main__":
-    for k in (os.environ.get("ONLY") or "banks sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc fca frc cnmv rbi cysec fi_se").split(): E_[k](); print(k, len(R), flush=True)
+    for k in (os.environ.get("ONLY") or "banks ofac sec cftc cfpb nydfs fintrac eu hkma sfc_hk jfsa hmrc gc mga dpc fca frc cnmv rbi cysec fi_se").split(): E_[k](); print(k, len(R), flush=True)
     if os.environ.get("LOCAL"): json.dump(list(R.values()), open(os.environ["LOCAL"], "w")); print(dict(st)); sys.exit()
     if NEW or os.environ.get("ONLY"):
         old = gzip.decompress(store.get("src/notices/regulator_actions.jl.gz") or gzip.compress(b"")).decode().split("\n"); was, now_ = (collections.Counter(x) for x in ([json.loads(l)[1] for l in old if l], [r[1] for r in R.values()]))

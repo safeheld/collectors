@@ -33,6 +33,7 @@ def index(builds=("uk-v1", "ee-v1", "cz-v1", "ru-v1", "live-v1")):
                 for k in keys(e.get("country"), num(e["reg_no"])): ix[(e.get("country"), k)][e["bid"]] = word(e.get("name"))
     print("foreign owners with usable numbers", len(ix), flush=True)
     return ix
+def jp_check(n): return 9 - sum(int(d) * (1 if i % 2 == 0 else 2) for i, d in enumerate(reversed(n))) % 9   # the National Tax Agency's published rule
 def national(c, n):   # the register's own identifier, written the way the register writes it
     n = re.sub(r"[^A-Z0-9]", "", (n or "").upper()); n = n[2:] if n[:2] == c and len(n) > 6 else n
     if not n: return None
@@ -76,6 +77,7 @@ def national(c, n):   # the register's own identifier, written the way the regis
     if c == "CO" and re.match(r"[89]\d{8,9}$", n): return "CO-NIT:" + n[:9]
     if c == "BR" and re.match(r"\d{14}$", n): return "BR-CNPJ:" + n[:8]
     if c == "JP" and re.match(r"\d{13}$", n): return "JP-CN:" + n
+    if c == "JP" and re.match(r"\d{12}$", n): return f"JP-CN:{jp_check(n)}{n}"   # the registry's own twelve digits; the corporate number is the same with a check digit in front
     if c == "RU" and re.match(r"[15]\d{12}$", n): return "RU-OGRN:" + n
     if c == "RU" and re.match(r"\d{10}$", n): return "RU-INN:" + n
     if c == "BG" and re.match(r"\d{9}(\d{4})?$", n): return "BG-EIK:" + n[:9]
