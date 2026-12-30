@@ -53,7 +53,11 @@ for a in range(0, len(I), 1500):
         for b in q("SELECT ?i ?n WHERE { VALUES ?i { " + " ".join("wd:" + x for x in I[a:a + 1500]) + f" }} ?i {p} ?n . FILTER(lang(?n) IN ({LG})) }}") or []:
             i, n = b["i"]["value"].rsplit("/", 1)[-1], " ".join(b["n"]["value"].split())
             if NAT.search(n) and 2 <= len(n) <= 90 and n not in NM[i]: NM[i].append(n)
-OUT = {k: NM[i][:14] for k, i in one.items() if NM.get(i)}; st["listings with names in their own alphabet"] = len(OUT); st["names"] = sum(map(len, OUT.values())); T = {f"{r['l']}|{r['u']}": r["t"] for r in idx}; st["of these people"] = sum(T[k] == "individual" for k in OUT)
+# the names in the letters of the party's own country come first; then the scripts a client is most likely to type
+SCR = {"RU": "а-я", "BY": "а-я", "UA": "а-я", "KZ": "а-я", "RS": "а-я", "BG": "а-я", "CN": "一-鿿", "HK": "一-鿿", "TW": "一-鿿", "KP": "가-힣", "KR": "가-힣", "JP": "ぁ-ヿ一-鿿", "IL": "א-ת", "MM": "က-႟", "GE": "ა-ჿ", "AM": "ա-և", "TH": "ก-๛"}; ORD = ["ء-ی", "а-я", "一-鿿", "가-힣", "א-ת"]
+CC = {f"{r['l']}|{r['u']}": r["c"] for r in idx}
+def order(k, L): S = [SCR.get(c, "ء-ی") for c in CC.get(k) or []] + ORD; return sorted(L, key=lambda n: next((j for j, x in enumerate(S) if re.search(f"[{x}]", n.lower())), 99))[:24]
+OUT = {k: order(k, NM[i]) for k, i in one.items() if NM.get(i)}; st["listings with names in their own alphabet"] = len(OUT); st["names"] = sum(map(len, OUT.values())); T = {f"{r['l']}|{r['u']}": r["t"] for r in idx}; st["of these people"] = sum(T[k] == "individual" for k in OUT)
 print(dict(st), flush=True)
 if not TEST:
     if len(OUT) < 1500: raise SystemExit("too few: nothing saved")
