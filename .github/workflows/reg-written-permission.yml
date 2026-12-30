@@ -1,0 +1,10 @@
+name: Register, licensed firms of regulators that wrote to us (Guernsey, Macao)
+on: { schedule: [{ cron: "23 4 * * *" }], workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/gg_mo_licences.py
