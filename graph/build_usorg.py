@@ -58,7 +58,8 @@ for l in lines():
     W.put("entities", b, no({"bid": b, "kind": "company", "name": nm, "trading_name": trade, "ids": [f"{a}:{i}" for a, i in ids] or None, "country": "US", "region": s, "city": town or None, "postcode": z or None, "website": web, "identity": "unresolved" if not ids else None, "ev": ev})); st["organisations"] += 1; st["with a website"] += bool(web)
     for a, i in ids:
         W.put("ids", b, {"id": f"{a}:{i}", "bid": b, "method": "official_id"}); t = company_bid(a, i); st["with " + a] += 1
-        if t != b: link(W, {"from": b, "to": t, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.95, "method": "official_id_crossref", "ev": ev})
+        # the free list sometimes writes a parent's number beside its subsidiary (Canadian Solar USA with Canadian Solar Inc.'s): the number alone joins nothing. resolve_usorg.py joins the two where the legal names agree too
+        if t != b: link(W, {"from": b, "to": t, "type": "same_as", "basis": "buckingham_infers", "state": "probable", "conf": 0.6, "method": "usorg_number_only", "ev": ev})
     if st["organisations"] % 2_000_000 == 0: print(dict(st), flush=True)
 if not TEST and st["organisations"] < 32_000_000 // JOBS: raise SystemExit(f"too few: {dict(st)}: nothing written")
 W.close(dict(st))
