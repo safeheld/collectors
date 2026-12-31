@@ -1,0 +1,10 @@
+name: Graph, who bought from makers on forced labour lists
+on: { workflow_dispatch: { inputs: { batches: { description: "batches", default: "trade-v1 co-v1 petrade-v1 coimp-v1 fdadev-v1 brimp-v1 twimp-v1" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy; python3 graph/find_behind.py ${{ inputs.batches }}
