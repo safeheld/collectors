@@ -1,0 +1,10 @@
+name: Register, companies New York State will not contract with
+on: { workflow_dispatch: {}, schedule: [{ cron: "53 3 * * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pdfplumber && python3 registers/ny_debarred.py
