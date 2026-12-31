@@ -21,6 +21,17 @@ def save(k, name, url, rows, least):
     store.put(f"src/serve/permits/{k}.json.gz", gzip.compress(json.dumps({"register": name, "url": url, "read": DAY, "rows": rows}, ensure_ascii=False).encode())); print(k, "saved", flush=True)
 iso = lambda d: "-".join(reversed(d.split("/"))) if re.match(r"\d\d/\d\d/\d{4}$", d or "") else None
 MICA = {"a": "Hold cryptoassets for clients (custody)", "b": "Run a trading platform for cryptoassets", "c": "Exchange cryptoassets for money", "d": "Exchange cryptoassets for other cryptoassets", "e": "Carry out clients' orders", "f": "Place cryptoassets with buyers", "g": "Receive clients' orders and pass them on", "h": "Give advice on cryptoassets", "i": "Manage portfolios of cryptoassets", "j": "Transfer cryptoassets for clients"}
+PH = [("a", r"custody"), ("b", r"trading platform"), ("d", r"for other crypto|between crypto.?assets? and (other )?crypto"), ("c", r"for funds|and funds|for fiat"), ("e", r"execution of"), ("f", r"placing"), ("g", r"reception and transm|transmission of"), ("h", r"advice"), ("i", r"portfolio"), ("j", r"transfer serv")]
+def services(t):   # by the words of each service as well as its letter; anything left unread is said, so that nothing is called missing by mistake
+    out, odd = set(), 0
+    for x in re.split(r"[|;/\n]", t):
+        x = x.strip(" .\t")
+        if len(x) < 6: continue
+        w = {k for k, r in PH if re.search(r, x, re.I)}; m = re.match(r"\(?([a-j])\s*[.)]", x)
+        if not w and m: w = {m.group(1)}
+        if not w: odd += 1
+        out |= w
+    return out, odd
 def mica():
     b = get("https://www.esma.europa.eu/sites/default/files/2024-12/CASPS.csv")
     if not b: return
@@ -28,9 +39,10 @@ def mica():
     for r in csv.DictReader(io.StringIO(b.decode("utf-8-sig", "replace"))):
         r = {k: (v or "").strip() for k, v in r.items() if isinstance(v, str)}; l = r["ae_lei"].upper()
         if not re.match(r"[A-Z0-9]{20}$", l): st["no LEI"] += 1; continue
-        s = sorted(set(re.findall(r"(?:^|\|)\s*([a-j])\s*[.)]", r["ac_serviceCode"]))); end = iso(r["ac_authorisationEndDate"]); st["rows"] += 1
+        s, odd = services(r["ac_serviceCode"]); end = iso(r["ac_authorisationEndDate"]); st["rows"] += 1
         if not s: st["services not read"] += 1
-        x = R.setdefault(l, {"n": r["ae_lei_name"], "c": r["ae_homeMemberState"][:2], "by": r["ae_competentAuthority"], "s": [], "in": [], "from": None, "to": None}); f = iso(r["ac_authorisationNotificationDate"])
+        if odd: st["a part not read"] += 1; print("part not read:", [x.strip()[:70] for x in re.split(r"[|;/\n]", r["ac_serviceCode"]) if len(x.strip()) >= 6 and not services(x)[0]][:2])
+        x = R.setdefault(l, {"n": r["ae_lei_name"], "c": r["ae_homeMemberState"][:2], "by": r["ae_competentAuthority"], "s": [], "in": [], "from": None, "to": None, **({"odd": 1} if odd else {})}); f = iso(r["ac_authorisationNotificationDate"])
         if end and end <= DAY: st["ended"] += 1; x["to"] = max(x["to"] or "", end); continue
         x["s"] = sorted({*x["s"], *s}); x["in"] = sorted({*x["in"], *re.findall(r"\b[A-Z]{2}\b", r["ac_serviceCode_cou"].replace("EL", "GR"))}); x["from"] = min(x["from"] or "9", f or "9"); x["from"] = None if x["from"] == "9" else x["from"]
     for x in R.values():
