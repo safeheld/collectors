@@ -1,0 +1,10 @@
+name: Register, US import bans on goods made with forced labour
+on: { workflow_dispatch: {}, schedule: [{ cron: "47 3 * * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/us_import_bans.py
