@@ -9,3 +9,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install -q openpyxl && python3 registers/regulatory.py
       - run: pip install -q openpyxl && python3 registers/licences_more.py
+      - if: always()
+        run: python3 registers/ireland_gambling.py
