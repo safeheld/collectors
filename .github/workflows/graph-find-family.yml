@@ -1,0 +1,10 @@
+name: Graph, companies tied to a listed person's family
+on: { workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy; python3 graph/find_family.py
