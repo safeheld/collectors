@@ -2,7 +2,9 @@
 mica: ESMA's interim register of crypto-asset service providers (services, countries it may serve, dates), by LEI
 asic: Australian financial services licences with the full text of what each authorises (ASIC on data.gov.au, CC BY 3.0 AU), by licence number
 eba: payment and e-money institutions with their services and the countries they serve (EBA Central Register), by reference and national number
-Saves src/serve/permits/<source>.json.gz. Firms only. Prints counts only.   Usage: permits.py [mica] [asic] [eba]"""
+fintrac: Canadian money services businesses with their services, from our own daily copy of FINTRAC's registry, by registration number
+mas: Singapore's Financial Institutions Directory, each firm's licences and the activities under them (one page a firm, three seconds apart; no staff names), by directory number
+Saves src/serve/permits/<source>.json.gz. Firms only. Prints counts only.   Usage: permits.py [mica] [asic] [eba] [fintrac] [mas]"""
 import collections, csv, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "graph")); from core import store
 csv.field_size_limit(10**9); UA = {"User-Agent": "BuckinghamIntelligence/1.0 (https://www.buckinghamcapitalconsulting.com; data@buckinghamcapitalconsulting.co.uk)"}; DAY = time.strftime("%Y-%m-%d")
@@ -87,4 +89,31 @@ def eba():
         home = one(P.get("ENT_COU_RES")) or (e.get("CA_OwnerID") or "")[:2]
         R[str(e.get("EntityCode"))] = {"n": one(P.get("ENT_NAM")), "c": home, "t": ty[4:], "ref": one(P.get("ENT_NAT_REF_COD")), "s": sorted(S.get(home) or set().union(*S.values()) if S else []), "in": sorted(S)}
     print("eba", dict(st.most_common(12))); print("codes", sorted({s for x in R.values() for s in x["s"]})[:30]); save("eba", "EBA Central Register", "https://euclid.eba.europa.eu/register/pir/search", R, 2500)
-for f in (sys.argv[1:] or ["mica", "asic", "eba"]): globals()[f]()
+def fintrac():
+    R = {}; st = collections.Counter()
+    for r in csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/extra/ca_fintrac_msb.csv.gz")).decode())):
+        d = json.loads(r["detail"] or "{}"); st[r["status"]] += 1; s = [x.strip() for x in (d.get("services") or "").split(",") if x.strip()]
+        R[r["reference"]] = {"n": r["name"], "s": s, "st": r["status"], "from": d.get("registered") or None, "to": d.get("expiry") or None, "gone": d.get("revoked") or None}
+    print("fintrac", dict(st), dict(collections.Counter(x for v in R.values() for x in v["s"]).most_common(12))); save("fintrac", "FINTRAC Money Services Business Registry", "https://fintrac-canafe.canada.ca/msb-esm/reg-eng", R, 5000)
+def mas():
+    import html
+    U = {}
+    for r in csv.DictReader(io.StringIO(gzip.decompress(store.get("src/lic/extra/sg_mas_fid.csv.gz")).decode())): U[r["reference"]] = (r["name"], r["source_url"])
+    R, miss, st = {}, 0, collections.Counter(); tx = lambda h: " ".join(html.unescape(re.sub(r"<[^>]+>", " ", h)).split())
+    for k, (n, u) in sorted(U.items()):
+        time.sleep(3); b = get(u, 2)
+        if not b:
+            miss += 1
+            if miss > 25: raise SystemExit("mas: the directory stopped answering: the last copy stays")
+            continue
+        t = b.decode("utf-8", "replace"); i = t.find("Licence Type/Status")
+        if i < 0: st["no licence part"] += 1; continue
+        j = min([x for x in (t.find('<div class="category"', i), t.find("Key Personnel", i)) if x > 0] or [len(t)]); L = []
+        for m in re.finditer(r"<h3[^>]*>(.*?)</h3>|<h4[^>]*>(.*?)</h4>|<li[^>]*>(.*?)</li>", t[i:j], re.S):
+            if m.group(1) is not None: L.append({"t": tx(m.group(1)), "a": []})
+            elif m.group(2) is not None and L: L[-1]["a"].append({"do": tx(m.group(2)), "p": []})
+            elif m.group(3) is not None and L and L[-1]["a"]: L[-1]["a"][-1]["p"].append(tx(m.group(3)))
+        R[k] = {"n": n, "u": u, "lic": L}; st["read"] += 1; st["with activities"] += any(x["a"] for x in L)
+        if st["read"] % 300 == 0: print("mas", dict(st), flush=True)
+    print("mas", dict(st), "not answered", miss, dict(collections.Counter(a["do"] for v in R.values() for x in v["lic"] if "Payment" in x["t"] for a in x["a"]).most_common(12))); save("mas", "MAS Financial Institutions Directory", "https://eservices.mas.gov.sg/fid", R, 2000)
+for f in (sys.argv[1:] or ["mica", "asic", "eba", "fintrac"]): globals()[f]()
