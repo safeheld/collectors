@@ -1,0 +1,10 @@
+name: Graph, close family of people on sanctions lists
+on: { workflow_dispatch: { inputs: { mode: { default: "" } } }, schedule: [{ cron: "17 2 * * 0" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  family:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages numpy; python3 graph/listed_family.py ${{ inputs.mode }}
