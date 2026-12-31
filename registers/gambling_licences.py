@@ -22,7 +22,7 @@ row = lambda n, act, web=(), tn=(), f=None, t=None, games=(): {"n": n, "ref": No
 def se():
     import openpyxl
     R = list(openpyxl.load_workbook(io.BytesIO(get("https://www.spelinspektionen.se/api/export/LicenseRegistryExcel")), read_only=True).active.iter_rows(values_only=True)); L = {}
-    T = {"Kommersiellt online": "Online casino and games", "Kommersiellt vadhållning": "Betting", "Spelprogramvara": "Supply of game software", "Statligt lotteri": "State lottery", "Statligt värdeautomater": "State slot machines"}
+    T = {"Kommersiellt online": "Online casino and games", "Kommersiellt vadhållning": "Betting", "Spelprogramvara": "Supply of game software", "Statligt lotteri": "State lottery"}
     for r in R[1:]:
         d = dict(zip(R[0], r)); a = T.get(d["Licenstyp"])
         if not a or d["Status"] != "Aktiv" or not d["Aktör"]: continue
