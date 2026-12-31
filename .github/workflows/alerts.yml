@@ -1,6 +1,9 @@
 name: Client alerts
 on:
   workflow_dispatch: { inputs: { day: { required: false, default: "" } } }
+  # on its own clock, so that a data load that stops the nightly refresh never stops the alerts; a customer gets each alert once
+  schedule: [{ cron: "7 7 * * *" }, { cron: "47 21 * * *" }]
+concurrency: { group: alerts, cancel-in-progress: false }
 permissions: { contents: read, id-token: write }
 jobs:
   alerts:

@@ -177,6 +177,8 @@ for client, w, watched, via, alerts in W:
     for a in alerts:
         l = a["signal"].get("link") or {}; k = (a["watched"], a["signal"].get("signal"), l.get("list"), l.get("to")) if l.get("type") == "sanctioned_as" else id(a)
         if k not in seen: seen.add(k); keep.append(a)
+    # the job runs twice a day: a change of risk is seen by the run that meets it, so what an earlier run of the day saw stays in the day's file
+    keep += [x for x in lines(f"src/alerts/{client}/{day}.jl.gz") if x.get("reason") == "risk change" and not any(y.get("reason") == "risk change" and y["signal"]["bid"] == x["signal"]["bid"] and y["signal"]["after"] == x["signal"]["after"] for y in keep)]
     alerts[:] = keep; tell(alerts, watched)
     store.put(f"src/alerts/{client}/scores.json", json.dumps({**prev, **now}).encode())
     store.put(f"src/alerts/{client}/{day}.jl.gz", gzip.compress(("\n".join(json.dumps(a, ensure_ascii=False, default=str) for a in alerts) + "\n").encode()))
