@@ -32,3 +32,13 @@ def suppliers(ask, most=600):
         n["suppliers_read_again"] += got; n["opened_again"] += sum(1 for s in r.get("suppliers", []) if s.get("new_serious_findings")); n["left"] = r.get("still_to_read", 0)
         if not got or not n["left"]: break
     return n
+
+def partners(ask, most=3000):
+    """Monthly partner checks that are due are run, three customers a call, until none is left. A failed call ends the day's work; the next day goes on from there."""
+    n = {"calls": 0, "customers_checked": 0, "rounds_finished": 0, "repeating": 0}
+    while n["calls"] < most:
+        r = json.loads(ask("/gh/partners", "POST", 300)); n["calls"] += 1; n["repeating"] = r.get("repeating", 0); s = r.get("step")
+        if not s or s.get("error"): break
+        n["customers_checked"] += 3; n["rounds_finished"] += s.get("state") == "finished"
+        if not r.get("left"): break
+    return n

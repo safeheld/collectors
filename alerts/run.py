@@ -189,3 +189,5 @@ if day >= (datetime.date.today() - datetime.timedelta(days=1)).isoformat():   # 
     except Exception as e: print("look at signed client files not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
     try: import recheck; print("approved suppliers read again", json.dumps(recheck.suppliers(store.ask)), flush=True)
     except Exception as e: print("weekly look at suppliers not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
+    try: import recheck; print("monthly partner checks", json.dumps(recheck.partners(store.ask)), flush=True)
+    except Exception as e: print("monthly partner checks not completed", type(e).__name__, getattr(e, "code", ""), flush=True)
