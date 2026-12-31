@@ -1,5 +1,5 @@
 name: Register, what each licensed firm may do
-on: { workflow_dispatch: { inputs: { which: { default: "mica asic eba fintrac" } } }, schedule: [{ cron: "33 5 * * *" }, { cron: "3 1 8 * *" }] }
+on: { workflow_dispatch: { inputs: { which: { default: "mica asic eba fintrac boc" } } }, schedule: [{ cron: "33 5 * * *" }, { cron: "3 1 8 * *" }] }
 permissions: { contents: read, id-token: write }
 jobs:
   read:
@@ -7,4 +7,4 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
-      - run: python3 registers/permits.py ${{ inputs.which || (github.event.schedule == '3 1 8 * *' && 'mas' || 'mica asic eba fintrac') }}
+      - run: python3 registers/permits.py ${{ inputs.which || (github.event.schedule == '3 1 8 * *' && 'mas' || 'mica asic eba fintrac boc') }}

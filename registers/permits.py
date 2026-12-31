@@ -3,8 +3,9 @@ mica: ESMA's interim register of crypto-asset service providers (services, count
 asic: Australian financial services licences with the full text of what each authorises (ASIC on data.gov.au, CC BY 3.0 AU), by licence number
 eba: payment and e-money institutions with their services and the countries they serve (EBA Central Register), by reference and national number
 fintrac: Canadian money services businesses with their services, from our own daily copy of FINTRAC's registry, by registration number
+boc: payment service providers under Canada's Retail Payment Activities Act: registered, in review, refused and revoked (Bank of Canada's public registry), by name
 mas: Singapore's Financial Institutions Directory, each firm's licences and the activities under them (one page a firm, three seconds apart; no staff names), by directory number
-Saves src/serve/permits/<source>.json.gz. Firms only. Prints counts only.   Usage: permits.py [mica] [asic] [eba] [fintrac] [mas]"""
+Saves src/serve/permits/<source>.json.gz. Firms only. Prints counts only.   Usage: permits.py [mica] [asic] [eba] [fintrac] [boc] [mas]"""
 import collections, csv, gzip, io, json, os, re, sys, time, urllib.request, zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "graph")); from core import store
 csv.field_size_limit(10**9); UA = {"User-Agent": "BuckinghamIntelligence/1.0 (https://www.buckinghamcapitalconsulting.com; data@buckinghamcapitalconsulting.co.uk)"}; DAY = time.strftime("%Y-%m-%d")
@@ -95,6 +96,18 @@ def fintrac():
         d = json.loads(r["detail"] or "{}"); st[r["status"]] += 1; s = [x.strip() for x in (d.get("services") or "").split(",") if x.strip()]
         R[r["reference"]] = {"n": r["name"], "s": s, "st": r["status"], "from": d.get("registered") or None, "to": d.get("expiry") or None, "gone": d.get("revoked") or None}
     print("fintrac", dict(st), dict(collections.Counter(x for v in R.values() for x in v["s"]).most_common(12))); save("fintrac", "FINTRAC Money Services Business Registry", "https://fintrac-canafe.canada.ca/msb-esm/reg-eng", R, 5000)
+def boc():
+    pg = get("https://www.bankofcanada.ca/regulatory-oversight/retail-payments/psp-registry/")
+    if not pg: return
+    v = re.search(rb"currentCIFVersion\s*=\s*'([a-z0-9/]*)'", pg); time.sleep(2); b = get("https://www.bankofcanada.ca/rps-api/" + (v.group(1).decode() if v else "") + "accounts/list")
+    if not b: return
+    A = json.loads(b)["accounts"]; R = {}; st = collections.Counter()
+    for g, L in A.items():
+        for x in (L if isinstance(L, list) else L.values()):
+            n = [y.strip() for y in (x.get("en_legal_name"), x.get("fr_legal_name")) if (y or "").strip()]
+            if not n: continue
+            st[g] += 1; R[x["id"]] = {"n": list(dict.fromkeys(n)), "tn": (x.get("main_trade_name") or "").strip() or None, "c": x.get("head_office_country"), "g": g, "st": x.get("status"), "from": (x.get("registration_date") or "")[:10] or None, "on": (x.get("created_on") or "")[:10] or None, "v": int(x.get("has_violations") or 0), "more": {k: y for k, y in x.items() if re.search(r"refus|revo|reason|decision", k) and y} or None}
+    print("boc", dict(st), "with a violation", sum(x["v"] > 0 for x in R.values())); save("boc", "Bank of Canada registry of payment service providers", "https://www.bankofcanada.ca/regulatory-oversight/retail-payments/psp-registry/", R, 200)
 def mas():
     import html
     U = {}
@@ -116,4 +129,4 @@ def mas():
         R[k] = {"n": n, "u": u, "lic": L}; st["read"] += 1; st["with activities"] += any(x["a"] for x in L)
         if st["read"] % 300 == 0: print("mas", dict(st), flush=True)
     print("mas", dict(st), "not answered", miss, dict(collections.Counter(a["do"] for v in R.values() for x in v["lic"] if "Payment" in x["t"] for a in x["a"]).most_common(12))); save("mas", "MAS Financial Institutions Directory", "https://eservices.mas.gov.sg/fid", R, 2000)
-for f in (sys.argv[1:] or ["mica", "asic", "eba", "fintrac"]): globals()[f]()
+for f in (sys.argv[1:] or ["mica", "asic", "eba", "fintrac", "boc"]): globals()[f]()
