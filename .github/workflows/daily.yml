@@ -42,7 +42,7 @@ jobs:
   serve:
     needs: failed
     # Older packed copies are removed after the new one is live: the live one, the one before it and the first of each calendar month stay (agreed 26 December 2026). Source data is never touched
-    if: ${{ !cancelled() && (inputs.from || 'collect') != 'alerts' }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' && (inputs.from || 'collect') != 'alerts' }}   # by the clock it collects and builds only: a new version is packed by hand, after it has been rehearsed
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy: { fail-fast: false, matrix: { job: [0, 1, 2, 3, 4, 5, 6, 7] } }
@@ -86,7 +86,7 @@ jobs:
         env: { KEEP_RULE: monthly }
   alerts:
     needs: publish
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}   # alerts.yml has its own clock
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -94,7 +94,7 @@ jobs:
       - run: python3 alerts/run.py
   after:
     needs: publish
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy: { fail-fast: false, matrix: { s: [exposure, metrics] } }
