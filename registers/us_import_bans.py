@@ -26,11 +26,11 @@ def names(e):
 R = []
 for r in csv.DictReader(io.StringIO(T)):
     r = {k: (v or "").strip() for k, v in r.items() if k}; st, e = r["Status"], r["Entity"]
-    if not re.match(r"(Active|Partially)", st): continue
+    if not re.match(r"(Active|Partially|Inactive-Pending)", st): continue
     D = r["Effective Date"]; D = D[:10] if re.match(r"\d{4}-\d\d-\d\d", D) else "%s-%02d-%02d" % (lambda m, d, y: (y, int(m), int(d)))(*D.split("/")); pl = next(((h, w) for rx, c, h, w in PLACE if re.search(rx, e, re.I) and c == r["Country Code"]), None); rem = r["Remarks"]; gone = rem.split("following:", 1)[1] if "removed" in rem and "following:" in rem else ""
     N = [] if pl else [x for x in names(e) if not (gone and x.lower()[:22] in gone.lower())]
     if not pl and not N: continue
-    R.append({"n": N, "c": None if r["Country Code"] == "FV" else r["Country Code"], **({"vessel": 1} if r["Country Code"] == "FV" else {}), "goods": re.sub(r"\s+", " ", r["Merchandise"].replace("\ufffd", " "))[:240], "t": "finding" if r["WRO/Finding"] == "Finding" else "order", "from": D, **({"place": e.replace("\ufffd", " ")[:140], "hs": pl[0], "words": pl[1]} if pl else {}), **({"partly": 1} if st.startswith("Partially") else {}), **({"press": r["Press Release"]} if r["Press Release"].startswith("https://www.cbp.gov/") else {})})
+    R.append({"n": N, "c": None if r["Country Code"] == "FV" else r["Country Code"], **({"vessel": 1} if r["Country Code"] == "FV" else {}), "goods": re.sub(r"\s+", " ", r["Merchandise"].replace("\ufffd", " "))[:240], "t": "finding" if r["WRO/Finding"] == "Finding" else "order", "from": D, **({"place": e.replace("\ufffd", " ")[:140], "hs": pl[0], "words": pl[1]} if pl else {}), **({"paused": 1} if st.startswith("Inactive") else {}), **({"partly": 1} if st.startswith("Partially") else {}), **({"press": r["Press Release"]} if r["Press Release"].startswith("https://www.cbp.gov/") else {})})
 print("orders in force", len(R), "makers' names", sum(len(x["n"]) for x in R), "places", sum("place" in x for x in R), "vessel orders", sum("vessel" in x for x in R), flush=True)
 assert 55 <= len(R) <= 140, "an odd number: nothing saved"
 if "show" in sys.argv: print(json.dumps(R, ensure_ascii=False, indent=0))
