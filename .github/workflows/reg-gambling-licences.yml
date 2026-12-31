@@ -1,0 +1,10 @@
+name: Register, who is licensed for gambling
+on: { workflow_dispatch: { inputs: { which: { default: "se dk es fr on" } } }, schedule: [{ cron: "11 4 * * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q openpyxl && python3 registers/gambling_licences.py ${{ inputs.which || 'se dk es fr on' }}
