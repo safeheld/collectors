@@ -3,7 +3,7 @@ Kept of a relative: name, birth date, the tie, and which listing it leads to. Le
 import collections, gzip, json, os, re, sys, time, urllib.parse, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from core import store
 TEST = "test" in sys.argv; st = collections.Counter(); UA = "BuckinghamIntelligence/1.0 (https://www.buckinghamcapitalconsulting.com; data@buckinghamcapitalconsulting.co.uk)"
-PRE = "PREFIX wdt: <http://www.wikidata.org/prop/direct/> PREFIX wd: <http://www.wikidata.org/entity/> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX skos: <http://www.w3.org/2004/02/skos/core#> "
+PRE = "PREFIX wdt: <http://www.wikidata.org/prop/direct/> PREFIX wd: <http://www.wikidata.org/entity/> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX p: <http://www.wikidata.org/prop/> PREFIX ps: <http://www.wikidata.org/prop/statement/> PREFIX pq: <http://www.wikidata.org/prop/qualifier/> PREFIX skos: <http://www.w3.org/2004/02/skos/core#> "
 def q(s):
     for t in range(8):
         try: time.sleep(4 + 30 * min(t, 6)); return json.loads(urllib.request.urlopen(urllib.request.Request("https://qlever.dev/api/wikidata", data=urllib.parse.urlencode({"query": PRE + s, "send": "5000000"}).encode(), headers={"User-Agent": UA, "Accept": "application/sparql-results+json"}), timeout=600).read())["results"]["bindings"]
@@ -52,15 +52,19 @@ for k, i in one.items():
 I = sorted(Q); print("listed people found", len(I), flush=True); T = {"P26": "husband or wife", "P40": "child", "P22": "father", "P25": "mother", "P3373": "brother or sister"}; day = time.strftime("%Y-%m-%d"); adult = f"{int(day[:4]) - 18}{day[4:]}"; OUT, seen = [], set()
 for p, tie in T.items():
     for a in range(0, len(I), 1500):
-        for b in q("SELECT ?i ?r ?n ?d ?z WHERE { VALUES ?i { " + " ".join("wd:" + x for x in I[a:a + 1500]) + f" }} ?i wdt:{p} ?r . ?r rdfs:label ?n . FILTER(lang(?n) = \"en\") OPTIONAL {{ ?r wdt:P569 ?d }} OPTIONAL {{ ?r wdt:P570 ?z }} }}") or []:
+        for b in q("SELECT ?i ?r ?n ?d ?z ?e WHERE { VALUES ?i { " + " ".join("wd:" + x for x in I[a:a + 1500]) + f" }} ?i p:{p} ?s . ?s ps:{p} ?r . OPTIONAL {{ ?s pq:P582 ?e }} ?r rdfs:label ?n . FILTER(lang(?n) = \"en\") OPTIONAL {{ ?r wdt:P569 ?d }} OPTIONAL {{ ?r wdt:P570 ?z }} }}") or []:
             i, r, n, d = b["i"]["value"].rsplit("/", 1)[-1], b["r"]["value"].rsplit("/", 1)[-1], " ".join(b["n"]["value"].split()), (b.get("d") or {}).get("value", "")[:10]
             if "z" in b: st["dead, left out"] += 1; continue
             if not re.match(r"\d{4}-", d): d = ""
             if d and d > adult: st["under 18, left out"] += 1; continue
             if tie == "child" and not d: st["child with no birth date, left out"] += 1; continue
             if len(kp(n).split()) < 2 or (i, r) in seen: continue
-            seen.add((i, r)); L = ROW[Q[i][0]]; st[tie] += 1; st["with a birth date"] += bool(d)
-            OUT.append({"n": n, "k": kp(n), "d": d or None, "t": tie, "of": [{"n": ROW[k]["n"], "l": ROW[k]["l"], "u": ROW[k]["u"]} for k in Q[i][:6]], "w": r, "ofw": i})
+            seen.add((i, r)); t1 = "former husband or wife" if p == "P26" and "e" in b else tie; st[t1] += 1; st["with a birth date"] += bool(d)
+            OUT.append({"n": n, "k": kp(n), "d": d or None, "t": t1, "of": [{"n": ROW[k]["n"], "l": ROW[k]["l"], "u": ROW[k]["u"]} for k in Q[i][:6]], "w": r, "ofw": i})
+NM = {}
+for a in range(0, len(I), 1500):
+    for b in q("SELECT ?r ?n WHERE { VALUES ?r { " + " ".join("wd:" + x for x in I[a:a + 1500]) + " } ?r rdfs:label ?n . FILTER(lang(?n) = \"en\") }") or []: NM[b["r"]["value"].rsplit("/", 1)[-1]] = b["n"]["value"]
+for x in OUT: x["ofn"] = NM.get(x["ofw"])
 AL = collections.defaultdict(set); R = sorted({x["w"] for x in OUT})
 for a in range(0, len(R), 1500):
     for b in q("SELECT ?r ?n WHERE { VALUES ?r { " + " ".join("wd:" + x for x in R[a:a + 1500]) + " } ?r skos:altLabel ?n . FILTER(lang(?n) = \"en\") }") or []:
