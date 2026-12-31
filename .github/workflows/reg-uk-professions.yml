@@ -1,0 +1,10 @@
+name: Register, what UK law and accountancy firms do
+on: { workflow_dispatch: {}, schedule: [{ cron: "19 3 9 * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q openpyxl numpy && python3 registers/uk_professions.py
