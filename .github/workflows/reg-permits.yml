@@ -1,0 +1,10 @@
+name: Register, what each licensed firm may do
+on: { workflow_dispatch: { inputs: { which: { default: "mica asic eba" } } }, schedule: [{ cron: "33 5 * * *" }] }
+permissions: { contents: read, id-token: write }
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 registers/permits.py ${{ inputs.which || 'mica asic eba' }}

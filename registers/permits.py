@@ -1,0 +1,78 @@
+"""What each licensed firm may do, service by service, from the regulators' own open files. Each source is read alone; one that does not answer keeps its last copy.
+mica: ESMA's interim register of crypto-asset service providers (services, countries it may serve, dates), by LEI
+asic: Australian financial services licences with the full text of what each authorises (ASIC on data.gov.au, CC BY 3.0 AU), by licence number
+eba: payment and e-money institutions with their services and the countries they serve (EBA Central Register), by reference and national number
+Saves src/serve/permits/<source>.json.gz. Firms only. Prints counts only.   Usage: permits.py [mica] [asic] [eba]"""
+import collections, csv, gzip, io, json, os, re, sys, time, urllib.request, zipfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "graph")); from core import store
+csv.field_size_limit(10**9); UA = {"User-Agent": "BuckinghamIntelligence/1.0 (https://www.buckinghamcapitalconsulting.com; data@buckinghamcapitalconsulting.co.uk)"}; DAY = time.strftime("%Y-%m-%d")
+def get(u, n=4):
+    for t in range(n):
+        try: return urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=300).read()
+        except urllib.error.HTTPError as e:
+            print("answer", e.code, flush=True)
+            if e.code in (401, 403, 429): return None
+        except Exception as e: print("no answer", type(e).__name__, flush=True)
+        time.sleep(30 * (t + 1))
+    return None
+def save(k, name, url, rows, least):
+    print(k, "firms", len(rows), flush=True)
+    if len(rows) < least: print(k, "too few: the last copy stays"); return
+    store.put(f"src/serve/permits/{k}.json.gz", gzip.compress(json.dumps({"register": name, "url": url, "read": DAY, "rows": rows}, ensure_ascii=False).encode())); print(k, "saved", flush=True)
+iso = lambda d: "-".join(reversed(d.split("/"))) if re.match(r"\d\d/\d\d/\d{4}$", d or "") else None
+MICA = {"a": "Hold cryptoassets for clients (custody)", "b": "Run a trading platform for cryptoassets", "c": "Exchange cryptoassets for money", "d": "Exchange cryptoassets for other cryptoassets", "e": "Carry out clients' orders", "f": "Place cryptoassets with buyers", "g": "Receive clients' orders and pass them on", "h": "Give advice on cryptoassets", "i": "Manage portfolios of cryptoassets", "j": "Transfer cryptoassets for clients"}
+def mica():
+    b = get("https://www.esma.europa.eu/sites/default/files/2024-12/CASPS.csv")
+    if not b: return
+    R = {}; st = collections.Counter()
+    for r in csv.DictReader(io.StringIO(b.decode("utf-8-sig", "replace"))):
+        r = {k: (v or "").strip() for k, v in r.items() if isinstance(v, str)}; l = r["ae_lei"].upper()
+        if not re.match(r"[A-Z0-9]{20}$", l): st["no LEI"] += 1; continue
+        s = sorted(set(re.findall(r"(?:^|\|)\s*([a-j])\s*[.)]", r["ac_serviceCode"]))); end = iso(r["ac_authorisationEndDate"]); st["rows"] += 1
+        if not s: st["services not read"] += 1
+        x = R.setdefault(l, {"n": r["ae_lei_name"], "c": r["ae_homeMemberState"][:2], "by": r["ae_competentAuthority"], "s": [], "in": [], "from": None, "to": None}); f = iso(r["ac_authorisationNotificationDate"])
+        if end and end <= DAY: st["ended"] += 1; x["to"] = max(x["to"] or "", end); continue
+        x["s"] = sorted({*x["s"], *s}); x["in"] = sorted({*x["in"], *re.findall(r"\b[A-Z]{2}\b", r["ac_serviceCode_cou"].replace("EL", "GR"))}); x["from"] = min(x["from"] or "9", f or "9"); x["from"] = None if x["from"] == "9" else x["from"]
+    for x in R.values():
+        if x["s"]: x["to"] = None
+    print("mica", dict(st), "with services now", sum(bool(x["s"]) for x in R.values()), "serving other countries", sum(len(x["in"]) > 1 for x in R.values()))
+    save("mica", "ESMA interim MiCA register", "https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica", R, 250)
+def asic():
+    b = get("https://data.gov.au/data/api/3/action/package_show?id=asic-afs-licensee"); u = None
+    try: u = next(x["url"] for x in json.loads(b)["result"]["resources"] if x["format"].upper() == "CSV")
+    except Exception: print("asic: the site gives no file today"); return
+    time.sleep(3); b = get(u)
+    if not b: return
+    R = {}; st = collections.Counter()
+    for r in csv.DictReader(io.StringIO(b.decode("utf-8-sig", "replace"))):
+        t = (r.get("AFS_LIC_CONDITION") or "").replace('"', ""); L = [re.sub(r"\s+", " ", x).strip(" ;") for x in re.split(r"~|\n", t)]; A, cur, who = [], None, None
+        for x in L:
+            m = re.match(r"\(([a-z]{1,4}|[A-Z]{1,3})\)\s*(.*)", x)
+            if re.match(r"to (retail|wholesale)", x, re.I): who = x[3:].rstrip("."); continue
+            if not m: continue
+            k, w = m.group(1), re.sub(r"[;:,]?\s*(and|or)?\s*$", "", m.group(2)).strip(" ;:")
+            top = k.islower() and len(k) == 1 and (k != "i" or (A and A[-1]["k"] == "h"))
+            if top: cur = {"k": k, "do": re.sub(r"\s*(for|in respect of|by|on|in) the following( classes of financial products)?$|\s+by$", "", w), "p": []}; A.append(cur)
+            elif cur is not None and w: cur["p"].append(re.sub(r"\s*(limited to|including)$", "", w))
+        st["licences"] += 1; st["with activities read"] += bool(A); st["who for"] += bool(who)
+        R[str(int(r["AFS_LIC_NUM"]))] = {"n": r["AFS_LIC_NAME"], "a": re.sub(r"\D", "", r.get("AFS_LIC_ABN_ACN") or ""), "from": iso(r.get("AFS_LIC_START_DT")), "may": [{"do": x["do"], "p": list(dict.fromkeys(x["p"]))[:40]} for x in A], "who": who}
+    print("asic", dict(st)); save("asic", "ASIC Australian financial services licensees", "https://data.gov.au/data/dataset/asic-afs-licensee", R, 5000)
+PS = {"010": "Take cash into a payment account", "020": "Pay cash out of a payment account", "03A": "Make direct debits", "03B": "Make card payments", "03C": "Make credit transfers and standing orders", "04A": "Make direct debits on credit", "04B": "Make card payments on credit", "04C": "Make credit transfers on credit", "05A": "Issue cards and other payment instruments", "05B": "Accept card payments for merchants (acquiring)", "060": "Send money (remittance)", "070": "Start payments from accounts at other banks", "080": "Show accounts held at other banks", "090": "Issue electronic money"}
+def eba():
+    b = get(f"https://euclid.eba.europa.eu/register/api/filemetadata?t={int(time.time()*1000)}", 2)
+    try: u = json.loads(b)["golden_copy_path_context"]
+    except Exception: print("eba: the register gives no file today"); return
+    time.sleep(3); z = get(u)
+    if not z: return
+    z = zipfile.ZipFile(io.BytesIO(z)); J = json.loads(z.read(next(n for n in z.namelist() if n.endswith(".json")))); E = next(x for x in J if isinstance(x, list) and len(x) > 1000); R = {}; st = collections.Counter()
+    for e in E:
+        ty = e.get("EntityType") or ""; st[ty] += 1
+        if ty not in ("PSD_PI", "PSD_EMI", "PSD_EPI", "PSD_EEMI", "PSD_AISP"): continue
+        P = {k: v for d in e.get("Properties") or [] for k, v in d.items()}; one = lambda v: v[0] if isinstance(v, list) and v else v; S = collections.defaultdict(set)
+        for d in e.get("Services") or []:
+            for cc, v in d.items():
+                for s in (v if isinstance(v, list) else [v]): S[cc[:2]].add(str(s).replace("PS_", ""))
+        home = one(P.get("ENT_COU_RES")) or (e.get("CA_OwnerID") or "")[:2]
+        R[str(e.get("EntityCode"))] = {"n": one(P.get("ENT_NAM")), "c": home, "t": ty[4:], "ref": one(P.get("ENT_NAT_REF_COD")), "s": sorted(S.get(home) or set().union(*S.values()) if S else []), "in": sorted(S)}
+    print("eba", dict(st.most_common(12))); print("codes", sorted({s for x in R.values() for s in x["s"]})[:30]); save("eba", "EBA Central Register", "https://euclid.eba.europa.eu/register/pir/search", R, 2500)
+for f in (sys.argv[1:] or ["mica", "asic", "eba"]): globals()[f]()
