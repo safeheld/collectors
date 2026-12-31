@@ -1,0 +1,11 @@
+name: Graph, list of places for a finished version
+on: { workflow_dispatch: { inputs: { version: { required: true, description: "number of the Graph serve run" } } } }
+permissions: { contents: read, id-token: write }
+jobs:
+  places:   # writes the one list of where every company's record starts, once every part has finished; makes nothing live
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 graph/publish.py hold
+        env: { VER: "${{ inputs.version }}" }
